@@ -240,7 +240,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const placeSearchInputRef = useRef<HTMLInputElement>(null)
   const mapLoadTimerRef = useRef<number | undefined>(undefined)
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [areaFailed, setAreaFailed] = useState(false)
   const [lastSuccessfulMapUpdate, setLastSuccessfulMapUpdate] = useState<Date | null>(null)
   const [regionsPrefetchReady, setRegionsPrefetchReady] = useState(false)
   const hasSuccessfulMapUpdate = lastSuccessfulMapUpdate !== null
@@ -258,7 +258,10 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     }
   }, [hasSuccessfulMapUpdate, regionsPrefetchReady])
   const [result, setResult] = useState<ToiletMapSearchResponse | null>(null)
-  const [isMapReady, setIsMapReady] = useState(false)
+  // Filter and account changes invalidate viewport data, never the SDK state.
+  const [mapStatus, setMapStatus] = useState<'starting' | 'ready' | 'failed' | 'retrying'>('starting')
+  const isMapReady = mapStatus === 'ready'
+  const mapUnavailable = mapStatus === 'failed' || mapStatus === 'retrying'
   const [isMapSwitching, setIsMapSwitching] = useState(false)
   const [selectedToilet, setSelectedToilet] = useState<SelectedToilet | null>(initialSelected)
   const [selectedCoordinateGroup, setSelectedCoordinateGroup] = useState<SelectedCoordinateGroup | null>(null)
@@ -1119,13 +1122,13 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
 
         if (signal.aborted || requestSequence !== requestSequenceRef.current) return
         setResult(response)
-        setError(null)
+        setAreaFailed(false)
         setLastSuccessfulMapUpdate(new Date())
         setMobileAreaToilets(null)
         renderResult(map, response)
       } catch {
         if (!signal.aborted && requestSequence === requestSequenceRef.current) {
-          setError('화장실 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
+          setAreaFailed(true)
         }
       } finally {
         dataDone()
@@ -1166,11 +1169,11 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
 
   const retryMap = useCallback(() => {
     invalidateMapSources()
-    if (mapRef.current) { void loadMapArea(); return }
-    setError(null)
+    if (isMapReady) { void loadMapArea(); return }
+    setMapStatus('retrying')
     setIsLoading(true)
     setMapRetryVersion(version => version + 1)
-  }, [invalidateMapSources, loadMapArea])
+  }, [invalidateMapSources, isMapReady, loadMapArea])
 
   useEffect(() => {
     if (!MAP_FILTERS_ENABLED) return
@@ -1221,15 +1224,15 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       && (selectedToiletRef.current || groupRef.current)) closeDetailCard()
     previousMapFilterSelection.current = { flags: mapFilterFlags, mine: isMyMapFilter }
     if (!mapFilterRequestRef.current.blocked) mapFilterInitialized.current = true
-    setResult(null); setMobileAreaToilets(null); setIsMobileAreaListLoading(false); setError(null)
+    setResult(null); setMobileAreaToilets(null); setIsMobileAreaListLoading(false); setAreaFailed(false)
     void loadMapArea()
   }, [mapFilterSelectionReady, mapFilterFlags, isMyMapFilter, mapFilterLikes.ids, mapFilterLikes.error, clearOverlays, loadMapArea, closeDetailCard, mapRequests])
 
   useEffect(() => {
-    if (!error || !result) return
+    if (!isMapReady || !areaFailed || !result) return
     const interval = window.setInterval(() => void loadMapArea(), 30_000)
     return () => window.clearInterval(interval)
-  }, [error, loadMapArea, result])
+  }, [isMapReady, areaFailed, loadMapArea, result])
 
   const scheduleMapAreaLoad = useCallback(() => {
     window.clearTimeout(mapLoadTimerRef.current)
@@ -1452,7 +1455,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         if (disposed) return
         mapRef.current = map
         mapSwitchSnapshotRef.current = null
-        setIsMapReady(true)
         setMapZoomLevel(map.getLevel())
         updateReferencePoint(usedFallback ? center : snapshot?.reference ?? resume?.reference ?? center,
           usedFallback ? 'point' : snapshot?.source ?? resume?.source ?? 'point')
@@ -1499,6 +1501,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         }))
         resizeObserver = new ResizeObserver(() => { if (!disposed) relayoutPreservingCenter(map, settledViewportCenter) })
         resizeObserver.observe(container)
+        setMapStatus('ready')
         // Location recovery is independent of the map-data request and preserves the restored camera.
         if (!disposed && !snapshot && !initialRouteRef.current.detail && (!resume || usedFallback) && !testToilet) void moveToCurrentLocation(true)
         else if (!disposed && !usedFallback && (snapshot?.source ?? resume?.source) === 'current-location') void moveToCurrentLocation(true, true)
@@ -1528,7 +1531,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         }
         setIsLoading(false)
         setIsMapSwitching(false)
-        setError(caughtError instanceof Error ? caughtError.message : '지도를 불러오지 못했습니다.')
+        setMapStatus('failed')
       }
     }
 
@@ -1558,7 +1561,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         }
       }
       mapRef.current = null
-      setIsMapReady(false)
+      setMapStatus(status => status === 'retrying' ? status : 'starting')
       removeMapListeners.forEach(remove => remove())
       clearOverlays()
       currentLocationOverlayRef.current?.setMap(null)
@@ -1577,6 +1580,9 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const distanceReference = resolveDistanceReference(distanceSource, mapCenter, currentLocation)
   const displaySelectedToilet = selectedToilet ? localizeToiletMapItem(selectedToilet, locale) : null
   const displayToiletDetail = toiletDetail ? localizeToiletDetail(toiletDetail, locale) : null
+  const facilityContents = displayToiletDetail && (displayToiletDetail.id === testToilet?.id
+    ? <div className="card-details"><p>{t('map.reviewTestDescription')}</p></div>
+    : <ToiletDetailContents toilet={displayToiletDetail} />)
   const displaySelectedCoordinateGroup = useMemo(() => {
     if (!selectedCoordinateGroup) return null
     const toilets = selectedCoordinateGroup.toilets.map(toilet => localizeToiletMapItem(toilet, locale))
@@ -1723,6 +1729,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
           <label className="sr-only" htmlFor="place-search-input">{t('map.search')}</label>
           <input
             ref={placeSearchInputRef}
+            disabled={mapUnavailable}
             id="place-search-input"
             className="place-search-input"
             type="search"
@@ -1767,8 +1774,9 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       </header>
 
       <section className="map-section" aria-label={t('map.title')} aria-busy={isLoading}>
-        <div className={`map-stage${MAP_FILTERS_ENABLED ? ' has-map-filters' : ''}`} inert={!isDesktop && mobileTab !== 'map'} style={!isDesktop && mobileTab !== 'map' ? { visibility: 'hidden' } : undefined}>
-        <div ref={mapContainerRef} className="map" />
+        <div className={`map-stage${mapUnavailable ? ' map-unavailable' : MAP_FILTERS_ENABLED ? ' has-map-filters' : ''}`} inert={!isDesktop && mobileTab !== 'map'} style={!isDesktop && mobileTab !== 'map' ? { visibility: 'hidden' } : undefined}>
+        <div ref={mapContainerRef} className="map" inert={mapUnavailable} />
+        {!mapUnavailable && <>
         {MAP_FILTERS_ENABLED && <MapFilterBar locale={locale} flags={mapFilterFlags} mine={isMyMapFilter}
           onFlagsChange={setMapFilterFlags}
           onMineChange={selected => {
@@ -1778,16 +1786,16 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
             return true
           }}
           listButton={!isDesktop ? <button className={`mobile-area-list-button${isMobileAreaListVisible ? ' is-open' : ''}${isLoading ? ' is-loading' : ''}`} type="button" onClick={() => void toggleMobileAreaList()} aria-label={`${isMobileAreaListVisible ? t('map.closeList') : t('map.list')}${result ? ` (${result.meta.total_count.toLocaleString(locale)})` : ''}`} aria-expanded={isMobileAreaListVisible} aria-busy={isLoading} disabled={isLoading || !result}>{filterCopy.list}{result && ` (${mapFilterCountLabel(result.meta.total_count)})`}</button> : undefined} />}
-        {hasMapFilters && (isLoading || mapFilterLikes.error || error || result?.meta.total_count === 0) && <div className="map-filter-status" role="status" aria-live="polite">
-          <span>{isLoading ? filterCopy.loading : mapFilterLikes.error || error ? filterCopy.error : filterCopy.empty}</span>
-          {!isLoading && (mapFilterLikes.error || error) && <button type="button" onClick={() => mapFilterLikes.error ? mapFilterLikes.retry() : retryMap()}>{filterCopy.retry}</button>}
+        {hasMapFilters && (isLoading || mapFilterLikes.error || areaFailed || result?.meta.total_count === 0) && <div className="map-filter-status" role="status" aria-live="polite">
+          <span>{isLoading ? filterCopy.loading : mapFilterLikes.error || areaFailed ? filterCopy.error : filterCopy.empty}</span>
+          {!isLoading && (mapFilterLikes.error || areaFailed) && <button type="button" onClick={() => mapFilterLikes.error ? mapFilterLikes.retry() : retryMap()}>{filterCopy.retry}</button>}
         </div>}
-        {!isMapReady && !isMapSwitching && !error && <MapLoadingState locale={locale} />}
+        {!isMapReady && !isMapSwitching && <MapLoadingState locale={locale} />}
         <div className={`map-provider-transition${isMapSwitching ? ' is-visible' : ''}`} role={isMapSwitching ? 'status' : undefined} aria-hidden={!isMapSwitching}>
           <span className="map-provider-transition-spinner" aria-hidden="true" />
           <span>{t('map.switching')}</span>
         </div>
-        {error && result && <div className="connection-status-banner" role="alert">
+        {areaFailed && result && <div className="connection-status-banner" role="alert">
           <span className="connection-status-dot" aria-hidden="true" />
           <div>
             <strong>{t('map.connectionLost')}</strong>
@@ -1801,7 +1809,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
             {isLoading && <span className="map-loading-message">{t('map.loading')}</span>}
             {!isLoading && result && <span className="map-area-count">{t('map.area', { count: result.meta.total_count.toLocaleString(locale) })}{result.meta.display_type === 'CLUSTER' ? t('map.clustered') : ''}</span>}
             {!MAP_FILTERS_ENABLED && result && <button className={`mobile-area-list-button${isMobileAreaListVisible ? ' is-open' : ''}${isLoading ? ' is-loading' : ''}`} type="button" onClick={() => void toggleMobileAreaList()} aria-expanded={isMobileAreaListVisible} aria-busy={isLoading} disabled={isLoading}>{isLoading ? t('map.loading') : isMobileAreaListVisible ? t('map.closeList') : t('map.area', { count: result.meta.total_count.toLocaleString(locale) })}</button>}
-            {error && !result && !hasMapFilters && <><span className="error-message">{mapSystemNotice(error, locale)}</span><button type="button" onClick={retryMap} disabled={isLoading}>{t(isLoading ? 'map.reconnecting' : 'map.reconnect')}</button></>}
+            {areaFailed && !result && !hasMapFilters && <><span className="error-message">{mapSystemNotice('화장실 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', locale)}</span><button type="button" onClick={retryMap} disabled={isLoading}>{t(isLoading ? 'map.reconnecting' : 'map.reconnect')}</button></>}
           </div>
           <button className={`location-button${hasMapCard ? ' is-with-card' : ''}`} type="button" onClick={() => void moveToCurrentLocation()} disabled={isLocating}>
             {isLocating ? t('map.checking') : t('map.currentLocation')}
@@ -1848,25 +1856,27 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
           </div>
         </aside>}
         {locationMessage && <p className="location-message" role="status">{mapSystemNotice(locationMessage, locale)}</p>}
+        </>}
         {displayToiletDetail && !toiletCoordinates(displayToiletDetail) && !displaySelectedToilet && !displaySelectedCoordinateGroup && (
           <aside className="place-card initial-route-card" aria-label={t('detail.title')}>
             <ToiletCardHeader onClose={closeDetailCard} closeLabel={t('common.close')} share={<ToiletShareLink key={displayToiletDetail.id} toiletId={displayToiletDetail.id} />}><span className="card-label">{toiletTypeLabel(displayToiletDetail.toiletType, locale)}</span><OriginalSourceBadge toilet={displayToiletDetail} locale={locale} /></ToiletCardHeader>
             <div className="review-card-title-row"><h1>{displayToiletDetail.name}</h1><div className="toilet-card-actions"><ToiletEngagement toiletId={displayToiletDetail.id} {...engagementProps} /></div></div>
             <p>{t('map.noCoordinates')}</p>
             <p className="open-time">{formatOpenTime(displayToiletDetail, locale)}</p>
+            {mapUnavailable && facilityContents}
             {REVIEW_UI_ENABLED && <ToiletCommunityRow onReview={() => reviewPreview.open(displayToiletDetail)} reviewEntry={reviewPreview.entryState(displayToiletDetail.id)} previewSummary={reviewPreview.summary(displayToiletDetail.id)} />}
             <PublicReviews toiletId={displayToiletDetail.id} toiletName={displayToiletDetail.name} toiletType={displayToiletDetail.toiletType} summary={reviewPreview.summary(displayToiletDetail.id)} />
-            <ToiletDetailContents toilet={displayToiletDetail} />
+            {!mapUnavailable && facilityContents}
           </aside>
         )}
         {displaySelectedToilet && (
           <aside
             ref={placeCardRef}
-            className={`place-card${isMobileCardExpanded ? ' mobile-card-expanded' : ''}${selectedCoordinateGroup ? ' place-card-with-group' : ''}`}
+            className={`place-card${mapUnavailable || isMobileCardExpanded ? ' mobile-card-expanded' : ''}${selectedCoordinateGroup ? ' place-card-with-group' : ''}`}
             aria-live="polite"
             style={placeCardPosition ? { left: placeCardPosition.left, top: placeCardPosition.top } : undefined}
           >
-            <button type="button" className="mobile-card-handle"
+            {!mapUnavailable && <button type="button" className="mobile-card-handle"
               onTouchStart={event => cardHandleGesture.start(event.touches)}
               onTouchMove={event => cardHandleGesture.move(event.touches)}
               onTouchCancel={() => cardHandleGesture.cancel()}
@@ -1877,7 +1887,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
                 setIsMobileCardExpanded(expanded => !expanded)
               }} aria-expanded={isMobileCardExpanded}>
               {t(isMobileCardExpanded ? 'map.collapse' : 'detail.show')}
-            </button>
+            </button>}
             <ToiletCardHeader onClose={closeDetailCard} closeLabel={t('common.close')}
               share={displaySelectedToilet.id !== testToilet?.id && <ToiletShareLink key={displaySelectedToilet.id} toiletId={displaySelectedToilet.id} />}
               report={REVIEW_UI_ENABLED && <ToiletReportEntry disabled={!displayToiletDetail || displaySelectedToilet.id === testToilet?.id} onClick={() => { if (displayToiletDetail) openReport({ toilet: displayToiletDetail, latitude: displaySelectedToilet.latitude, longitude: displaySelectedToilet.longitude }) }} />}>
@@ -1893,16 +1903,15 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
             </div>
             <div ref={cardScrollRef} className="card-scroll-content">
               {displayToiletDetail ? <p className="open-time">{displayToiletDetail.id === testToilet?.id ? t('map.reviewTestNotice') : formatOpenTime(displayToiletDetail, locale)}</p> : isDetailLoading && <LoadingOpenTime />}
-              {distanceToSelectedToilet && <div className="distance-from-current"><span className="distance-label">{distanceReferenceLabel}</span><strong className="distance-value">{distanceToSelectedToilet}</strong><span className="distance-caption">{t('map.straightLine')}</span></div>}
+              {mapUnavailable && facilityContents}
+              {!mapUnavailable && distanceToSelectedToilet && <div className="distance-from-current"><span className="distance-label">{distanceReferenceLabel}</span><strong className="distance-value">{distanceToSelectedToilet}</strong><span className="distance-caption">{t('map.straightLine')}</span></div>}
               <ToiletCommunityRow pendingReport={!isDesktop && !displayToiletDetail} onReport={isDesktop ? undefined : displayToiletDetail ? () => openReport({ toilet: displayToiletDetail, latitude: displaySelectedToilet.latitude, longitude: displaySelectedToilet.longitude }) : undefined}
                 pendingReview={REVIEW_UI_ENABLED && !displayToiletDetail} onReview={REVIEW_UI_ENABLED && displayToiletDetail ? () => reviewPreview.open(displayToiletDetail) : undefined} reviewEntry={reviewPreview.entryState(displaySelectedToilet.id)} previewSummary={REVIEW_UI_ENABLED ? reviewPreview.summary(displaySelectedToilet.id) : undefined} />
               {displayToiletDetail && <PublicReviews toiletId={displayToiletDetail.id} toiletName={displayToiletDetail.name} toiletType={displayToiletDetail.toiletType} summary={reviewPreview.summary(displayToiletDetail.id)} />}
               {!displayToiletDetail && isDetailLoading && <PublicReviewsLoading />}
               {detailError && <div><p className="detail-error" role="alert">{t('detail.error')}</p><button type="button" className="detail-retry" onClick={retryDetail}>{t('common.retry')}</button></div>}
               {!displayToiletDetail && isDetailLoading && <DetailLoadingFields />}
-              {displayToiletDetail && (displayToiletDetail.id === testToilet?.id
-                ? <div className="card-details"><p>{t('map.reviewTestDescription')}</p></div>
-                : <ToiletDetailContents toilet={displayToiletDetail} />)}
+              {!mapUnavailable && facilityContents}
             </div>
           </aside>
         )}
@@ -1948,6 +1957,10 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
             </div>
           </aside>
         )}
+        {mapUnavailable && <div className="map-recovery" role="status">
+          {!displayToiletDetail && <span>{mapSystemNotice('지도를 불러오지 못했습니다.', locale)}</span>}
+          <button type="button" className="detail-retry" onClick={retryMap} disabled={mapStatus === 'retrying'}>{t(mapStatus === 'retrying' ? 'map.loading' : 'map.retry')}</button>
+        </div>}
         </div>
         {!isDesktop && mobileTab !== 'map' && <MobilePage key={`mobile-${authProfile?.userId ?? 'anonymous'}`} tab={mobileTab} profile={authProfile} loading={isAuthLoading} unread={unreadNotificationCount}
           accountView={mobileAccountView} focusedReportId={focusedReportId} reviewPage={reviewPreview.page}

@@ -9,7 +9,16 @@ test('public website opts out Apple training and preserves public search and sit
   assert.equal(response.status, 200)
   const text = await response.text()
   assert.match(text, /User-agent: Applebot-Extended\nDisallow: \/\n/)
-  assert.match(text, /User-agent: \*\nAllow: \/\nDisallow: \/api\//)
+  assert.deepEqual(text.split('\n\n').find(group => group.startsWith('User-agent: *\n'))?.split('\n'), [
+    'User-agent: *',
+    'Allow: /',
+    'Allow: /api/map-provider-config$',
+    'Allow: /api/public/region-markers/',
+    'Disallow: /api/',
+    'Disallow: /_internal/',
+    'Disallow: /admin/',
+    'Disallow: /login/',
+  ])
   assert.match(text, /Sitemap: https:\/\/geupddong.com\/sitemap.xml/)
   assert.doesNotMatch(text, /User-agent: Applebot\s*\n/i)
   assert.doesNotMatch(text, /User-agent: (Googlebot|Bingbot|OAI-SearchBot)\s*\n/i)
@@ -24,7 +33,9 @@ test('API opts out Apple training while keeping other crawlers allowed', async (
 test('preview remains excluded from indexing and explicitly opts out Apple training', async () => {
   const response = request('preview.geupddong.com')
   assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow')
-  assert.match(await response.text(), /User-agent: \*\nDisallow: \/\n/)
+  const text = await response.text()
+  assert.match(text, /User-agent: \*\nDisallow: \/\n/)
+  assert.doesNotMatch(text, /^Allow:|^Sitemap:/m)
 })
 
 test('only the three known hosts and the robots pathname are served', () => {

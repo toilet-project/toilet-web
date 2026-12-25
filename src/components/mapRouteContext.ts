@@ -6,6 +6,7 @@ import type { ToiletDetailResponse } from '../api/toilets'
 export type MapRouteData = { path: string; detail: ToiletDetailResponse | null }
 export const MapRouteContext = createContext<{
   mounted: boolean
+  mapFailed: boolean
   register: (route: MapRouteData) => void
 } | null>(null)
 

@@ -9,6 +9,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'next/link') return next('next/link.js', context)
+    if (specifier === 'next/dynamic') return next('next/dynamic.js', context)
+    if (specifier === 'next/navigation') return next('next/navigation.js', context)
     try { return next(specifier, context) } catch (error) {
       if (error.code === 'ERR_MODULE_NOT_FOUND' && specifier.startsWith('.')) {
         for (const extension of ['.ts', '.tsx']) try { return next(specifier + extension, context) } catch {}
@@ -28,6 +30,7 @@ const hooks = registerHooks({
   },
 })
 const { HomeRouteBridge } = await import('../src/components/HomeRouteBridge.tsx')
+const { ToiletRouteBridge } = await import('../src/components/ToiletRouteBridge.tsx')
 const { MapRouteContext } = await import('../src/components/mapRouteContext.ts')
 const { LocaleContext } = await import('../src/i18n/context.ts')
 const { SUPPORTED_LOCALES } = await import('../src/i18n/locale.ts')
@@ -59,4 +62,24 @@ test('all language homes retain a server-rendered startup shell before the inter
 
 test('mounting the interactive map removes the startup shell for every language', () => {
   for (const locale of SUPPORTED_LOCALES) assert.equal(render(locale, true), '')
+})
+
+test('a failed map bundle leaves one readable facility and an explicit localized retry', () => {
+  const detail = { id: 10, name: '검증용 화장실', roadAddress: '검증로 1', openTime: '09:00~18:00',
+    normalizedOpeningHours: { status: 'CONFIRMED', sourceChanged: false, openingPolicy: 'SCHEDULED',
+      schedules: [{ dayOfWeek: 1, slotIndex: 0, startTime: '09:00', endTime: '18:00', crossesMidnight: false, closed: false }] },
+    latitude: 37, longitude: 127, translations: { en: { name: 'Test restroom', roadAddress: '1 Test Road' } } }
+  const fragment = { fingerprint: 'test', html: '<div class="card-details">1 Test Road</div>' }
+  for (const locale of SUPPORTED_LOCALES) {
+    const html = renderToStaticMarkup(React.createElement(LocaleContext.Provider, { value: locale },
+      React.createElement(MapRouteContext.Provider, {
+        value: { mounted: false, mapFailed: true, register: () => assert.fail('unexpected registration') },
+      }, React.createElement(ToiletRouteBridge, { locale, detail, fragment }))))
+    assert.match(html, /route-card-stage map-unavailable/)
+    assert.match(html, /<h1>[^<]+<\/h1>/)
+    assert.match(html, /09:00.*18:00/)
+    assert.match(html, /1 Test Road/)
+    assert.ok(html.includes(message(locale, 'map.retry')))
+    assert.doesNotMatch(html, /distance-from-current|mobile-card-handle|map-startup|role="alert"/)
+  }
 })

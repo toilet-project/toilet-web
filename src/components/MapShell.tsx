@@ -46,13 +46,15 @@ function DeferredMapApp(props: MapProps) {
   return LoadedMap ? <LoadedMap {...props} /> : null
 }
 
-class MapErrorBoundary extends Component<{ children: ReactNode; locale: Locale }, { failed: boolean }> {
+class MapErrorBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch(error: Error, info: ErrorInfo) { console.error('급똥 화면 렌더링 오류', error, info) }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('급똥 화면 렌더링 오류', error, info)
+    this.props.onFailure()
+  }
   render() {
-    if (this.state.failed) return <main className="app-error"><strong>{message(this.props.locale, 'error.load')}</strong><p>{message(this.props.locale, 'error.retryHint')}</p></main>
-    return this.props.children
+    return this.state.failed ? null : this.props.children
   }
 }
 
@@ -82,7 +84,7 @@ export function MapShell({ children }: { children: ReactNode }) {
   const [route, setRoute] = useState<MapRouteData | null>(null)
   const routeRef = useRef<MapRouteData | null>(null)
   const navigationIntentRef = useRef(0)
-  const [mounted, setMounted] = useState(false)
+  const [appStatus, setAppStatus] = useState<'loading' | 'mounted' | 'failed'>('loading')
   const register = useCallback((next: MapRouteData) => {
     let browserPath = window.location.pathname
     try { browserPath = decodeURI(browserPath).normalize('NFC') } catch { return }
@@ -96,7 +98,8 @@ export function MapShell({ children }: { children: ReactNode }) {
     void prepareMapSdk(localeForPath(next.path)).catch(() => {}).finally(sdkDone)
     setRoute(next)
   }, [])
-  const onMounted = useCallback(() => setMounted(true), [])
+  const onMounted = useCallback(() => setAppStatus('mounted'), [])
+  const onFailure = useCallback(() => setAppStatus('failed'), [])
   const navigate = useCallback((id: number | null) => {
     navigationIntentRef.current++
     const path = localizedPublicPath(id === null ? '/' : toiletPath(id), localeForPath(window.location.pathname))!
@@ -131,8 +134,15 @@ export function MapShell({ children }: { children: ReactNode }) {
     }
     routerRef.current.push(target, { scroll: false })
   }, [])
-  return <MapRouteContext.Provider value={{ mounted, register }}>
-    <MapErrorBoundary locale={locale}>{route && <DeferredMapApp key={testToiletHash} testToiletHash={testToiletHash} route={route} onNavigate={navigate} onLocaleChange={changeLocale} onMounted={onMounted} />}</MapErrorBoundary>
+  // Keep the route outside the error boundary so a broken map chunk cannot
+  // take the server-provided facility information down with it.
+  const mapFailed = appStatus === 'failed'
+  return <MapRouteContext.Provider value={{ mounted: appStatus === 'mounted', mapFailed, register }}>
+    <MapErrorBoundary onFailure={onFailure}>{route && <DeferredMapApp key={testToiletHash} testToiletHash={testToiletHash} route={route} onNavigate={navigate} onLocaleChange={changeLocale} onMounted={onMounted} />}</MapErrorBoundary>
+    {mapFailed && !route?.detail && <main className="app-error">
+      <strong>{message(locale, 'error.load')}</strong>
+      <button type="button" className="detail-retry" onClick={() => window.location.reload()}>{message(locale, 'map.retry')}</button>
+    </main>}
     {children}
   </MapRouteContext.Provider>
 }

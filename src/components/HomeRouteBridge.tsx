@@ -10,7 +10,7 @@ import type { Locale } from '../i18n/locale'
 // A home visit needs the startup shell and route registration, without the
 // detail card, public reviews or their client dependencies.
 export function HomeRouteBridge({ locale = 'ko' }: { locale?: Locale }) {
-  const { mounted, register } = useMapRouteContext()
+  const { mounted, mapFailed, register } = useMapRouteContext()
   const path = localizedPublicPath('/', locale)!
   useLayoutEffect(() => { register({ path, detail: null }) }, [path, register])
   if (!mounted) {
@@ -25,5 +25,5 @@ export function HomeRouteBridge({ locale = 'ko' }: { locale?: Locale }) {
       preconnect('https://t1.daumcdn.net')
     } else preconnect('https://oapi.map.naver.com')
   }
-  return mounted ? null : <MapStartup locale={locale} />
+  return mounted || mapFailed ? null : <MapStartup locale={locale} />
 }

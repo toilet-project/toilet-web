@@ -665,3 +665,44 @@ footer { padding: 14px 24px; background: #fff; border-top: 1px solid #e3e8e1; co
   .coordinate-facility-with-location summary strong { justify-self: end; white-space: nowrap; }
   .coordinate-facility-location { grid-column: 1 / -1; justify-self: end; min-height: 24px; padding: 4px 8px; border-radius: 999px; background: #f0f7f2; color: #346044; }
 }
+
+/* Keep the map container measurable for retries. The facility is readable
+   without marker positioning, viewport data or a working map bundle. */
+.map-stage.map-unavailable, .route-card-stage.map-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  background: #f4f8f5;
+  pointer-events: auto;
+}
+.route-card-stage.map-unavailable { inset: 0; }
+.map-unavailable > .map { position: absolute; inset: 0; visibility: hidden; }
+:is(.map-stage, .route-card-stage).map-unavailable > .place-card:is(.initial-route-card, .mobile-card-expanded),
+.map-unavailable > .coordinate-group-card {
+  position: relative;
+  inset: auto !important;
+  width: min(100%, 520px);
+  height: auto;
+  max-height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+.map-unavailable .place-card .card-scroll-content { flex: none; overflow: visible; }
+.map-unavailable .place-card .card-scroll-content .card-details { display: block; }
+.map-unavailable .place-card .detail-row.detail-address { display: grid; }
+.map-unavailable .detail-row.detail-address > dd > span { white-space: normal; overflow-wrap: anywhere; }
+.map-recovery {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #52675a;
+  font-size: 14px;
+  text-align: center;
+}
+.map-recovery button { min-height: 44px; background: white; font-weight: 600; }

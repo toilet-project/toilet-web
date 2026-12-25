@@ -14,7 +14,7 @@ export function loadDistrictBoundary(code: string) {
   if (!promise) {
     const asset = boundaries[code as keyof typeof boundaries]
     if (!asset) return Promise.reject(new Error('Unknown district'))
-    promise = fetch(asset.href).then(async response => {
+    promise = fetch(asset.href, { signal: AbortSignal.timeout(10_000) }).then(async response => {
       if (!response.ok) throw new Error('Boundary unavailable')
       return await response.json() as RegionGeometry
     }).catch(error => { shapes.delete(code); throw error })

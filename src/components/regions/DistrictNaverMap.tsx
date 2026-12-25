@@ -19,23 +19,12 @@ type NaverMaps = {
   Polygon: new (options: { map: unknown; paths: unknown[][]; strokeColor: string; strokeWeight: number; strokeOpacity: number; fillColor: string; fillOpacity: number; clickable: boolean }) => NaverPolygon
 }
 
-const recoveryKey = (locale: Locale, district: Region) => `district-map-recovery:${locale}:${district.code}`
-
-function reloadOnceAfterMapFailure(locale: Locale, district: Region) {
-  try {
-    const key = recoveryKey(locale, district)
-    if (window.sessionStorage.getItem(key)) return false
-    window.sessionStorage.setItem(key, '1')
-    window.location.reload()
-    return true
-  } catch { return false }
-}
-
-export function DistrictNaverMap({ district, toilets, locale, failed = false, loading = false }: { district: Region; toilets: ToiletMapItemResponse[]; locale: Locale; failed?: boolean; loading?: boolean }) {
+export function DistrictNaverMap({ district, toilets, locale, loading, onFailure }: {
+  district: Region; toilets: ToiletMapItemResponse[]; locale: Locale; loading: boolean; onFailure: () => void
+}) {
   const t = regionText(locale)
   const container = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<ToiletMapItemResponse[]>([])
-  const [error, setError] = useState(false)
   const latestToilets = useRef(toilets)
   const redraw = useRef<(() => void) | null>(null)
   useEffect(() => { latestToilets.current = toilets; redraw.current?.() }, [toilets])
@@ -43,20 +32,29 @@ export function DistrictNaverMap({ district, toilets, locale, failed = false, lo
     if (!container.current) return
     // A client-side link can reach this page after a map SDK was loaded in a
     // different language. NAVER cannot change that SDK in place.
-    if (naverMapLanguageNeedsReload(loadedNaverMapLanguage(), naverMapLanguageForLocale(locale))) {
+    function reloadForLanguageChange() {
+      if (!naverMapLanguageNeedsReload(loadedNaverMapLanguage(), naverMapLanguageForLocale(locale))) return false
       window.location.reload()
-      return
+      return true
     }
+    if (reloadForLanguageChange()) return
     const abort = new AbortController()
-    let cleanup: (() => void) | undefined
-    setSelected([])
-    setError(false)
-    const bounds = regionBounds(district)
-    const center = { latitude: (bounds.south + bounds.north) / 2, longitude: (bounds.west + bounds.east) / 2 }
+    const cleanup: (() => void)[] = []
+    function fail(error: unknown) {
+      // An SDK in another language may have finished loading during setup.
+      if (abort.signal.aborted || reloadForLanguageChange()) return
+      abort.abort()
+      console.warn('District map unavailable', error)
+      onFailure()
+    }
     const element = container.current
     void import('../../lib/mapProvider').then(async ({ createMap, createMapCoordinate, createMapOverlay, destroyMap, addMapEventListener }) => {
+      if (abort.signal.aborted) return
+      const bounds = regionBounds(district)
+      const center = { latitude: (bounds.south + bounds.north) / 2, longitude: (bounds.west + bounds.east) / 2 }
       const map = await createMap(element, center, 7, locale, abort.signal, 'naver')
       if (abort.signal.aborted) { destroyMap(map); return }
+      cleanup.push(() => destroyMap(map))
       const maps = window.naver?.maps as unknown as NaverMaps | undefined
       if (!maps) throw new Error('Naver Maps unavailable')
       const polygon = new maps.Polygon({
@@ -64,7 +62,9 @@ export function DistrictNaverMap({ district, toilets, locale, failed = false, lo
         paths: polygonParts(district.geometry).flatMap(rings => rings.map(ring => ring.map(([lng, lat]) => new maps.LatLng(lat, lng)))),
         strokeColor: '#08734b', strokeWeight: 2, strokeOpacity: .95, fillColor: '#56a47b', fillOpacity: 0, clickable: false,
       })
+      cleanup.push(() => polygon.setMap(null))
       const overlays: MapOverlay[] = []
+      cleanup.push(() => overlays.forEach(overlay => overlay.setMap(null)))
       function drawMarkers() {
         const points = groupToiletsByCoordinate(latestToilets.current.map(toilet => localizeToiletMapItem(toilet, locale)), locale)
         overlays.splice(0).forEach(overlay => overlay.setMap(null))
@@ -130,35 +130,39 @@ export function DistrictNaverMap({ district, toilets, locale, failed = false, lo
           overlays.push(overlay)
         }
       }
-      redraw.current = drawMarkers
-      const removeIdle = addMapEventListener(map, 'idle', drawMarkers)
-      const removeZoom = addMapEventListener(map, 'zoom_changed', () => { setSelected([]); drawMarkers() })
-      const resize = new ResizeObserver(() => { map.relayout(); drawMarkers() })
+      // Later marker responses and SDK callbacks run outside the setup promise.
+      function redrawMarkers(relayout = false) {
+        if (abort.signal.aborted) return
+        try {
+          if (relayout) map.relayout()
+          drawMarkers()
+        } catch (error) { fail(error) }
+      }
+      redraw.current = redrawMarkers
+      cleanup.push(addMapEventListener(map, 'idle', () => redrawMarkers()))
+      cleanup.push(addMapEventListener(map, 'zoom_changed', () => { setSelected([]); redrawMarkers() }))
+      const resize = new ResizeObserver(() => redrawMarkers(true))
+      cleanup.push(() => resize.disconnect())
       resize.observe(element)
       ;(map.raw as { fitBounds(bounds: unknown, options?: { top: number; right: number; bottom: number; left: number }): void }).fitBounds(
         new maps.LatLngBounds(new maps.LatLng(bounds.south, bounds.west), new maps.LatLng(bounds.north, bounds.east)),
         { top: 30, right: 30, bottom: 30, left: 30 },
       )
-      drawMarkers()
-      try { window.sessionStorage.removeItem(recoveryKey(locale, district)) } catch { /* Optional recovery guard. */ }
-      cleanup = () => { redraw.current = null; removeIdle(); removeZoom(); resize.disconnect(); overlays.forEach(overlay => overlay.setMap(null)); polygon.setMap(null); destroyMap(map) }
-    }).catch(error => {
-      if (abort.signal.aborted) return
-      // Also cover a language switch racing with the SDK script's insertion.
-      if (naverMapLanguageNeedsReload(loadedNaverMapLanguage(), naverMapLanguageForLocale(locale))) window.location.reload()
-      else {
-        console.warn('District map initialization failed', error)
-        if (!reloadOnceAfterMapFailure(locale, district)) setError(true)
+      redrawMarkers()
+    }).catch(fail)
+    return () => {
+      abort.abort()
+      redraw.current = null
+      for (const dispose of cleanup.reverse()) {
+        try { dispose() } catch { /* An SDK failure must not prevent the remaining cleanup. */ }
       }
-    })
-    return () => { abort.abort(); cleanup?.() }
-  }, [district, locale, t])
+    }
+  }, [district, locale, t, onFailure])
 
   return <div className="district-map-wrap">
     <div className="district-naver-map" ref={container} role="region" aria-label={`${regionName(district, locale)} · ${t.locationMap}`} />
-    {(error || failed) && <p className="district-map-error" role="alert">{error ? t.mapError : t.error}</p>}
-    {!error && !failed && loading && <p className="district-map-error" role="status">{t.loading}</p>}
-    {!error && !failed && !loading && toilets.length === 0 && <p className="district-map-error" role="status">{t.empty}</p>}
+    {loading && <p className="district-map-error" role="status">{t.loading}</p>}
+    {!loading && toilets.length === 0 && <p className="district-map-error" role="status">{t.empty}</p>}
     {selected.length > 0 && <DistrictToiletSelection key={selected.map(toilet => toilet.id).join(':')} toilets={selected} locale={locale} districtCode={district.code} onClose={() => setSelected([])} />}
   </div>
 }

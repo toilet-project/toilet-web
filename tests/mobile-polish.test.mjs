@@ -163,7 +163,8 @@ test('review summaries follow the review action and divider, before addresses, w
     assert.ok(content.indexOf('<ToiletCommunityRow') >= 0)
     assert.ok(content.indexOf('<ToiletCommunityRow') < content.indexOf('<PublicReviews'))
   }
-  assert.ok(single.indexOf('<PublicReviews') < single.indexOf('<ToiletDetailContents'))
+  assert.match(single, /\{mapUnavailable && facilityContents\}[\s\S]*<PublicReviews [\s\S]*\{!mapUnavailable && facilityContents\}/)
+  assert.match(app, /const facilityContents =[\s\S]*<ToiletDetailContents toilet=\{displayToiletDetail\}/)
   assert.ok(inline.indexOf('<PublicReviews') < inline.indexOf('className="coordinate-inline-address"'))
   assert.ok(routeScroll.indexOf('<PublicReviews') < routeScroll.indexOf('<ToiletDetailContents'))
   assert.doesNotMatch(detail, /PublicReviews/)
