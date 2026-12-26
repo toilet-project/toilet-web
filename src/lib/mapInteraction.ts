@@ -4,6 +4,20 @@ export function relayoutPreservingCenter<T>(map: { relayout(): void; setCenter(c
   map.setCenter(center)
 }
 
+// Zooming followed by an animated pan can request the previous place at the
+// new zoom. Read only the destination. For deferred SDK updates the existing
+// idle handler will load the settled viewport instead.
+type SearchPoint = { getLat(): number; getLng(): number }
+export function focusSearchPlace<T extends SearchPoint>(map: {
+  setLevel(level: number): void; setCenter(position: T): void; getCenter(): T; getLevel(): number
+}, position: T, load: () => void) {
+  if (map.getLevel() !== 4) map.setLevel(4)
+  map.setCenter(position)
+  const center = map.getCenter()
+  if (map.getLevel() === 4 && Math.abs(center.getLat() - position.getLat()) < 0.00001
+    && Math.abs(center.getLng() - position.getLng()) < 0.00001) load()
+}
+
 // A delayed GPS answer must not win over a newer search, map reference or GPS request.
 export function createReferenceRequestGate() {
   let revision = 0

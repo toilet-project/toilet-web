@@ -19,7 +19,7 @@ import { createMapViewportClient } from './lib/mapViewportSourceCache'
 import { createCompactViewportClient, MAP_LIST_PAGE_SIZE, type MapViewport } from './lib/mapViewport'
 import { createMapMarkerLayer, type MarkerBinding } from './lib/mapMarkerLayer'
 import { fetchMapSourceCells } from './api/mapSourceCells'
-import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, relayoutPreservingCenter } from './lib/mapInteraction'
+import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, focusSearchPlace, relayoutPreservingCenter } from './lib/mapInteraction'
 import { cardPlacement } from './lib/cardPlacement'
 import { MapAreaRows } from './components/MapAreaRows'
 import { ProfileMenu } from './components/ProfileMenu'
@@ -1139,7 +1139,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     totalDone()
   }, [markerLayer, loadCoordinateGroup, openCoordinateGroup, selectToilet, suppressMapClickFromMarker])
 
-  const loadMapArea = useCallback(async (automatic = false) => {
+  const loadMapArea = useCallback(async (reason: 'refresh' | 'idle' | 'search' = 'refresh') => {
     const map = mapRef.current
     if (!map) return
     const filters = mapFilterRequestRef.current
@@ -1174,7 +1174,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         const publicList = params.includeList && params.likedIds === undefined
         // Reuse the public bounds already sent for markers. The browser still
         // orders by the exact local reference and loads any missing groups.
-        const firstPage = initialMapRead.current && publicList
+        const firstPage = (initialMapRead.current || reason === 'search') && publicList
           ? initialPageHint(start.mapCenter, params) : undefined
         const response: MapViewport = await (MAP_FILTERS_ENABLED
           ? compactClient.fetch({ ...params, firstPage }, signal, mapViewportClient.fetch)
@@ -1210,7 +1210,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         dataDone()
         if (!signal.aborted && requestSequence === requestSequenceRef.current) setIsLoading(false)
       }
-    }, automatic)
+    }, reason !== 'refresh')
   }, [cancelGroupRequest, compactClient, mapRequests, mapViewportClient, renderResult])
 
   useLayoutEffect(() => {
@@ -1316,7 +1316,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     window.clearTimeout(mapLoadTimerRef.current)
     mapLoadTimerRef.current = window.setTimeout(() => {
       markMapTiming('viewport-refresh')
-      void loadMapArea(true)
+      void loadMapArea('idle')
     }, 180)
   }, [loadMapArea])
 
@@ -1498,11 +1498,10 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       zIndex: 4,
     })
     searchLocationOverlayRef.current.setMap(map)
-    map.setLevel(4)
-    map.panTo(position)
+    focusSearchPlace(map, position, () => { void loadMapArea('search') })
     selectPlaceSearch(place)
     placeSearchInputRef.current?.blur()
-  }, [clearMapSelection, closeDetailCard, locale, route.path, placeSearchResults, selectPlaceSearch, updateReferencePoint])
+  }, [clearMapSelection, closeDetailCard, loadMapArea, locale, route.path, placeSearchResults, selectPlaceSearch, updateReferencePoint])
 
   const handlePlaceSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown' && placeSearchResults.length > 0) {
