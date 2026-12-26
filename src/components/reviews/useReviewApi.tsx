@@ -4,6 +4,7 @@ import { useLocale, useMessages } from '../../i18n/context'
 import { reviewErrorMessage } from '../../i18n/reviewErrors'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { reviewApi } from '../../api/reviews'
+import { publicReviewSummaries } from '../../api/publicReviewSummaries'
 import { ReviewApiError, type StoredReview } from '../../lib/reviewApi'
 import { historyRange } from '../../lib/history'
 import { canManageReview, type ReviewInput } from '../../lib/review'
@@ -60,7 +61,12 @@ export function useReviewApi(owner: string | null, access: ReviewAccess, navigat
     if (!id || id <= 0) return
     let active = true
     const clear = () => setSummaries(values => { const next = { ...values }; delete next[id]; return next })
-    const load = () => { const token = ++summaryEpoch.current; clear(); void reviewApi.summary(id).then(value => { if (active && token === summaryEpoch.current) setSummaries({ [id]: summaryValue(value) }) }).catch(() => { if (active && token === summaryEpoch.current) clear() }) }
+    const load = () => {
+      const token = ++summaryEpoch.current
+      void publicReviewSummaries.get(id).then(value => {
+        if (active && token === summaryEpoch.current) setSummaries({ [id]: summaryValue(value) })
+      }).catch(() => { if (active && token === summaryEpoch.current) clear() })
+    }
     load(); window.addEventListener('focus', load)
     return () => { active = false; window.removeEventListener('focus', load) }
   }, [navigation?.toiletId, owner])
@@ -175,9 +181,13 @@ export function useReviewApi(owner: string | null, access: ReviewAccess, navigat
     finally { if (current(token)) setListLoading(false) }
   }
   async function refreshSummary(id: number) {
+    if (navigation?.toiletId !== id) return
     const account = ownerRef.current
     const token = ++summaryEpoch.current
-    try { const value = await reviewApi.summary(id); if (mounted.current && token === summaryEpoch.current && account === ownerRef.current && navigation?.toiletId === id) setSummaries({ [id]: summaryValue(value) }) } catch { if (mounted.current && token === summaryEpoch.current) setSummaries({}) }
+    try {
+      const value = await publicReviewSummaries.get(id)
+      if (mounted.current && token === summaryEpoch.current && account === ownerRef.current) setSummaries({ [id]: summaryValue(value) })
+    } catch { if (mounted.current && token === summaryEpoch.current) setSummaries({}) }
   }
   async function save(value: ReviewInput) {
     if (!target || writing.current) throw new ReviewGateError('리뷰 저장 상태를 확인해 주세요.')
@@ -202,9 +212,10 @@ export function useReviewApi(owner: string | null, access: ReviewAccess, navigat
         if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID() }
         stored = await reviewApi.create(facility.id, value, { latitude: fix.coords.latitude, longitude: fix.coords.longitude, accuracyMeters: fix.coords.accuracy, measuredAt: new Date(fix.timestamp).toISOString() }, attempt.current.key)
       }
+      publicReviewSummaries.invalidate(facility.id)
+      invalidatePublicReviewPrefetch(facility.id)
       if (!current(token)) return
       attempt.current = null; setItems(values => values.map(item => item.id === stored.id ? stored : item))
-      invalidatePublicReviewPrefetch(facility.id)
       refreshGrowth(owner)
       setTarget(null); setEditing(null); setSaved(true); void refreshSummary(facility.id)
       trackEvent('review_submit', { success: true })
@@ -222,8 +233,9 @@ export function useReviewApi(owner: string | null, access: ReviewAccess, navigat
     try {
       await session(token); if (!current(token)) return
       await reviewApi.detach(item)
-      if (!current(token)) return
+      publicReviewSummaries.invalidate(item.toiletId)
       invalidatePublicReviewPrefetch(item.toiletId)
+      if (!current(token)) return
       refreshGrowth(owner)
       setItems(values => values.filter(v => v.id !== item.id))
       setMessage(t('review.detached')); void refreshSummary(item.toiletId)

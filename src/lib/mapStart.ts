@@ -1,10 +1,9 @@
 import { isSouthKoreanCoordinate } from './koreaBoundary.ts'
+import { SEOUL_STATION } from './mapListOrder.ts'
 
 export type MapCoordinates = { latitude: number; longitude: number }
 
-// Seoul Station's map center, cross-checked against the Korea National Railway
-// station dataset in data/place-search/place-search-seed-20260920.ndjson.
-export const SEOUL_STATION = { latitude: 37.557863, longitude: 126.969468 }
+export { SEOUL_STATION }
 
 export function isKoreanMapLocation(point: MapCoordinates | null | undefined): point is MapCoordinates {
   return Boolean(point && isSouthKoreanCoordinate(point.longitude, point.latitude))

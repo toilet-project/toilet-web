@@ -1,21 +1,29 @@
-// Mounted-map lifetime only: identical pending requests share work, but every
-// completed request is forgotten. This does not cache public or private data.
-export function createMapRequestCoalescer() {
+// Only an explicit success can silence an SDK idle/resize echo. No response
+// data is stored here and retries, filter changes and manual reloads still run.
+export function createMapRequestCoalescer(now = Date.now) {
   let active: { key: readonly unknown[]; controller: AbortController; promise: Promise<void> } | null = null
+  let rendered: { key: readonly unknown[]; until: number } | undefined
+  function same(left: readonly unknown[], right: readonly unknown[]) {
+    return left.length === right.length && left.every((value, i) => Object.is(value, right[i]))
+  }
   return {
-    run(key: readonly unknown[], operation: (signal: AbortSignal) => Promise<void>): Promise<void> {
-      if (active && !active.controller.signal.aborted
-        && key.length === active.key.length && key.every((value, index) => Object.is(value, active!.key[index]))) return active.promise
+    run(key: readonly unknown[], operation: (signal: AbortSignal) => Promise<boolean | void>, automatic = false): Promise<void> {
+      if (active && !active.controller.signal.aborted && same(key, active.key)) return active.promise
+      if (automatic && rendered && now() < rendered.until && same(key, rendered.key)) return Promise.resolve()
+      rendered = undefined
       active?.controller.abort()
       const controller = new AbortController()
       const entry = { key: [...key], controller, promise: Promise.resolve() }
       active = entry
-      entry.promise = Promise.resolve().then(() => {
-        if (!controller.signal.aborted) return operation(controller.signal)
+      entry.promise = Promise.resolve().then(async () => {
+        if (controller.signal.aborted) return
+        const success = await operation(controller.signal)
+        if (success && active === entry) rendered = { key: entry.key, until: now() + 1_000 }
       }).finally(() => { if (active === entry) active = null })
       return entry.promise
     },
     cancel() {
+      rendered = undefined
       const previous = active
       active = null
       previous?.controller.abort()

@@ -28,8 +28,8 @@ function detail(item) {
           await new Promise(resolve=>setTimeout(resolve,2000))
           return route.continue().catch(()=>{})
         }
-        if(url.pathname==='/api/v1/toilets') return route.fulfill({json:{meta:{map_level:3,display_type:'MARKER',total_count:4,result_count:4},toilets:items,clusters:[]}})
-        const match=url.pathname.match(/^\/api\/v1\/toilets\/(\d+)$/)
+        if(['/api/v1/toilets','/api/map-area'].includes(url.pathname)) return route.fulfill({json:{meta:{map_level:3,display_type:'MARKER',total_count:4,result_count:4},toilets:items,clusters:[]}})
+        const match=url.pathname.match(/^\/api\/(?:public|v1)\/toilets\/(\d+)$/)
         if(match) {
           const id=Number(match[1]),item=items.find(item=>item.id===id)
           counts.set(id,(counts.get(id)||0)+1)

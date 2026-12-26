@@ -2,13 +2,14 @@ import type { ToiletMapItemResponse } from '../api/toilets'
 import { cellBounds, cellsForBounds, type MapBounds, type MapCell } from '../lib/mapCells.ts'
 import { filterMapMarkers, parseMapFilterInput, type MapFilterInput } from '../lib/mapFilters.ts'
 import { MAP_LIST_PAGE_SIZE } from '../lib/mapViewport.ts'
+import { orderMapListByDistance, SEOUL_STATION } from '../lib/mapListOrder.ts'
 import { readMapSourceCells } from './mapSourceCells.ts'
 import type { R2BucketLike } from './sharedToiletCache'
 
 type ViewportPoint = [id: number, latitude: number, longitude: number]
-type ViewportInput = MapFilterInput & { cells: MapCell[]; groups?: Map<string, number> }
+type ViewportInput = MapFilterInput & { cells: MapCell[]; groups?: Map<string, number>; firstPage?: 'seoul-station' }
 type ViewportResponse = { points: ViewportPoint[]; toilets: ToiletMapItemResponse[] }
-const inputFields = new Set(['southLat', 'northLat', 'westLng', 'eastLng', 'zoom', 'includeList', 'filterFlags', 'likedIds', 'groups'])
+const inputFields = new Set(['southLat', 'northLat', 'westLng', 'eastLng', 'zoom', 'includeList', 'filterFlags', 'likedIds', 'groups', 'firstPage'])
 
 function coordinateKey(latitude: number, longitude: number) { return `${latitude}:${longitude}` }
 
@@ -23,6 +24,11 @@ export function parseMapViewportInput(value: unknown): ViewportInput | null {
   if (Object.keys(raw).some(key => !inputFields.has(key))) return null
   const cells = cellsForBounds(input.bounds)
   if (!cells) return null
+  // No caller-provided reference coordinates. GPS and searched places stay local.
+  if (raw.firstPage !== undefined) {
+    if (raw.firstPage !== 'seoul-station' || !input.includeList || input.likedIds || raw.groups !== undefined) return null
+    return { ...input, cells, firstPage: raw.firstPage }
+  }
   if (raw.groups === undefined) return { ...input, cells }
   if (!Array.isArray(raw.groups) || !raw.groups.length || raw.groups.length > MAP_LIST_PAGE_SIZE) return null
 
@@ -56,6 +62,20 @@ function fitsListPage(markers: ToiletMapItemResponse[]) {
   return true
 }
 
+function initialSummaries(markers: ToiletMapItemResponse[], input: ViewportInput) {
+  if (!input.includeList) return []
+  if (fitsListPage(markers)) return markers
+  if (!input.firstPage) return []
+  // Keep the same stable ID tie-breaker and all co-located facilities. The
+  // client receives summaries in marker order even when distance order differs.
+  const nearest = new Set<string>()
+  for (const { group } of orderMapListByDistance(markers, SEOUL_STATION)) {
+    nearest.add(coordinateKey(group.latitude, group.longitude))
+    if (nearest.size === MAP_LIST_PAGE_SIZE) break
+  }
+  return markers.filter(marker => nearest.has(coordinateKey(marker.latitude, marker.longitude)))
+}
+
 function selectGroups(markers: ToiletMapItemResponse[], groups: Map<string, number>) {
   // filterMapMarkers returns ascending IDs. A moved, removed or filtered representative
   // invalidates only its own group, even if another marker remains at the old coordinate.
@@ -80,6 +100,6 @@ export async function readMapViewport(bucket: R2BucketLike, input: ViewportInput
   if (input.groups)
     return { response: { points: [], toilets: selectGroups(markers, input.groups) }, source, originReads }
   const points = markers.map(({ id, latitude, longitude }): ViewportPoint => [id, latitude, longitude])
-  const toilets = input.includeList && fitsListPage(markers) ? markers : []
+  const toilets = initialSummaries(markers, input)
   return { response: { points, toilets }, source, originReads }
 }

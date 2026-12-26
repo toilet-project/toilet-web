@@ -18,9 +18,11 @@ test('verified city/district hierarchy does not duplicate names or parse source 
   assert.equal(regionLabel({sidoName:'세종특별자치시',sigunguName:null}),'세종특별자치시')
   assert.equal(regionLabel(null),'')
 })
-test('interactive detail fetch does not wait for the route; initial SSR still seeds the cache', async () => {
+test('map selections have a bounded fallback while direct SSR seeds the detail cache', async () => {
   const app = await readFile(new URL('../src/App.tsx',import.meta.url),'utf8')
   assert.match(app,/fetchToiletDetail\(activeDetailId, controller.signal\)/)
+  assert.match(app,/detailFallback\.routeChanged\(route\.detail\?\.id \?\? null\)/)
+  assert.match(app,/detailFallback\.schedule\(activeDetailId, retry,/)
   assert.match(app,/if \(route.detail\) cache.set\(route.detail\)/)
   assert.match(app,/disposed = true; controller.abort\(\)/)
   assert.match(app,/onNavigate\(toiletId\)/)

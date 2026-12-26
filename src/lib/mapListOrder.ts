@@ -1,5 +1,9 @@
 type Coordinates = { latitude: number; longitude: number }
 
+// Public default shared by the browser and the first list page, from the
+// Korea National Railway station in place-search-seed-20260920.ndjson.
+export const SEOUL_STATION = { latitude: 37.557863, longitude: 126.969468 }
+
 export function formatDistance(distanceInMeters: number) {
   if (distanceInMeters < 1_000) return `${Math.round(distanceInMeters / 10) * 10}m`
   return `${(distanceInMeters / 1_000).toFixed(1)}km`

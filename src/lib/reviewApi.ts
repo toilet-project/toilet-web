@@ -8,6 +8,7 @@ export type ReviewPosition = { latitude: number; longitude: number; accuracyMete
 export type ReviewCreationStatus = { canCreate: boolean; existingReviewId: string | null; nextAllowedAt: string | null }
 export type ReviewPage = { items: StoredReview[]; nextCursor: string | null; hasMore: boolean }
 export type ReviewSummary = { count: number; rating: number | null; averageRating: number | null; paperPercent: number | null; paperSampleCount: number; latestWaitMinutes: number | null; latestWaitAt: string | null; crowding?: ReviewCrowding }
+export type ListReviewSummary = Pick<ReviewSummary, 'count' | 'rating' | 'averageRating'>
 export class ReviewApiError extends Error {
   readonly code: string
   readonly existingReviewId: string | null
@@ -35,6 +36,24 @@ const finite = (v: unknown, min: number, max: number): v is number => typeof v =
 const stamp = (v: unknown): v is string => typeof v === 'string' && /(Z|[+-]\d{2}:\d{2})$/.test(v) && Number.isFinite(Date.parse(v))
 const photoVersion = (v: unknown): v is string | null => v === null || typeof v === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v)
 const malformed = () => new ReviewApiError('INVALID_RESPONSE', '리뷰 응답을 확인하지 못했어요. 다시 불러와 주세요.')
+
+function listSummary(r: Record<string, unknown>): ListReviewSummary {
+  if (!integer(r.count, 0) || !(r.rating === null || finite(r.rating, 1, 5))
+    || !(r.averageRating === null || finite(r.averageRating, 1, 5))) throw malformed()
+  return { count: r.count, rating: r.rating, averageRating: r.averageRating }
+}
+
+export function decodeListSummaries(value: unknown, ids: readonly number[]) {
+  if (!Array.isArray(value) || value.length > ids.length) throw malformed()
+  const results = new Map<number, ListReviewSummary>()
+  for (const row of value) {
+    const r = object(row)
+    if (!integer(r.toiletId, 1) || !ids.includes(r.toiletId) || results.has(r.toiletId)) throw malformed()
+    results.set(r.toiletId, listSummary(r))
+  }
+  return results
+}
+
 export function decodeReview(value: unknown): StoredReview {
   const r = object(value)
   const authorPhotoVersion = r.authorPhotoVersion === undefined ? null : r.authorPhotoVersion
@@ -119,12 +138,11 @@ export function createReviewApi({ url, read, request = (...args) => fetch(...arg
     },
     async summary(toiletId: number): Promise<ReviewSummary> {
       const r = object(await call(`/api/v1/toilets/${positiveToilet(toiletId)}/reviews/summary`))
-      if (!integer(r.count, 0) || !(r.rating === null || finite(r.rating, 1, 5)) || !(r.averageRating === null || finite(r.averageRating, 1, 5))
-        || !(r.paperPercent === null || finite(r.paperPercent, 0, 100)) || !integer(r.paperSampleCount, 0)
+      if (!(r.paperPercent === null || finite(r.paperPercent, 0, 100)) || !integer(r.paperSampleCount, 0)
         || !(r.latestWaitMinutes === null || integer(r.latestWaitMinutes, 0, 60) && r.latestWaitMinutes % 10 === 0)
         || !(r.latestWaitAt === null || stamp(r.latestWaitAt))) throw malformed()
       const crowding = decodeCrowding(r.crowding)
-      return { count: r.count, rating: r.rating, averageRating: r.averageRating, paperPercent: r.paperPercent,
+      return { ...listSummary(r), paperPercent: r.paperPercent,
         paperSampleCount: r.paperSampleCount, latestWaitMinutes: r.latestWaitMinutes, latestWaitAt: r.latestWaitAt, ...(crowding ? { crowding } : {}) }
     },
   }

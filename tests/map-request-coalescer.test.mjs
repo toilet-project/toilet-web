@@ -49,6 +49,27 @@ test('logout/unmount cancels private pending work even when the next account has
   assert.equal(calls, 2)
 })
 
+test('only a successful public render ignores immediate automatic echoes; reset, change, expiry and retry run', async () => {
+  let now = 0, calls = 0
+  const requests = createMapRequestCoalescer(() => now)
+  const success = async () => { calls++; return true }
+  const key = [{}, {}, 37, 38, 127, 128, 6, true]
+  await requests.run(key, success)
+  now = 900
+  await requests.run([...key], success, true)
+  assert.equal(calls, 1)
+  now = 1000
+  await requests.run(key, success, true)
+  await requests.run(key, success)
+  await requests.run([...key, false], success, true)
+  requests.cancel()
+  await requests.run([...key, false], success, true)
+  assert.equal(calls, 5)
+  await requests.run(key, async () => false)
+  await requests.run(key, success, true)
+  assert.equal(calls, 6)
+})
+
 test('a superseded request scheduled in the same turn never starts', async () => {
   const requests = createMapRequestCoalescer()
   const old = requests.run([1], async () => assert.fail('cancelled before start'))

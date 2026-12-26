@@ -57,6 +57,21 @@ test('bounded viewports and group tuples reject malformed, duplicate and out-of-
     assert.equal(parseMapViewportInput({ ...query, groups }), null)
 })
 
+test('only the fixed public reference can request an inline page, including every member of the nearest 20 groups', async () => {
+  const firstPage = 'seoul-station'
+  for (const change of [{ firstPage: [37, 127] }, { firstPage: 'gps' }, { includeList: false },
+    { likedIds: [] }, { groups: [point(marker(1))] }])
+    assert.equal(parseMapViewportInput({ ...query, firstPage, ...change }), null)
+  const places = Array.from({ length: 25 }, (_, i) => marker(i + 1, 37.52 + i / 1000))
+  const bucket = await publicBucket([...places, marker(26, places[24].latitude), marker(27)])
+  const basic = await read(bucket, {})
+  const inline = await read(bucket, { firstPage })
+  assert.deepEqual(inline.response.points, basic.response.points)
+  assert.deepEqual(basic.response.toilets, [])
+  assert.deepEqual(ids(inline.response.toilets), [...ids(places.slice(5)), 26])
+  assert.equal(inline.originReads, 0)
+})
+
 test('points contain every matching facility once, including coincident markers and inclusive boundaries', async () => {
   const bucket = await publicBucket([marker(6, 37.50001), marker(5, 37.59, 127.09), marker(4, 37.55, 127.05),
     marker(3, 37.51, 127.01), marker(2), marker(1), marker(7, 37.52, 127.02, 1), marker(8, 37.52, 127.091)])
