@@ -6,8 +6,8 @@ import type { ToiletDetailResponse } from '../api/toilets'
 import { useMapRouteContext } from './mapRouteContext'
 import { ToiletDetailContents } from './ToiletDetailContents'
 import { ToiletShareLink } from './ToiletShareLink'
-import { CachedToiletContents } from './CachedToiletContents'
-import type { DetailFragment } from '../server/detailFragmentCache'
+import { InitialToiletContents } from './InitialToiletContents'
+import type { DetailFragment } from '../server/detailFragment'
 import { OriginalSourceBadge } from './OriginalSourceBadge'
 import { ToiletCommunityRow, ToiletReportEntry } from './ToiletCommunityRow'
 import { ToiletCardHeader } from './ToiletCardHeader'
@@ -42,7 +42,7 @@ export function ToiletRouteBridge({ detail, locale = 'ko', path: overridePath, f
         <div className="route-preview-community"><ToiletCommunityRow pendingReport pendingReview={reviewsEnabled} /></div>
         <PublicReviews toiletId={displayDetail.id} toiletName={displayDetail.name} toiletType={displayDetail.toiletType} />
       </>}
-      {fragment ? <CachedToiletContents toilet={displayDetail} fragment={fragment} /> : <ToiletDetailContents toilet={displayDetail} />}
+      {fragment ? <InitialToiletContents toilet={displayDetail} fragment={fragment} /> : <ToiletDetailContents toilet={displayDetail} />}
     </div>
   </aside>
     {mapFailed && <div className="map-recovery"><button type="button" className="detail-retry" onClick={() => window.location.reload()}>{t('map.retry')}</button></div>}

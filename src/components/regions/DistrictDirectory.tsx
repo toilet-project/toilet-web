@@ -2,10 +2,8 @@
 
 import { use, useMemo } from 'react'
 import type { Locale } from '../../i18n/locale'
-import { localizedPublicPath } from '../../i18n/routes'
-import type { regionDirectoryEntries } from '../../lib/regionDirectory'
+import { markerDirectoryEntries, type regionDirectoryEntries } from '../../lib/regionDirectory'
 import type { RegionMarkerItem } from '../../lib/regionDisplayItems'
-import { regionToiletPathForDistrict } from '../../lib/regionToiletPath'
 import { regionText } from './regionText'
 
 export type DistrictDirectoryData = Promise<ReturnType<typeof regionDirectoryEntries> | null>
@@ -19,9 +17,7 @@ export function DistrictDirectory({ directory, markers, locale, districtCode, ma
   const serverLinks = directory ? use(directory) : null
   const links = useMemo(() => {
     if (serverLinks?.length) return serverLinks
-    return markers?.map(({ id, name, canonicalName }) => ({
-      id, name, href: localizedPublicPath(regionToiletPathForDistrict({ id, name: canonicalName }, locale, districtCode), locale)!,
-    })).sort((a, b) => a.name.localeCompare(b.name, locale) || a.id - b.id)
+    return markers && markerDirectoryEntries(markers, locale, districtCode)
   }, [serverLinks, markers, locale, districtCode])
   if (!links?.length) return null
   return <details className="region-facility-directory" open={mapFailed}>

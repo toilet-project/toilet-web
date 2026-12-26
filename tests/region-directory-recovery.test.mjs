@@ -8,12 +8,35 @@ import { renderToReadableStream } from 'react-dom/server'
 import { JsxEmit, ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
 import { localizedPublicPath } from '../src/i18n/routes.ts'
+import { localizeToiletMapItem } from '../src/i18n/toiletTranslations.ts'
 import { regionText } from '../src/components/regions/regionText.ts'
-import { regionDirectoryEntries } from '../src/lib/regionDirectory.ts'
+import { markerDirectoryEntries, regionDirectoryEntries } from '../src/lib/regionDirectory.ts'
+import { publicRegionItems } from '../src/lib/regionDisplayItems.ts'
+import { regionToiletPathForDistrict } from '../src/lib/regionToiletPath.ts'
 import { getDistrict, localizedRegionPath } from '../src/lib/regions.ts'
 
 const district = getDistrict('11', '11110')
 const marker = { id: 177, name: '사직주유소', canonicalName: '사직주유소', latitude: 37.57, longitude: 126.98 }
+
+test('directory links match individual localized routes, display fallbacks and name ties in every language', () => {
+  const rows = [
+    { ...marker, id: 9, name: '공원 / A & B', translations: { en: { name: ' Park A & B ' }, 'zh-CN': { name: '公园' } } },
+    { ...marker, id: 5, name: '공원 / A & B', translations: { en: { name: 'Park A & B' }, zh_TW: { name: '公園' } } },
+    { ...marker, id: 2, name: '역 <출구>', translations: { en: { name: 'Station' }, 'zh-HK': { name: '  ' } } },
+    { ...marker, id: 3, name: '🚻' },
+  ]
+  for (const locale of SUPPORTED_LOCALES) {
+    const markers = publicRegionItems(rows, locale)
+    for (const code of [district.code, '99999']) {
+      const expected = rows.map(row => ({
+        id: row.id, name: localizeToiletMapItem(row, locale).name,
+        href: localizedPublicPath(regionToiletPathForDistrict(row, locale, code), locale),
+      })).sort((a, b) => a.name.localeCompare(b.name, locale) || a.id - b.id)
+      assert.deepEqual(regionDirectoryEntries(rows, locale, code), expected)
+      assert.deepEqual(markerDirectoryEntries(markers, locale, code), expected)
+    }
+  }
+})
 
 function loadComponent(name, mocks = {}) {
   const file = new URL(`../src/components/regions/${name}.tsx`, import.meta.url)

@@ -23,10 +23,11 @@ export function placeData(detail: ToiletDetailResponse) {
   const address = getDisplayAddress(detail.roadAddress, detail.jibunAddress)
   const coords = toiletCoordinates(detail)
   const region = detail.region
+  const url = encodeURI(SITE_ORIGIN + regionToiletPath(detail))
   return {
     '@context': 'https://schema.org', '@type': 'Place',
-    '@id': `${encodeURI(SITE_ORIGIN + regionToiletPath(detail))}#place`,
-    url: encodeURI(SITE_ORIGIN + regionToiletPath(detail)), name: detail.name,
+    '@id': `${url}#place`,
+    url, name: detail.name,
     ...(address ? { address: { '@type': 'PostalAddress', streetAddress: address, addressCountry: 'KR',
       ...(region?.sidoName ? { addressRegion: region.sidoName } : {}),
       ...(region?.sigunguName ? { addressLocality: region.sigunguName } : {}),
