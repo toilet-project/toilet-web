@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { POST } from '../src/app/api/map-viewport/route.ts'
+import { cellBounds, cellKey } from '../src/lib/mapCells.ts'
+import { MAP_LIST_PAGE_SIZE } from '../src/lib/mapViewport.ts'
+import { mapCellObjectKey } from '../src/server/mapCellCache.ts'
+import { mapSourceCellBucket } from '../src/server/mapSourceCells.ts'
+import { parseMapViewportInput, readMapViewport } from '../src/server/mapViewport.ts'
+
+const query = { southLat: 37.51, northLat: 37.59, westLng: 127.01, eastLng: 127.09, zoom: 6, includeList: true }
+const marker = (id, latitude = 37.52, longitude = 127.02, filterFlags = 7) => ({
+  id, latitude, longitude, filterSchema: 3, filterFlags, name: `public-${id}`, toiletType: 'public',
+  displayGroupId: 4, displayGroupName: 'group', translations: { en: { name: `English-${id}`, roadAddress: 'private' } },
+  phoneNumber: 'private', openingHours: 'private',
+})
+const point = ({ id, latitude, longitude }) => [id, latitude, longitude]
+const ids = markers => markers.map(marker => marker.id)
+const read = (bucket, changes) => readMapViewport(bucket, parseMapViewportInput({ ...query, ...changes }))
+
+async function publicBucket(markers) {
+  const objects = new Map()
+  const bucket = {
+    reads: [],
+    async get(key) {
+      this.reads.push(key)
+      const body = objects.get(key)
+      return body ? { etag: 'fixture', json: async () => JSON.parse(body) } : null
+    },
+    async put(key, value) { objects.set(key, value); return { etag: 'fixture' } },
+  }
+  const source = mapSourceCellBucket(bucket)
+  for (const cell of parseMapViewportInput(query).cells) {
+    const { south, north, west, east } = cellBounds(cell)
+    const data = markers.filter(({ latitude, longitude }) =>
+      latitude >= south && latitude <= north && longitude >= west && longitude <= east)
+    await source.put(mapCellObjectKey(cell), JSON.stringify({ schema: 1, revision: 1, globalRevision: 0,
+      cell: cellKey(cell), state: 'data', storedAt: Date.now(), data }))
+  }
+  bucket.put = async () => { throw new Error('Unexpected write of viewport data') }
+  return bucket
+}
+
+test('bounded viewports and group tuples reject malformed, duplicate and out-of-view input', () => {
+  const valid = point(marker(1))
+  assert.equal(MAP_LIST_PAGE_SIZE, 20)
+  for (let zoom = 1; zoom <= 9; zoom++) assert.ok(parseMapViewportInput({ ...query, zoom }))
+  const large = { ...query, northLat: 37.69, eastLng: 127.19 }
+  assert.equal(parseMapViewportInput(large).cells.length, 16)
+  assert.equal(parseMapViewportInput({ ...large, eastLng: 127.21, groups: [valid] }), null)
+  for (const change of [{ zoom: 0 }, { zoom: 10 }, { zoom: 2.5 }, { likedIds: ['1'] }, { filterFlags: 128 },
+    { accountId: 1 }, { northLat: 37 }, { southLat: 31 }, { includeList: 'true' }])
+    assert.equal(parseMapViewportInput({ ...query, ...change }), null)
+  for (const groups of [null, [], [1], [null], [[1, 37.52]], [[1, 37.52, 127.02, 2]], [[0, 37.52, 127.02]],
+    [[1.5, 37.52, 127.02]], [[1, '37.52', 127.02]], [[1, NaN, 127.02]], [[1, 37.52, 127.091]],
+    [valid, point(marker(2))], [valid, point(marker(1, 37.56))],
+    Array.from({ length: 21 }, (_, i) => point(marker(i + 1, 37.52 + i / 1000)))])
+    assert.equal(parseMapViewportInput({ ...query, groups }), null)
+})
+
+test('points contain every matching facility once, including coincident markers and inclusive boundaries', async () => {
+  const bucket = await publicBucket([marker(6, 37.50001), marker(5, 37.59, 127.09), marker(4, 37.55, 127.05),
+    marker(3, 37.51, 127.01), marker(2), marker(1), marker(7, 37.52, 127.02, 1), marker(8, 37.52, 127.091)])
+  const { response, source, originReads } = await read(bucket, { includeList: false, filterFlags: 3 })
+  assert.equal(source, 'hit')
+  assert.equal(originReads, 0)
+  assert.deepEqual(response, { points: [[1, 37.52, 127.02], [2, 37.52, 127.02], [3, 37.51, 127.01],
+    [4, 37.55, 127.05], [5, 37.59, 127.09]], toilets: [] })
+  const liked = await read(bucket, { likedIds: [5, 2, 2, 7], filterFlags: 3 })
+  assert.deepEqual(liked.response.points, [point(marker(2)), point(marker(5, 37.59, 127.09))])
+  assert.deepEqual(ids(liked.response.toilets), [2, 5])
+  assert.equal(liked.response.toilets[0].translations.en.name, 'English-2')
+  assert.doesNotMatch(JSON.stringify(liked.response), /private|phoneNumber|openingHours/)
+  assert.deepEqual(ids((await read(bucket, { likedIds: [1] })).response.toilets), [1])
+  assert.ok(bucket.reads.every(key => key.startsWith('map-source-cells/v1/')))
+  bucket.reads.length = 0
+  assert.deepEqual((await read(bucket, { likedIds: [] })).response, { points: [], toilets: [] })
+  assert.equal(bucket.reads.length, 0)
+})
+
+test('20 groups include every member while a 21st defers all summaries and preserves the point total', async () => {
+  const places = Array.from({ length: 21 }, (_, i) => marker(i + 1, 37.52 + i / 1000, 127.02, i < 20 ? 3 : 1))
+  const bucket = await publicBucket([marker(22), ...places].reverse())
+  const small = (await read(bucket, { filterFlags: 3 })).response
+  assert.equal(small.points.length, 21)
+  assert.deepEqual(ids(small.toilets), [...ids(places.slice(0, 20)), 22])
+  const all = (await read(bucket)).response
+  assert.equal(all.points.length, 22)
+  assert.deepEqual(all.toilets, [])
+  const first = (await read(bucket, { groups: places.slice(0, 20).map(point).reverse() })).response
+  assert.deepEqual(first.points, [])
+  assert.deepEqual(ids(first.toilets), ids(small.toilets))
+  assert.deepEqual(ids((await read(bucket, { groups: [point(places[20])] })).response.toilets), [21])
+})
+
+test('group reads use covering cells only and match the current lowest filtered ID at the exact coordinate', async () => {
+  const bucket = await publicBucket([marker(2), marker(1), marker(3, 37.52, 127.02, 1), marker(4, 37.521),
+    marker(5, 37.55, 127.05), marker(6, 37.55, 127.05)])
+  const single = (await read(bucket, { includeList: false, groups: [point(marker(1))], filterFlags: 3 })).response
+  assert.deepEqual(single.points, [])
+  assert.deepEqual(ids(single.toilets), [1, 2])
+  assert.equal(bucket.reads.filter(key => key.includes('/cells/')).length, 1)
+  assert.deepEqual((await read(bucket, { groups: [point(marker(2))] })).response.toilets, [])
+  assert.deepEqual(ids((await read(bucket, { groups: [point(marker(2))], likedIds: [2, 3] })).response.toilets), [2, 3])
+  assert.deepEqual((await read(bucket, { groups: [point(marker(1, 37.521))] })).response.toilets, [])
+  bucket.reads.length = 0
+  const partial = await read(bucket, { groups: [point(marker(999)), point(marker(5, 37.55, 127.05))] })
+  assert.deepEqual(ids(partial.response.toilets), [5, 6])
+  assert.equal(bucket.reads.filter(key => key.includes('/cells/')).length, 4)
+})
+
+test('POST enforces private responses, activation, origin, body limits and safe errors', async t => {
+  const symbol = Symbol.for('__cloudflare-context__')
+  const previous = globalThis[symbol]
+  const { MAP_FILTERS_ENABLED, CACHE_RUNTIME } = process.env
+  t.after(() => {
+    if (previous === undefined) delete globalThis[symbol]; else globalThis[symbol] = previous
+    for (const [key, value] of Object.entries({ MAP_FILTERS_ENABLED, CACHE_RUNTIME })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value
+    }
+  })
+  const send = async (status, body = JSON.stringify(query), headers = {}) => {
+    const response = await POST(new Request('https://preview.geupddong.com/api/map-viewport', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body,
+    }))
+    assert.equal(response.status, status)
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow')
+    return response.json()
+  }
+  process.env.MAP_FILTERS_ENABLED = 'false'
+  await send(404)
+  process.env.MAP_FILTERS_ENABLED = 'true'
+  process.env.CACHE_RUNTIME = 'none'
+  for (const header of [{ Origin: 'https://example.org' }, { 'Sec-Fetch-Site': 'cross-site' }])
+    await send(403, undefined, header)
+  for (const header of [{ 'Content-Type': 'application/jsonp' }, { 'Content-Length': '-1' }, { 'Content-Length': '100001' }])
+    await send(400, undefined, header)
+  await send(400, '   ')
+  await send(400, JSON.stringify({ ...query, groups: [] }))
+  await send(400, JSON.stringify(query) + ' '.repeat(100_000), { 'Content-Length': '1' })
+  await send(503)
+  process.env.CACHE_RUNTIME = 'workers'
+  const bucket = await publicBucket([marker(1), marker(2)])
+  globalThis[symbol] = { env: { PUBLIC_TOILET_DATA_CACHE_R2: bucket } }
+  const body = JSON.stringify({ ...query, includeList: false, likedIds: [2, 987654] })
+  assert.deepEqual(await send(200, body, { Origin: 'https://preview.geupddong.com', Cookie: 'session=ignored' }),
+    { points: [point(marker(2))], toilets: [] })
+  const logs = []
+  t.mock.method(console, 'error', (...args) => logs.push(args))
+  bucket.get = async () => { throw new Error(body) }
+  const error = await send(503, body)
+  assert.doesNotMatch(JSON.stringify({ logs, error }), /987654|37\.51|127\.01|likedIds/)
+})

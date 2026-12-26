@@ -1,6 +1,6 @@
 import type { ToiletMapItemResponse, ToiletMapSearchResponse } from '../api/toilets'
 import type { MapBounds } from './mapCells'
-import { buildClusterBins, clusterBinsInBounds, validClusterBounds } from './mapClusters.ts'
+import { mapClusterGridFactor, mapClusterZoomSupported, validClusterBounds } from './mapClusters.ts'
 
 // Public, affirmative attributes only. Unknown values never satisfy a condition.
 export const MAP_FILTER_SCHEMA = 3
@@ -67,18 +67,37 @@ export function filterMapMarkers(markers: ToiletMapItemResponse[], input: MapFil
 }
 
 export function filterMapClusters(points: MapFilterPoint[], input: MapFilterInput): ToiletMapSearchResponse {
+  // Wide viewports at zoom 7–9 use the finest overview grid, retaining the requested level.
+  const gridZoom = Math.max(10, input.zoom)
+  if (!validClusterBounds(input.bounds) || !mapClusterZoomSupported(gridZoom)) throw new Error('Invalid cluster viewport')
+  const factor = mapClusterGridFactor(gridZoom)
+  // One row spans both inclusive longitude endpoints (-180 to +180).
+  const rowStride = 360 * factor + 1
+  const groups = new Map<number, { y: number; x: number; latitude: number; longitude: number; count: number }>()
   const liked = input.likedIds === undefined ? null : new Set(input.likedIds)
   const { south, north, west, east } = input.bounds
-  const coordinates: [number, number][] = []
-  for (const [id, latitude, longitude, flags] of points) {
-    if (matchesMapFilters(flags, input.filterFlags) && (!liked || liked.has(id))
-      && latitude >= south && latitude <= north && longitude >= west && longitude <= east)
-      coordinates.push([latitude, longitude])
+  let total = 0
+  // Clip before aggregating so edge cells are exact without building intermediate 0.01° bins.
+  for (const point of points) {
+    const latitude = point[1], longitude = point[2]
+    const visible = latitude >= south && latitude <= north && longitude >= west && longitude <= east
+    if (!visible || !matchesMapFilters(point[3], input.filterFlags) || (liked && !liked.has(point[0]))) continue
+    const y = Math.floor(latitude * factor + 1e-9)
+    const x = Math.floor(longitude * factor + 1e-9)
+    const key = y * rowStride + x
+    const group = groups.get(key)
+    if (group) {
+      group.latitude += latitude
+      group.longitude += longitude
+      group.count++
+    } else groups.set(key, { y, x, latitude, longitude, count: 1 })
+    total++
   }
-  // Wide desktop/tablet viewports at zoom 7–9 can exceed the bounded cell fanout.
-  // Reuse the finest overview grid rather than fetching unbounded full markers.
-  const result = clusterBinsInBounds(buildClusterBins(coordinates), input.bounds, Math.max(10, input.zoom))
-  return { ...result, meta: { ...result.meta, map_level: input.zoom } }
+  const clusters = [...groups.values()].sort((a, b) => a.y - b.y || a.x - b.x)
+    .map(group => ({ latitude: group.latitude / group.count,
+      longitude: group.longitude / group.count, count: group.count }))
+  return { meta: { map_level: input.zoom, display_type: 'CLUSTER', total_count: total, result_count: clusters.length },
+    toilets: [], clusters }
 }
 
 // The preview snapshot is not an authority for names/current public visibility.

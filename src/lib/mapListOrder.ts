@@ -1,5 +1,10 @@
 type Coordinates = { latitude: number; longitude: number }
 
+export function formatDistance(distanceInMeters: number) {
+  if (distanceInMeters < 1_000) return `${Math.round(distanceInMeters / 10) * 10}m`
+  return `${(distanceInMeters / 1_000).toFixed(1)}km`
+}
+
 export function calculateDistanceInMeters(from: Coordinates, to: Coordinates): number {
   const earthRadiusInMeters = 6_371_000
   const toRadians = (degree: number) => degree * (Math.PI / 180)

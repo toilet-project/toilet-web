@@ -17,7 +17,7 @@ export function ToiletListItem({ id, name, type, count, distance, active, onSele
   const t = useMessages(), locale = useLocale(), root = useRef<HTMLButtonElement>(null)
   const [summary, setSummary] = useState<{ id: number; value: ReviewSummary } | null>(null)
   useEffect(() => {
-    if (!PUBLIC_REVIEW_API_ENABLED || count > 1 || id <= 0 || !root.current) return
+    if (!PUBLIC_REVIEW_API_ENABLED || count > 1 || id <= 0 || !root.current || typeof IntersectionObserver === 'undefined') return
     let current = true, visible = false, timer: ReturnType<typeof setTimeout> | undefined
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting

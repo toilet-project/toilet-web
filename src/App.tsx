@@ -11,15 +11,16 @@ import { mapFilterCopy, mapFilterCountLabel } from './i18n/mapFilterCopy'
 
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { fetchToiletDetail, fetchToiletsInBounds, type ToiletDetailResponse, type ToiletMapSearchResponse } from './api/toilets'
+import { fetchToiletDetail, fetchToiletsInBounds, type ToiletDetailResponse } from './api/toilets'
 import { createDetailCache } from './lib/detailCache'
 import { createMapRequestCoalescer } from './lib/mapRequestCoalescer'
 import { createMapAccountScope } from './lib/mapAccountScope'
 import { createMapViewportClient } from './lib/mapViewportSourceCache'
+import { fetchMapViewport, type MapViewport } from './lib/mapViewport'
 import { fetchMapSourceCells } from './api/mapSourceCells'
 import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, relayoutPreservingCenter } from './lib/mapInteraction'
 import { cardPlacement } from './lib/cardPlacement'
-import { ToiletListItem } from './components/ToiletListItem'
+import { MapAreaRows } from './components/MapAreaRows'
 import { ProfileMenu } from './components/ProfileMenu'
 import { PrimaryNavigation } from './components/PrimaryNavigation'
 import { HeaderIcon } from './components/HeaderIcon'
@@ -74,7 +75,7 @@ import type { MapRouteData } from './components/mapRouteContext'
 import { DESKTOP_LAYOUT_QUERY } from './lib/responsiveLayout'
 import { mobileReportFocus } from './lib/accountNavigation'
 import { resolveDistanceReference, type DistanceSource } from './lib/distanceReference'
-import { calculateDistanceInMeters, orderMapListByDistance } from './lib/mapListOrder'
+import { calculateDistanceInMeters, formatDistance, orderMapListByDistance } from './lib/mapListOrder'
 import { initialMapLocation, isKoreanMapLocation, SEOUL_STATION } from './lib/mapStart'
 import { TRANSIENT_NOTICE_MS } from './lib/uiTiming'
 import { BrowserLocationError, requestBrowserLocation } from './lib/browserLocation'
@@ -105,11 +106,6 @@ const PENDING_MY_REPORTS_KEY = 'geupddong.pending-my-reports'
 const PENDING_MOBILE_TAB_KEY = 'geupddong.pending-mobile-tab'
 const PENDING_INBOX_KEY = 'geupddong.pending-inbox'
 
-
-function formatDistance(distanceInMeters: number) {
-  if (distanceInMeters < 1_000) return `${Math.round(distanceInMeters / 10) * 10}m`
-  return `${(distanceInMeters / 1_000).toFixed(1)}km`
-}
 
 function scrollCoordinateGroupItem(list: HTMLElement, item: HTMLElement, behavior: ScrollBehavior = 'auto') {
   const listBounds = list.getBoundingClientRect()
@@ -221,12 +217,18 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     fetchFallback: fetchToiletsInBounds, fetchCells: fetchMapSourceCells,
   }))
   const mobileListAbortRef = useRef<AbortController | null>(null)
+  const groupRequest = useRef<AbortController | null>(null)
+  const cancelGroupRequest = useCallback(() => {
+    groupRequest.current?.abort()
+    groupRequest.current = null
+  }, [])
   const invalidateMapSources = useCallback(() => {
+    cancelGroupRequest()
     requestSequenceRef.current++
     mapRequests.cancel()
     mobileListAbortRef.current?.abort()
     mapViewportClient.clear()
-  }, [mapRequests, mapViewportClient])
+  }, [cancelGroupRequest, mapRequests, mapViewportClient])
   const mapInteractionRef = useRef(false)
   const markerClickUntilRef = useRef(0)
   const selectedToiletRef = useRef<SelectedToilet | null>(initialSelected)
@@ -257,7 +259,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       if (secondFrame !== undefined) window.cancelAnimationFrame(secondFrame)
     }
   }, [hasSuccessfulMapUpdate, regionsPrefetchReady])
-  const [result, setResult] = useState<ToiletMapSearchResponse | null>(null)
+  const [result, setResult] = useState<(MapViewport & { sequence: number }) | null>(null)
   // Filter and account changes invalidate viewport data, never the SDK state.
   const [mapStatus, setMapStatus] = useState<'starting' | 'ready' | 'failed' | 'retrying'>('starting')
   const isMapReady = mapStatus === 'ready'
@@ -725,6 +727,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   }, [])
 
   const resetDetailCard = useCallback(() => {
+    cancelGroupRequest()
     selectedToiletRef.current = null
     setSelectedToilet(null)
     setSelectedCoordinateGroup(null)
@@ -736,7 +739,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     setIsMobileCardExpanded(false)
     setReportTarget(null)
     toiletMarkerElementsRef.current.forEach((marker) => marker.classList.remove('is-selected'))
-  }, [])
+  }, [cancelGroupRequest])
 
   const closeDetailCard = useCallback(() => {
     setLikedMapTarget(null)
@@ -837,6 +840,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   }, [positionPlaceCardAtToilet])
 
   const selectToilet = useCallback((toiletId: number, name: string, latitude: number, longitude: number, keepCoordinateGroup = false, toiletType?: string) => {
+    cancelGroupRequest()
     const zoom = mapRef.current?.getLevel() ?? 7
     const source = keepCoordinateGroup ? 'coordinate_group' : 'map'
     trackEvent('toilet_marker_select', { source, zoom_bucket: zoom <= 3 ? 'near' : zoom <= 6 ? 'mid' : 'far' })
@@ -856,7 +860,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     setIsDetailLoading(!cached)
     if (toiletId === testToilet?.id) onNavigate(null)
     else onNavigate(toiletId)
-  }, [onNavigate, detailCache, testToilet])
+  }, [onNavigate, detailCache, testToilet, cancelGroupRequest])
 
   useEffect(() => {
     const map = mapRef.current
@@ -967,20 +971,40 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     return () => overlay.setMap(null)
   }, [selectedToilet, expandedCoordinateToilet, result, isMapReady, locale, suppressMapClickFromMarker, testToilet, hasMapFilters])
 
-  const renderResult = useCallback((map: MapInstance, response: ToiletMapSearchResponse) => {
+  const loadCoordinateGroup = useCallback(async (point: MapPoint, load: NonNullable<MapViewport['loadGroups']>, button: HTMLButtonElement) => {
+    cancelGroupRequest()
+    const controller = new AbortController()
+    groupRequest.current = controller
+    button.setAttribute('aria-busy', 'true')
+    try {
+      const toilets = await load([point], controller.signal)
+      if (controller.signal.aborted) return
+      const [group] = groupToiletsByCoordinate(toilets, mapLocale.current)
+      if (group?.toilets) openCoordinateGroup(group)
+      else if (group?.id) {
+        const single = localizeToiletMapItem(toilets[0], mapLocale.current)
+        selectToilet(single.id, single.name, single.latitude, single.longitude, false, single.toiletType)
+      } else showLocationMessage('화장실 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    } catch {
+      if (!controller.signal.aborted) showLocationMessage('화장실 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    } finally {
+      if (groupRequest.current === controller) groupRequest.current = null
+      button.removeAttribute('aria-busy')
+    }
+  }, [cancelGroupRequest, openCoordinateGroup, selectToilet, showLocationMessage])
+
+  const renderResult = useCallback((map: MapInstance, response: MapViewport) => {
     const totalDone = beginMapTiming('marker-total')
     clearOverlays()
     const groupDone = beginMapTiming('marker-group')
-    const displayResponse = localizeToiletMapSearch(response, mapLocale.current)
-
-    const points: MapPoint[] = displayResponse.meta.display_type === 'CLUSTER'
-      ? displayResponse.clusters
-      : groupToiletsByCoordinate(displayResponse.toilets, mapLocale.current)
-    const displayPoints = map.getLevel() >= 5 || displayResponse.meta.display_type === 'CLUSTER'
+    const clustered = response.meta.display_type === 'CLUSTER'
+    const points: MapPoint[] = clustered ? response.clusters : response.compactGroups
+      ?? groupToiletsByCoordinate(localizeToiletMapSearch(response, mapLocale.current).toilets, mapLocale.current)
+    const displayPoints = map.getLevel() >= 5 || clustered
       ? groupPointsByScreenGrid(map, points)
       : points
 
-    const shouldShowToiletName = map.getLevel() <= 4 && displayResponse.meta.display_type !== 'CLUSTER'
+    const shouldShowToiletName = map.getLevel() <= 4 && !clustered && !response.compactGroups
     groupDone()
     const buildDone = beginMapTiming('marker-build')
 
@@ -1020,6 +1044,10 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
           : message(mapLocale.current, 'map.clusterMarker', { count: point.count }))
         content.addEventListener('click', (event) => {
           if (!suppressMapClickFromMarker(event)) return
+          if (isCoordinateGroup && response.loadGroups) {
+            void loadCoordinateGroup(point, response.loadGroups, content)
+            return
+          }
           if (isCoordinateGroup) {
             openCoordinateGroup(point)
             return
@@ -1041,7 +1069,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       const content = document.createElement('button')
       content.className = 'toilet-marker'
       content.type = 'button'
-      const toiletName = point.name ?? message(mapLocale.current, 'map.unnamed')
+      const toiletName = response.compactGroups ? message(mapLocale.current, 'detail.title') : point.name || message(mapLocale.current, 'map.unnamed')
       const pin = document.createElement('span')
       pin.className = 'toilet-marker-pin'
       pin.setAttribute('aria-hidden', 'true')
@@ -1060,7 +1088,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         name.textContent = toiletName
         content.append(name)
       }
-      content.setAttribute('aria-label', toiletName)
+      content.setAttribute('aria-label', response.compactGroups ? `${toiletName} ${point.id}` : toiletName)
       if (point.id != null) {
         toiletMarkerElementsRef.current.set(point.id, content)
         content.classList.toggle('is-selected', selectedToiletRef.current?.id === point.id)
@@ -1085,7 +1113,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     localizeMapLabels(mapContainerRef.current, mapLocale.current)
     attachDone()
     totalDone()
-  }, [clearOverlays, openCoordinateGroup, selectToilet, suppressMapClickFromMarker])
+  }, [clearOverlays, loadCoordinateGroup, openCoordinateGroup, selectToilet, suppressMapClickFromMarker])
 
   const loadMapArea = useCallback(async () => {
     const map = mapRef.current
@@ -1111,17 +1139,18 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     return mapRequests.run([map, filters, params.southLat, params.northLat, params.westLng, params.eastLng,
       params.zoom, params.includeList], async signal => {
       const requestSequence = ++requestSequenceRef.current
+      cancelGroupRequest()
       mobileListAbortRef.current?.abort()
       setIsMobileAreaListLoading(false)
       setIsLoading(true)
       const dataDone = beginMapTiming('map-data')
       try {
         const response = await (MAP_FILTERS_ENABLED
-          ? mapViewportClient.fetch(params, signal) : fetchToiletsInBounds(params, signal))
+          ? fetchMapViewport(params, signal, mapViewportClient.fetch) : fetchToiletsInBounds(params, signal))
         dataDone()
 
         if (signal.aborted || requestSequence !== requestSequenceRef.current) return
-        setResult(response)
+        setResult({ ...response, sequence: requestSequence })
         setAreaFailed(false)
         setLastSuccessfulMapUpdate(new Date())
         setMobileAreaToilets(null)
@@ -1135,7 +1164,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         if (!signal.aborted && requestSequence === requestSequenceRef.current) setIsLoading(false)
       }
     })
-  }, [mapRequests, mapViewportClient, renderResult])
+  }, [cancelGroupRequest, mapRequests, mapViewportClient, renderResult])
 
   useLayoutEffect(() => {
     installMapTimingOutput()
@@ -1214,6 +1243,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     }
     // Change the query, not the SDK: keep its camera and event listeners intact.
     // Remove the previous result before paint so unfiltered/private rows never masquerade as the new filter.
+    cancelGroupRequest()
     requestSequenceRef.current++
     mapRequests.cancel()
     mobileListAbortRef.current?.abort()
@@ -1226,7 +1256,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     if (!mapFilterRequestRef.current.blocked) mapFilterInitialized.current = true
     setResult(null); setMobileAreaToilets(null); setIsMobileAreaListLoading(false); setAreaFailed(false)
     void loadMapArea()
-  }, [mapFilterSelectionReady, mapFilterFlags, isMyMapFilter, mapFilterLikes.ids, mapFilterLikes.error, clearOverlays, loadMapArea, closeDetailCard, mapRequests])
+  }, [mapFilterSelectionReady, mapFilterFlags, isMyMapFilter, mapFilterLikes.ids, mapFilterLikes.error, clearOverlays, loadMapArea, closeDetailCard, mapRequests, cancelGroupRequest])
 
   useEffect(() => {
     if (!isMapReady || !areaFailed || !result) return
@@ -1482,6 +1512,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         }))
         const markMapInteraction = () => {
           if (disposed) return
+          cancelGroupRequest()
           mapInteractionRef.current = true
           setIsMobileAreaListOpen(false)
           window.clearTimeout(mobileZoomGuideTimerRef.current)
@@ -1540,6 +1571,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       disposed = true
       controller.abort()
       mapRequests.cancel()
+      cancelGroupRequest()
       mapViewportClient.clear()
       mobileListAbortRef.current?.abort()
       referenceRequestGate.invalidate()
@@ -1575,7 +1607,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       window.clearTimeout(mapLoadTimerRef.current)
       window.clearTimeout(locationMessageTimerRef.current)
     }
-  }, [clearOverlays, closeDetailCard, loadMapArea, moveToCurrentLocation, positionSelectedCard, scheduleMapAreaLoad, updateReferencePoint, resume, updateCurrentLocation, stopCurrentLocationWatch, referenceRequestGate, testToilet, mapRuntimeKey, mapRetryVersion, mapRequests, mapViewportClient])
+  }, [clearOverlays, closeDetailCard, loadMapArea, moveToCurrentLocation, positionSelectedCard, scheduleMapAreaLoad, updateReferencePoint, resume, updateCurrentLocation, stopCurrentLocationWatch, referenceRequestGate, testToilet, mapRuntimeKey, mapRetryVersion, mapRequests, mapViewportClient, cancelGroupRequest])
 
   const distanceReference = resolveDistanceReference(distanceSource, mapCenter, currentLocation)
   const displaySelectedToilet = selectedToilet ? localizeToiletMapItem(selectedToilet, locale) : null
@@ -1598,12 +1630,13 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     : null
   const hasMapCard = selectedToilet != null || selectedCoordinateGroup != null
   const isListZoomLimited = mapZoomLevel > MAX_LIST_ZOOM_LEVEL
-  const areaToilets = useMemo(
-    () => (isListZoomLimited ? [] : mobileAreaToilets ?? result?.toilets ?? [])
-      .map(toilet => localizeToiletMapItem(toilet, locale)),
-    [isListZoomLimited, locale, mobileAreaToilets, result?.toilets],
-  )
-  const groupedAreaToilets = useMemo(() => groupToiletsByCoordinate(areaToilets, locale), [areaToilets, locale])
+  const listVisible = !isListZoomLimited && (isDesktop || isMobileAreaListVisible)
+  const groupedAreaToilets = useMemo(() => {
+    if (!listVisible) return []
+    if (result?.compactGroups && !mobileAreaToilets) return result.compactGroups
+    const items = mobileAreaToilets ?? result?.toilets ?? []
+    return groupToiletsByCoordinate(items.map(toilet => localizeToiletMapItem(toilet, locale)), locale)
+  }, [listVisible, locale, mobileAreaToilets, result])
   const listReferenceLatitude = distanceReference?.latitude
   const listReferenceLongitude = distanceReference?.longitude
   const sortedAreaToiletGroups = useMemo(() => orderMapListByDistance(groupedAreaToilets,
@@ -1660,20 +1693,24 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     }
   }, [closeDetailCard, isMobileAreaListVisible, mapViewportClient, result, showMobileZoomGuide])
 
-  const selectMobileAreaToilet = useCallback((toilet: ToiletMapItem) => {
+  const selectAreaGroup = useCallback((group: MapPoint) => {
     const map = mapRef.current
     if (!map) return
 
-    const selectedGroup = groupedAreaToilets.find((group) => group.id === toilet.id || group.toilets?.some((item) => item.id === toilet.id))
+    const toilet = representativeToilet(group)
     const position = createMapCoordinate(map, toilet.latitude, toilet.longitude)
     setIsMobileAreaListOpen(false)
-    if (selectedGroup?.toilets) {
-      openCoordinateGroup(selectedGroup)
+    if (group.toilets) {
+      openCoordinateGroup(group)
     } else {
       void selectToilet(toilet.id, toilet.name, toilet.latitude, toilet.longitude, false, toilet.toiletType)
     }
     if (!window.matchMedia(DESKTOP_LAYOUT_QUERY).matches) map.panTo(position)
-  }, [groupedAreaToilets, openCoordinateGroup, selectToilet])
+  }, [openCoordinateGroup, selectToilet])
+
+  const areaRows = listVisible && !isMobileAreaListLoading && <MapAreaRows entries={sortedAreaToiletGroups}
+    loadGroups={result?.loadGroups} activeId={selectedToilet?.id} activeGroup={selectedCoordinateGroup}
+    onSelect={selectAreaGroup} />
 
   const openLikedToilet = useCallback((item: LikedToilet) => {
     setMobileTab('map')
@@ -1828,31 +1865,19 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
             </div>
             {isLoading && <em>{t('common.loading')}</em>}
           </header>
-          <div className="desktop-area-list-content">
+          <div key={result.sequence} className="desktop-area-list-content">
             {isListZoomLimited && <p className="map-list-zoom-guide">{t('map.zoomList')}</p>}
-            {!isListZoomLimited && areaToilets.length === 0 && !isLoading && <p className="desktop-area-list-status">{t('map.empty')}</p>}
-            {!isListZoomLimited && sortedAreaToiletGroups.map(({ group, distanceInMeters }) => {
-              const representative = representativeToilet(group)
-              const distance = distanceInMeters === null ? '—' : formatDistance(distanceInMeters)
-              return <ToiletListItem key={`${group.latitude}:${group.longitude}`} id={representative.id} name={group.displayGroupName || representative.name || ''} type={representative.toiletType} count={group.count} distance={distance}
-                active={selectedToilet?.id === representative.id || selectedCoordinateGroup?.latitude === group.latitude && selectedCoordinateGroup?.longitude === group.longitude}
-                onSelect={() => selectMobileAreaToilet(representative)} />
-            })}
+            {!isListZoomLimited && !groupedAreaToilets.length && !isLoading && <p className="desktop-area-list-status">{t('map.empty')}</p>}
+            {areaRows}
           </div>
         </aside>}
         {isMobileAreaListVisible && <aside className="mobile-area-list" aria-label={t('map.list')}>
           <button className="mobile-area-list-handle" type="button" onClick={() => setIsMobileAreaListOpen(false)} aria-label={t('map.closeList')} />
           {!isListZoomLimited && <div className="mobile-area-list-header"><strong>{t('map.area', { count: result?.meta.total_count.toLocaleString(locale) ?? 0 })}</strong><span>{t(distanceSource === 'current-location' ? 'map.nearest' : 'map.nearestPoint')}</span></div>}
-          <div className="mobile-area-list-content">
+          <div key={result?.sequence} className="mobile-area-list-content">
             {!isListZoomLimited && isMobileAreaListLoading && <p className="mobile-area-list-status">{t('common.loading')}</p>}
-            {!isListZoomLimited && !isMobileAreaListLoading && areaToilets.length === 0 && <p className="mobile-area-list-status">{t('map.empty')}</p>}
-            {!isListZoomLimited && !isMobileAreaListLoading && sortedAreaToiletGroups.map(({ group, distanceInMeters }) => {
-              const representative = representativeToilet(group)
-              const distance = distanceInMeters === null ? '—' : formatDistance(distanceInMeters)
-              return <ToiletListItem key={`${group.latitude}:${group.longitude}`} id={representative.id} name={group.displayGroupName || representative.name || ''} type={representative.toiletType} count={group.count} distance={distance}
-                active={selectedToilet?.id === representative.id || selectedCoordinateGroup?.latitude === group.latitude && selectedCoordinateGroup?.longitude === group.longitude}
-                onSelect={() => selectMobileAreaToilet(representative)} />
-            })}
+            {!isListZoomLimited && !isMobileAreaListLoading && !groupedAreaToilets.length && <p className="mobile-area-list-status">{t('map.empty')}</p>}
+            {areaRows}
           </div>
         </aside>}
         {locationMessage && <p className="location-message" role="status">{mapSystemNotice(locationMessage, locale)}</p>}

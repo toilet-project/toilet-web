@@ -56,7 +56,8 @@ export function parseMapSourceCellsInput(value: unknown): MapCell[] | null {
   return cells
 }
 
-export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[]): Promise<{
+export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[],
+  select?: (item: ToiletMapItemResponse) => boolean): Promise<{
   response: MapSourceCellsResponse; originReads: number; source: string
 }> {
   const publicMarkers = (markers: ToiletMapItemResponse[], cell: MapCell) => {
@@ -70,9 +71,12 @@ export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[])
   const originReads = results.filter(result => result.source === 'miss').length
   return {
     response: { schema: MAP_FILTER_SCHEMA,
-      // Return complete cells, including markers outside the current viewport.
-      // The browser clips and filters these public facts for each new selection.
-      cells: cells.map((cell, index) => ({ cell, toilets: publicMarkers(results[index].toilets, cell) })) },
+      // Clip only after reading the complete public cell. Never cache a viewport,
+      // liked selection or list page. Skip copying translations outside the view.
+      cells: cells.map((cell, index) => {
+        const items = results[index].toilets
+        return { cell, toilets: publicMarkers(select ? items.filter(select) : items, cell) }
+      }) },
     originReads, source: originReads ? 'miss' : 'hit',
   }
 }
