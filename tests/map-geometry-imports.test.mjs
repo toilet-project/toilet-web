@@ -37,13 +37,13 @@ async function eagerFiles(entry) {
   return [...visited].map(path => path.slice(root.length).replaceAll('\\', '/'))
 }
 
-test('the homepage shell does not eagerly ship administrative boundary datasets', async () => {
+test('the map shell does not eagerly ship administrative boundary datasets', async () => {
   const files = await eagerFiles('src/components/MapShell.tsx')
   assert.deepEqual(files.filter(path => /^data\/regions\/(?:sido|sgg|toilet-boundary-overrides)\.json$/.test(path)), [])
 })
 
-test('the initial homepage bridge does not eagerly ship detail-only boundary datasets', async () => {
-  const files = await eagerFiles('src/components/HomeRouteBridge.tsx')
+test('the initial map bridge does not eagerly ship detail-only boundary datasets', async () => {
+  const files = await eagerFiles('src/components/MapRouteBridge.tsx')
   assert.deepEqual(files.filter(path => path.startsWith('data/regions/')), [])
   assert.deepEqual(files.filter(path => path.startsWith('src/components/reviews/')
     || /\/Toilet(?:Detail|Community|Card|Share)/.test(path)), [])
@@ -54,7 +54,7 @@ test('map location validation loads only the national outline, never district re
   assert.deepEqual(files.filter(path => path.startsWith('data/regions/')), ['data/regions/sido.json'])
 })
 
-test('the interactive home map does not restore the district dataset through another eager dependency', async () => {
+test('the interactive map does not restore the district dataset through another eager dependency', async () => {
   const files = await eagerFiles('src/App.tsx')
   assert.deepEqual(files.filter(path => path.startsWith('data/regions/')), ['data/regions/sido.json'])
 })

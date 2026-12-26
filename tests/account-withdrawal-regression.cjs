@@ -48,7 +48,7 @@ const origin = 'http://127.0.0.1:4174'
         document.head.append(style)
       }))
       const openAccount = async () => {
-        await page.goto(origin)
+        await page.goto(origin + '/map')
         if (viewport.width < 768) {
           await page.getByRole('button', { name: '내 페이지', exact: true }).click()
           await page.getByRole('button', { name: /계정 관리 · 동의 내역/ }).click()
@@ -94,7 +94,7 @@ const origin = 'http://127.0.0.1:4174'
       assert.ok(box.width <= viewport.width && box.y >= 0 && box.y + box.height <= viewport.height + 1)
       await page.screenshot({ path: path.join(screenshotDirectory, `withdrawal-recovery-${viewport.width}.png`) })
       await page.getByRole('button', { name: '이전 계정 복구', exact: true }).click()
-      await page.waitForURL('**/?login=success&consent=required')
+      await page.waitForURL('**/map?login=success&consent=required')
       assert.deepEqual(decision, { action: 'RESTORE' })
       authenticated = false; recovery = true; decision = undefined
       await page.goto(origin + '/?recovery=required')
@@ -156,7 +156,7 @@ const origin = 'http://127.0.0.1:4174'
         assert.equal(await page.getByText('같은 소셜 계정이 확인됐어요.', { exact: false }).count(), 0)
         assert.equal(await page.getByRole('button', { name: '이전 계정 복구', exact: true }).count(), 0)
         await page.getByRole('button', { name: '지금은 복구하지 않기', exact: true }).click()
-        await page.waitForURL(origin + '/')
+        await page.waitForURL(origin + '/map')
         assert.equal(decision, 'CANCEL')
       }
       await page.goto(origin + '/policies/privacy')

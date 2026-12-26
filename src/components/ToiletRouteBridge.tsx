@@ -22,7 +22,8 @@ import { localizeToiletDetail } from '../i18n/toiletTranslations'
 
 export function ToiletRouteBridge({ detail, locale = 'ko', path: overridePath, fragment }: { fragment?: DetailFragment; detail: ToiletDetailResponse | null; locale?: Locale; path?: string }) {
   const { mounted, mapFailed, register } = useMapRouteContext()
-  const path = overridePath ?? localizedPublicPath(detail ? toiletPath(detail.id) : '/', locale)!
+  const mapPath = localizedPublicPath('/map', locale)!
+  const path = overridePath ?? (detail ? localizedPublicPath(toiletPath(detail.id), locale)! : mapPath)
   const t = (key: Parameters<typeof message>[1]) => message(locale, key)
   const reviewsEnabled = process.env.NEXT_PUBLIC_REVIEW_DESIGN_PREVIEW === 'true' || process.env.NEXT_PUBLIC_REVIEW_API_ENABLED === 'true'
   const displayDetail = detail ? localizeToiletDetail(detail, locale) : null
@@ -33,7 +34,7 @@ export function ToiletRouteBridge({ detail, locale = 'ko', path: overridePath, f
   if (!detail || !displayDetail) return mapFailed ? null : <MapStartup locale={locale} />
   return <div className={mapFailed ? 'route-card-stage map-unavailable' : 'route-card-stage'}><aside className="place-card initial-route-card route-preview-card" aria-label={t('detail.title')}>
     {!mapFailed && <button type="button" className="mobile-card-handle" disabled aria-expanded={false}>{t('detail.show')}</button>}
-    <ToiletCardHeader closeHref={localizedPublicPath('/', locale)!} closeLabel={t('common.close')} report={!mapFailed && reviewsEnabled && <ToiletReportEntry disabled />} share={<ToiletShareLink key={displayDetail.id} toiletId={displayDetail.id} />}><span className="card-label">{toiletTypeLabel(displayDetail.toiletType, locale)}</span><OriginalSourceBadge toilet={displayDetail} locale={locale} /></ToiletCardHeader>
+    <ToiletCardHeader closeHref={mapPath} closeLabel={t('common.close')} report={!mapFailed && reviewsEnabled && <ToiletReportEntry disabled />} share={<ToiletShareLink key={displayDetail.id} toiletId={displayDetail.id} />}><span className="card-label">{toiletTypeLabel(displayDetail.toiletType, locale)}</span><OriginalSourceBadge toilet={displayDetail} locale={locale} /></ToiletCardHeader>
     <div className="place-card-summary">{reviewsEnabled ? <div className="review-card-title-row"><h1>{displayDetail.name}</h1></div> : <h1>{displayDetail.name}</h1>}</div>
     <div className="card-scroll-content">
       <p className="open-time">{formatOpenTime(displayDetail, locale)}</p>

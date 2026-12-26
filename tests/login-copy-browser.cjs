@@ -33,7 +33,7 @@ async function assertProviderOrder(surface) {
    }))
    const page = await context.newPage(), errors = []
    page.on('pageerror', error => errors.push(error.message))
-   await page.goto(origin + '/#review-test=36.3663520,127.3149258', { waitUntil: 'networkidle' })
+   await page.goto(origin + '/map#review-test=36.3663520,127.3149258', { waitUntil: 'networkidle' })
    await page.locator('.place-card .review-entry').click()
    const dialog = page.getByRole('dialog', { name: '로그인 · 간편가입', exact: true })
    await dialog.waitFor()

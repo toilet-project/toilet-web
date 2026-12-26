@@ -23,7 +23,7 @@ export function Icon({ name }: { name: IconName }) {
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
-export function MobileNavigation({ tab, onChange, unread, regionsPrefetch = true }: { tab: MobileTab; onChange: (tab: MobileTab) => void; unread: number; regionsPrefetch?: boolean }) {
+export function MobileNavigation({ tab, onChange, unread, regionsPrefetch = false }: { tab: MobileTab; onChange: (tab: MobileTab) => void; unread: number; regionsPrefetch?: boolean }) {
   const t = useMessages(), locale = useLocale()
   const [regionsInterested, setRegionsInterested] = useState(false)
   return <nav className="mobile-navigation" aria-label={t('nav.main')}>

@@ -1,5 +1,4 @@
 'use client'
-import { homeCopy } from './i18n/homeCopy'
 import { MapLoadingState } from './components/MapStartup'
 import { PublicReviewsLoading } from './components/reviews/PublicReviewsLoading'
 import { ToiletEngagement, type EngagementProps } from './components/ToiletEngagement'
@@ -78,7 +77,7 @@ import { DESKTOP_LAYOUT_QUERY } from './lib/responsiveLayout'
 import { mobileReportFocus } from './lib/accountNavigation'
 import { resolveDistanceReference, type DistanceSource } from './lib/distanceReference'
 import { calculateDistanceInMeters, formatDistance, orderMapListByDistance } from './lib/mapListOrder'
-import { initialMapLocation, isKoreanMapLocation, SEOUL_STATION } from './lib/mapStart'
+import { initialMapLocation, initialMapSearch, isKoreanMapLocation, SEOUL_STATION } from './lib/mapStart'
 import { TRANSIENT_NOTICE_MS } from './lib/uiTiming'
 import { BrowserLocationError, requestBrowserLocation } from './lib/browserLocation'
 import { warmOwnPhoto } from './lib/warmOwnPhoto'
@@ -188,10 +187,14 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const [testToilet] = useState(() => readReviewTestToilet(testToiletHash, REVIEW_DESIGN_PREVIEW))
   const initialDetail = initialRoute.detail ?? testToilet
   const pendingNavigationPath = useRef<string | null | undefined>(undefined)
-  const [resume] = useState(() => {
-    if (testToilet) return null
-    try { return readMapResume(window.sessionStorage, window.location.pathname) } catch { return null }
+  const [initialSearch] = useState(() => {
+    if (typeof window === 'undefined') return initialMapSearch(initialRoute.path, '', null)
+    let saved = null
+    try { if (!testToilet) saved = readMapResume(window.sessionStorage, window.location.pathname) }
+    catch { /* A search also works when session storage is unavailable. */ }
+    return initialMapSearch(initialRoute.path, window.location.search, saved)
   })
+  const { resume } = initialSearch
   const initialRouteRef = useRef(initialRoute)
   const [detailCache] = useState(() => {
     const cache = createDetailCache<ToiletDetailResponse>()
@@ -202,7 +205,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const initialSelected = initialCoordinates && initialDetail
     ? { id: initialDetail.id, name: initialDetail.name, ...initialCoordinates } : null
   const groupRef = useRef<SelectedCoordinateGroup | null>(null)
-  const preserveGroupOnHomeRef = useRef(false)
+  const preserveGroupOnMapRef = useRef(false)
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapInstance | null>(null)
   const toiletMarkerElementsRef = useRef(new Map<number, HTMLButtonElement>())
@@ -345,7 +348,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     placeSearchKeyword, placeSearchResults, placeSearchMessage, isPlaceSearching,
     activePlaceSearchIndex, setActivePlaceSearchIndex, setIsPlaceSearchFocused,
     handlePlaceSearchChange, handlePlaceSearchFocus, selectPlaceSearch, isPlaceSearchResultsOpen,
-  } = usePlaceSearch(locale)
+  } = usePlaceSearch(locale, initialSearch.keyword)
   const [isMobileAreaListOpen, setIsMobileAreaListOpen] = useState(false)
   const isMobileAreaListVisible = isMobileAreaListOpen && !route.detail
   const [mobileAreaToilets, setMobileAreaToilets] = useState<ToiletMapItem[] | null>(null)
@@ -748,13 +751,17 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     toiletMarkerElementsRef.current.forEach((marker) => marker.classList.remove('is-selected'))
   }, [cancelGroupRequest])
 
-  const closeDetailCard = useCallback(() => {
+  const clearMapSelection = useCallback(() => {
     setLikedMapTarget(null)
-    preserveGroupOnHomeRef.current = false
+    preserveGroupOnMapRef.current = false
     setIsMobileAreaListOpen(false)
     resetDetailCard()
+  }, [resetDetailCard])
+
+  const closeDetailCard = useCallback(() => {
+    clearMapSelection()
     onNavigate(null)
-  }, [onNavigate, resetDetailCard])
+  }, [onNavigate, clearMapSelection])
 
   useLayoutEffect(() => { pendingNavigationPath.current = undefined }, [route.path])
 
@@ -795,16 +802,16 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     const detail = route.detail ? detailCache.get(route.detail.id) ?? route.detail : null
     if (!detail) {
       if (testToilet && selectedToiletRef.current?.id === testToilet.id) return
-      if (preserveGroupOnHomeRef.current) {
-        preserveGroupOnHomeRef.current = false
+      if (preserveGroupOnMapRef.current) {
+        preserveGroupOnMapRef.current = false
         setToiletDetail(null)
         setExpandedCoordinateToilet(null)
         setIsDetailLoading(false)
       } else resetDetailCard()
-      // Returning home clears the detail, not an area list just opened by the user.
+      // Keep any area list opened while returning to the map.
       return
     }
-    preserveGroupOnHomeRef.current = false
+    preserveGroupOnMapRef.current = false
     const coordinates = toiletCoordinates(detail)
     const selected = coordinates ? { id: detail.id, name: detail.name, ...coordinates } : null
     const inGroup = selected && groupRef.current?.toilets.some(item => item.id === detail.id)
@@ -908,14 +915,14 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     if (!point.toilets) return
     setIsMobileAreaListOpen(false)
     resetDetailCard()
-    preserveGroupOnHomeRef.current = true
+    preserveGroupOnMapRef.current = true
     onNavigate(null)
     setSelectedCoordinateGroup({ latitude: point.latitude, longitude: point.longitude, toilets: sortCoordinateGroupToilets(point.toilets), displayGroupName: point.displayGroupName })
   }, [onNavigate, resetDetailCard])
 
   const toggleCoordinateToiletDetail = useCallback((toilet: ToiletMapItem) => {
     if (expandedCoordinateToilet?.id === toilet.id) {
-      preserveGroupOnHomeRef.current = true
+      preserveGroupOnMapRef.current = true
       onNavigate(null)
       setExpandedCoordinateToilet(null)
       setToiletDetail(null)
@@ -1458,7 +1465,17 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       rank_bucket: selectedRank <= 0 ? 'first' : selectedRank <= 2 ? 'top3' : 'other',
     })
 
-    closeDetailCard()
+    // A search on the map consumes its query without a route request or an extra Back step.
+    // Closing an open or pending detail still uses the router to cancel its transition.
+    const url = new URL(window.location.href)
+    if (url.pathname === localizedPublicPath('/map', locale) && route.path === url.pathname
+      && !selectedToiletRef.current && !groupRef.current && !pendingNavigationPath.current) {
+      clearMapSelection()
+      if (url.searchParams.has('q')) {
+        url.searchParams.delete('q')
+        window.history.replaceState(null, '', url)
+      }
+    } else closeDetailCard()
     const position = createMapCoordinate(map, place.latitude, place.longitude)
     updateReferencePoint({ latitude: place.latitude, longitude: place.longitude })
     searchLocationOverlayRef.current?.setMap(null)
@@ -1481,7 +1498,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     map.panTo(position)
     selectPlaceSearch(place)
     placeSearchInputRef.current?.blur()
-  }, [closeDetailCard, placeSearchResults, selectPlaceSearch, updateReferencePoint])
+  }, [clearMapSelection, closeDetailCard, locale, route.path, placeSearchResults, selectPlaceSearch, updateReferencePoint])
 
   const handlePlaceSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown' && placeSearchResults.length > 0) {
@@ -1543,7 +1560,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
           if (mapInteractionRef.current) {
             mapInteractionRef.current = false
             setIsMobileAreaListOpen(false)
-            // Zoom/drag without an open card must not navigate back to home.
+            // Only navigate to the map index when a card is open.
             // The refs also cover a selection whose detail route is still loading.
             if (window.matchMedia(DESKTOP_LAYOUT_QUERY).matches
               && (selectedToiletRef.current || groupRef.current)) closeDetailCard()
@@ -1574,8 +1591,15 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         resizeObserver = new ResizeObserver(() => { if (!disposed) relayoutPreservingCenter(map, settledViewportCenter) })
         resizeObserver.observe(container)
         setMapStatus('ready')
-        // Location recovery is independent of the map-data request and preserves the restored camera.
-        if (!disposed && !snapshot && !initialRouteRef.current.detail && (!resume || usedFallback) && !testToilet) void moveToCurrentLocation(true)
+        // The home button requests a fresh fix once, even when a saved camera exists.
+        if (!disposed && !snapshot && initialSearch.nearby && !testToilet) {
+          const url = new URL(window.location.href)
+          if (url.pathname === initialRouteRef.current.path && url.searchParams.get('nearby') === '1') {
+            url.searchParams.delete('nearby')
+            window.history.replaceState(null, '', url)
+            void moveToCurrentLocation()
+          }
+        } else if (!disposed && !snapshot && !initialSearch.requested && !initialRouteRef.current.detail && (!resume || usedFallback) && !testToilet) void moveToCurrentLocation(true)
         else if (!disposed && !usedFallback && (snapshot?.source ?? resume?.source) === 'current-location') void moveToCurrentLocation(true, true)
         await loadMapArea()
         if (snapshot) window.requestAnimationFrame(() => { if (!disposed) setIsMapSwitching(false) })
@@ -1651,7 +1675,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       window.clearTimeout(mapLoadTimerRef.current)
       window.clearTimeout(locationMessageTimerRef.current)
     }
-  }, [clearOverlays, closeDetailCard, loadMapArea, moveToCurrentLocation, positionSelectedCard, scheduleMapAreaLoad, updateReferencePoint, resume, updateCurrentLocation, stopCurrentLocationWatch, referenceRequestGate, testToilet, mapRuntimeKey, mapRetryVersion, mapRequests, mapViewportClient, compactClient, cancelGroupRequest])
+  }, [clearOverlays, closeDetailCard, loadMapArea, moveToCurrentLocation, positionSelectedCard, scheduleMapAreaLoad, updateReferencePoint, resume, initialSearch, updateCurrentLocation, stopCurrentLocationWatch, referenceRequestGate, testToilet, mapRuntimeKey, mapRetryVersion, mapRequests, mapViewportClient, compactClient, cancelGroupRequest])
 
   const distanceReference = resolveDistanceReference(distanceSource, mapCenter, currentLocation)
   const displaySelectedToilet = selectedToilet ? localizeToiletMapItem(selectedToilet, locale) : null
@@ -1790,7 +1814,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
           const map = mapRef.current
           if (!map) return false
           // Do not reload while URL navigation is still catching up with the selected card.
-          const expectedPath = localizedPublicPath(selectedToilet ? `/toilet/${selectedToilet.id}` : '/', locale)!
+          const expectedPath = localizedPublicPath(selectedToilet ? `/toilet/${selectedToilet.id}` : '/map', locale)!
           if (window.location.pathname !== expectedPath || route.path !== expectedPath) return false
           const center = map.getCenter()
           try {
@@ -1802,9 +1826,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         }} />
       <header className="topbar">
         <div className="topbar-inner">
-        {!isDesktop && route.path === localizedPublicPath('/', locale)
-          ? <h1 className="brand map-home-heading"><a href={localizedPublicPath('/', locale)!} aria-label={t('map.home')}><BrandWordmark locale={locale} /></a><span className="sr-only">{homeCopy[locale].heading}</span></h1>
-          : <a className="brand" href={localizedPublicPath('/', locale)!} aria-label={t('map.home')}><BrandWordmark locale={locale} /></a>}
+        {route.path === localizedPublicPath('/map', locale) && <h1 className="sr-only">{t('map.title')}</h1>}
+        <a className="brand" href={localizedPublicPath('/', locale)!} aria-label={t('map.home')}><BrandWordmark locale={locale} /></a>
         <span className="subtitle">{t('map.subtitle')}</span>
         <div className="place-search">
           <label className="sr-only" htmlFor="place-search-input">{t('map.search')}</label>
@@ -1833,6 +1856,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
               id={`place-search-result-${place.id}`}
               key={place.id}
               type="button"
+              disabled={!isMapReady}
               role="option"
               aria-selected={activePlaceSearchIndex === index}
               className={activePlaceSearchIndex === index ? 'is-active' : ''}
@@ -2059,7 +2083,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         {!isAuthLoading && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('recovery') === 'required' && <AccountRecoveryDialog />}
       </section>
       {!isDesktop && authProfile && <Suspense fallback={null}><GrowthAwardNotifications profile={authProfile} /></Suspense>}
-      {isDesktop ? <SiteFooter homeIntro={route.path === localizedPublicPath('/', locale)} /> : <MobileNavigation regionsPrefetch={false} tab={mobileTab} unread={unreadNotificationCount} onChange={tab => { setLikedMapTarget(null); reviewPreview.close(); setMobileAccountView('home'); setMobileTab(tab); setIsPlaceSearchFocused(false); setIsMyReportsOpen(false); setIsNotificationsOpen(false); setIsAccountOpen(false); setFocusedReportId(null) }} />}
+      {isDesktop ? <SiteFooter /> : <MobileNavigation regionsPrefetch={false} tab={mobileTab} unread={unreadNotificationCount} onChange={tab => { setLikedMapTarget(null); reviewPreview.close(); setMobileAccountView('home'); setMobileTab(tab); setIsPlaceSearchFocused(false); setIsMyReportsOpen(false); setIsNotificationsOpen(false); setIsAccountOpen(false); setFocusedReportId(null) }} />}
     </main>
   )
 }

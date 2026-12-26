@@ -3,7 +3,23 @@
   "short_name": "급똥",
   "description": "내 주변 공중화장실을 지도에서 빠르게 찾아보세요.",
   "lang": "ko-KR",
-  "start_url": "/",
+  "id": "/",
+  "scope": "/",
+  "start_url": "/map",
+  "shortcuts": [
+    {
+      "name": "화장실 지도",
+      "url": "/map",
+      "icons": [
+        {
+          "src": "/brand/hangul-point-v1/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    }
+  ],
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#17683A",

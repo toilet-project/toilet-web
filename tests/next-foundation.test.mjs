@@ -12,9 +12,9 @@ import { createClientModuleLoader } from '../src/lib/clientModuleLoader.ts'
 const root = new URL('../', import.meta.url)
 const read = path => readFile(new URL(path, root), 'utf8')
 
-test('home detail reset does not discard a newly opened area list', async () => {
+test('returning to the map does not discard a newly opened area list', async () => {
   const app = await read('src/App.tsx')
-  const reset = app.slice(app.indexOf('const resetDetailCard ='), app.indexOf('const closeDetailCard ='))
+  const reset = app.slice(app.indexOf('const resetDetailCard ='), app.indexOf('const clearMapSelection ='))
   assert.doesNotMatch(reset, /setIsMobileAreaListOpen/)
   assert.match(app, /isMobileAreaListVisible = isMobileAreaListOpen && !route.detail/)
   assert.match(app, /isMobileAreaListVisible && <aside/)
@@ -44,9 +44,9 @@ test('map remains owned by a shared layout and browser-only shell', async () => 
       return next(url, context)
     },
   })
-  let HomeRouteBridge, routeContext, localeContext, routes, locales
+  let MapRouteBridge, routeContext, localeContext, routes, locales
   try {
-    ;({ HomeRouteBridge } = await import('../src/components/HomeRouteBridge.tsx'))
+    ;({ MapRouteBridge } = await import('../src/components/MapRouteBridge.tsx'))
     routeContext = await import('../src/components/mapRouteContext.ts')
     localeContext = await import('../src/i18n/context.ts')
     routes = await import('../src/i18n/routes.ts')
@@ -92,14 +92,17 @@ test('map remains owned by a shared layout and browser-only shell', async () => 
     }
     return Object.hasOwn(dependencies, id) ? dependencies[id] : require(id)
   })
-  const { default: MapLayout } = compile(layout, id => id === '../../components/MapShell' ? { MapShell } : require(id))
+  const { default: MapLayout } = compile(layout, id => {
+    if (id === '../applicationStyles') return {}
+    return id === '../../components/MapShell' ? { MapShell } : require(id)
+  })
   for (const locale of locales.SUPPORTED_LOCALES) {
     let context
     function InitialRoute() {
       context = routeContext.useMapRouteContext()
       return React.createElement(React.Fragment, null,
         React.createElement('span', { id: 'initial-route-child' }, 'retained'),
-        React.createElement(HomeRouteBridge, { locale }))
+        React.createElement(MapRouteBridge, { locale }))
     }
     const html = renderToStaticMarkup(React.createElement(localeContext.LocaleContext.Provider, { value: locale },
       React.createElement(MapLayout, null, React.createElement(InitialRoute))))
@@ -139,8 +142,9 @@ test('marker image preserves the existing SVG asset', async () => {
     (await read('src/assets/toilet-marker-logo.svg')).replace(/\r/g, '').trim())
 })
 
-test('only policy pages are pre-generated; no nationwide detail build', async () => {
+test('policy pages are pre-generated without building a nationwide map or detail catalog', async () => {
   const policy = await read('src/app/policies/[kind]/page.tsx')
   assert.match(policy, /Object.keys\(titles\)/)
-  assert.doesNotMatch(await read('src/app/(map)/page.tsx'), /generateStaticParams/)
+  assert.doesNotMatch(await read('src/app/(map)/map/page.tsx'), /generateStaticParams/)
+  assert.doesNotMatch(await read('src/app/(map)/toilet/[id]/page.tsx'), /generateStaticParams/)
 })

@@ -10,6 +10,8 @@ import {signatureFor, REVALIDATION_PATH} from '../src/server/cacheRevalidation.t
 import { regionToiletPath } from '../src/lib/regionToiletPath.ts'
 import { localizedRegionPath } from '../src/lib/regions.ts'
 import { localizedPublicPath } from '../src/i18n/routes.ts'
+import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
+import { message } from '../src/i18n/messages.ts'
 
 const counts = new Map()
 const indexable = process.argv.includes('--indexable')
@@ -107,10 +109,25 @@ try {
   const home = await fetch(origin)
   assert.equal(home.status, 200)
   const homeHtml = await home.text()
-  assert.match(homeHtml, /class="app-shell has-mobile-navigation map-startup"/, 'first HTML contains the map frame before JavaScript')
-  assert.match(homeHtml, /class="map-startup-status" role="status"/, 'SDK loading has a visible, accessible status')
-  assert.match(homeHtml, /<h1[^>]*>내 주변 공중·개방 화장실 찾기<\/h1>/, 'home heading remains in server HTML')
-  assert.doesNotMatch(homeHtml, /home-initial-content/, 'the separate introductory screen must not flash before the map')
+  assert.match(homeHtml, /<h1[^>]*>내 주변 화장실 찾기<\/h1>/, 'home heading remains in server HTML')
+  assert.match(homeHtml, /<form[^>]*action="\/map"/)
+  assert.match(homeHtml, /href="\/map\?nearby=1"/)
+  assert.match(homeHtml, /<input[^>]*name="q"/)
+  assert.match(homeHtml, /<script type="application\/ld\+json">/)
+  assert.ok((homeHtml.match(/<a [^>]*href="\/regions\/[^"]+"/g) ?? []).length >= 16)
+  assert.doesNotMatch(homeHtml, /map-startup|dapi\.kakao\.com|oapi\.map\.naver\.com/)
+  for (const locale of foreignUiEnabled ? SUPPORTED_LOCALES : ['ko']) {
+    const path = localizedPublicPath('/map', locale)
+    const map = await fetch(origin + path + '?q=Seoul+Station')
+    assert.equal(map.status, 200, path)
+    const mapHtml = await map.text()
+    assert.match(mapHtml, /class="app-shell has-mobile-navigation map-startup"/, 'first HTML contains the map frame before JavaScript')
+    assert.match(mapHtml, /class="map-startup-status" role="status"/, 'SDK loading has a visible, accessible status')
+    assert.ok(mapHtml.includes(`<title>${message(locale, 'map.title')} |`), path)
+    assert.ok(mapHtml.includes(`<link rel="canonical" href="https://geupddong.com${path}"`), path)
+    assert.match(mapHtml, /<meta name="robots" content="noindex, nofollow"/)
+    assert.doesNotMatch(mapHtml, /home-initial-content|application\/ld\+json/)
+  }
   const reviewPreview = await fetch(`${origin}/review-preview`)
   assert.equal(reviewPreview.status, indexable ? 404 : 200, 'review design preview must not be published on production')
   const reviewPreviewHtml = await reviewPreview.text()
@@ -126,6 +143,7 @@ try {
   assert.match(html, /\.css\?dpl=isolated-release-smoke/)
   assert.equal(first.status,200)
   assert.match(html,/<h1[^>]*>검증용 화장실<\/h1>/)
+  assert.match(html, /<a (?=[^>]*class="close-button")[^>]*href="\/map"/, 'the initial detail card returns to the map without JS')
   assert.match(html,/충청남도 천안시 서북구 검증로 1/)
   assert.match(html,/충청남도 천안시 서북구/)
   assert.match(html,/화장실 수/)

@@ -1,3 +1,4 @@
+import '../applicationStyles'
 import { notFound } from 'next/navigation'
 import { ReviewPreview } from '../../components/reviews/ReviewPreview'
 

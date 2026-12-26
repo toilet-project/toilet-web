@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { transpileModule, ModuleKind, JsxEmit } from 'typescript'
 import { localizedPublicPath } from '../src/i18n/routes.ts'
 import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
@@ -15,7 +17,7 @@ const sources = {
 // Exercise the actual navigation components and their event handlers. Only
 // React's state scheduler and the Next Link boundary are replaced; no prefetch
 // decision logic is duplicated here. Browser network behavior is checked in preview.
-function mount(name, locale = 'ko') {
+function mount(name, locale = 'ko', destination = '/regions') {
   const state = []
   let cursor = 0
   const Link = () => null
@@ -44,21 +46,61 @@ function mount(name, locale = 'ko') {
     const tree = component.exports[name]({ ...defaults, ...props })
     function find(node) {
       if (!node || typeof node !== 'object') return null
-      if (node.type === Link && node.props.href === localizedPublicPath('/regions', locale)) return node
+      if (node.type === Link && node.props.href === localizedPublicPath(destination, locale)) return node
       const children = Array.isArray(node.props?.children) ? node.props.children : [node.props?.children]
       return children.map(find).find(Boolean)
     }
     const link = find(tree)
-    assert.ok(link, 'the region destination remains a real Next Link')
+    assert.ok(link, `${destination} remains a real Next Link`)
     return link.props
   }
 }
 
-test('other navigation surfaces keep automatic region prefetch by default', () => {
-  for (const name of Object.keys(sources)) assert.equal(mount(name)({}).prefetch, true)
+test('navigation avoids automatic region prefetch by default', () => {
+  for (const name of Object.keys(sources)) assert.equal(mount(name)({}).prefetch, false)
 })
 
-test('the map can defer automatic region prefetch until its first result is ready', () => {
+test('the map link keeps the current language without prefetching map resources', () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const render = mount('PrimaryNavigation', locale, '/map')
+    const link = render({ active: 'regions' })
+    assert.equal(link.href, localizedPublicPath('/map', locale))
+    assert.equal(link.prefetch, false)
+    assert.equal(link['aria-current'], undefined)
+    assert.equal(render({ active: 'map' })['aria-current'], 'page')
+  }
+})
+
+test('shared header separates the brand from localized map search, notification and account links', async () => {
+  const source = await readFile(new URL('../src/components/SiteHeader.tsx', import.meta.url), 'utf8')
+  const { outputText } = transpileModule(source, {
+    compilerOptions: { module: ModuleKind.CommonJS, jsx: JsxEmit.ReactJSX },
+  })
+  for (const locale of SUPPORTED_LOCALES) {
+    const links = []
+    const load = id => {
+      if (id === 'next/link') return props => { links.push(props); return null }
+      if (id === 'next/navigation') return { useRouter: () => ({}) }
+      if (id === '../i18n/context') return { useLocale: () => locale, useMessages: () => key => key }
+      if (id === '../i18n/routes') return { localizedPublicPath }
+      if (id === './regions/regionText') return { regionText: () => ({ search: 'Search' }) }
+      if (id.startsWith('.')) return new Proxy({}, { get: () => () => null })
+      return require(id)
+    }
+    const header = {}
+    new Function('require', 'exports', outputText)(load, header)
+    const html = renderToStaticMarkup(createElement(header.SiteHeader, { path: '/regions' }))
+    const map = localizedPublicPath('/map', locale)
+    assert.equal(links.find(link => link.className?.includes('site-header-brand')).href, localizedPublicPath('/', locale))
+    assert.ok(html.includes(`action="${map}"`))
+    assert.ok(html.includes('name="q"'))
+    for (const href of [map, `${map}?tab=notifications`, `${map}?tab=account`, localizedPublicPath('/regions', locale)]) {
+      assert.equal(links.find(link => link.href === href)?.prefetch, false, href)
+    }
+  }
+})
+
+test('navigation can opt into automatic region prefetch', () => {
   for (const name of Object.keys(sources)) {
     const render = mount(name)
     assert.equal(render({ regionsPrefetch: false }).prefetch, false)

@@ -5,18 +5,13 @@ import { searchPlaces } from './placeSearch'
 import { createPlaceSearchRequest } from './placeSearchRequest'
 import type { PlaceSearchResult } from './placeSearchTypes'
 
-function initialQuery() {
-  const query = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('q')?.trim() ?? ''
-  return query.length >= 2 && query.length <= 100 ? query : ''
-}
-
-export function usePlaceSearch(locale: Locale) {
+export function usePlaceSearch(locale: Locale, initialQuery: string) {
   const [placeSearchKeyword, setPlaceSearchKeyword] = useState(initialQuery)
   const [placeSearchResults, setPlaceSearchResults] = useState<PlaceSearchResult[]>([])
   const [placeSearchMessage, setPlaceSearchMessage] = useState<string | null>(null)
   const [isPlaceSearching, setIsPlaceSearching] = useState(false)
   const [activePlaceSearchIndex, setActivePlaceSearchIndex] = useState(-1)
-  const [isPlaceSearchFocused, setFocused] = useState(() => Boolean(initialQuery()))
+  const [isPlaceSearchFocused, setFocused] = useState(Boolean(initialQuery))
   const requests = useRef(createPlaceSearchRequest())
 
   const clearResults = useCallback(() => {
@@ -35,9 +30,10 @@ export function usePlaceSearch(locale: Locale) {
     setPlaceSearchKeyword(keyword)
   }, [clearResults])
   const handlePlaceSearchFocus = useCallback(() => {
-    handlePlaceSearchChange('')
+    // A home search already has an open results list before the field gets focus.
+    if (!isPlaceSearchFocused) handlePlaceSearchChange('')
     setFocused(true)
-  }, [handlePlaceSearchChange])
+  }, [handlePlaceSearchChange, isPlaceSearchFocused])
   const selectPlaceSearch = useCallback((place: PlaceSearchResult) => {
     handlePlaceSearchChange(place.name)
     setFocused(false)

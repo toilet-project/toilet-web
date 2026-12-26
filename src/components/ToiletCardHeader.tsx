@@ -17,7 +17,7 @@ export function ToiletCardHeader({ children, report, share, closeLabel, onClose,
     <div className="toilet-card-header-actions">
       {report}
       {share}
-      {closeHref ? <Link href={closeHref} className="close-button" aria-label={closeLabel}>{icon}</Link>
+      {closeHref ? <Link href={closeHref} prefetch={false} scroll={false} className="close-button" aria-label={closeLabel}>{icon}</Link>
         : <button type="button" className="close-button" onClick={onClose} aria-label={closeLabel}>{icon}</button>}
     </div>
   </div>

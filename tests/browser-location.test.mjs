@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { requestBrowserLocation } from '../src/lib/browserLocation.ts'
+import { initialMapSearch } from '../src/lib/mapStart.ts'
 
 const point = { coords: { latitude: 36.3, longitude: 127.3 } }
 test('fresh GPS request bypasses a stale cached position and resolves normally', async () => {
@@ -39,8 +40,48 @@ test('cancelled tab/map request ignores late callbacks and clears its retry dead
   controller.abort(); finish(point); t.mock.timers.tick(20000); await rejected
   assert.equal(calls, 1)
 })
+test('direct map searches retain the camera and remove GPS recovery, including after tab focus', () => {
+  const saved = {
+    path: '/map', center: { latitude: 37.55, longitude: 126.97 }, level: 4, source: 'current-location',
+    reference: point.coords, currentLocation: point.coords, expanded: false, savedAt: Date.now(),
+  }
+  assert.equal(initialMapSearch('/map', '?tab=account', saved).resume, saved)
+  assert.equal(initialMapSearch('/map', '', null).requested, false)
+  assert.deepEqual(initialMapSearch('/map', '?q=%20서울역%20', null), { requested: true, nearby: false, keyword: '서울역', resume: null })
+  assert.deepEqual(initialMapSearch('/map', '?q=Seoul+Station', saved), {
+    requested: true, nearby: false, keyword: 'Seoul Station',
+    resume: { ...saved, source: 'point', reference: saved.center, currentLocation: null },
+  })
+  for (const query of ['?q=', '?q=a', '?q=a%0Ab', '?q=first&q=second', '?q=' + 'a'.repeat(101)]) {
+    const result = initialMapSearch('/map', query, saved)
+    assert.equal(result.requested, true)
+    assert.equal(result.keyword, '')
+    assert.equal(result.resume.source, 'point')
+  }
+})
+test('only the nearby action on a localized map asks for a fresh fix over a saved viewport', () => {
+  for (const prefix of ['', '/en', '/ja', '/zh-cn', '/zh-tw', '/zh-hk']) {
+    const path = prefix + '/map'
+    const saved = {
+      path, center: { latitude: 37.55, longitude: 126.97 }, level: 4, source: 'current-location',
+      reference: point.coords, currentLocation: point.coords, expanded: false, savedAt: Date.now(),
+    }
+    assert.equal(initialMapSearch(path, '', saved).resume, saved)
+    assert.deepEqual(initialMapSearch(path, '?nearby=1', saved), {
+      requested: false, keyword: '', nearby: true,
+      resume: { ...saved, source: 'point', reference: saved.center, currentLocation: null },
+    })
+    assert.equal(initialMapSearch(prefix + '/toilet/123', '?nearby=1', null).nearby, false)
+    assert.equal(initialMapSearch(prefix || '/', '?nearby=1', null).nearby, false)
+    for (const query of ['', '?nearby=0', '?nearby=1&nearby=1', '?nearby=1&q=Seoul', '?nearby=1&login=success', '?nearby=1&tab=account'])
+      assert.equal(initialMapSearch(path, query, saved).nearby, false)
+  }
+})
 test('map resume refreshes GPS without moving the saved camera and cannot await permissions indefinitely', async () => {
   const source = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  assert.match(source, /usePlaceSearch\(locale, initialSearch\.keyword\)/)
+  assert.match(source, /!initialSearch\.requested [^\n]*void moveToCurrentLocation\(true\)/)
+  assert.match(source, /initialSearch\.nearby[\s\S]*url\.searchParams\.delete\('nearby'\)[\s\S]*window\.history\.replaceState[\s\S]*void moveToCurrentLocation\(\)/)
   assert.doesNotMatch(source, /await navigator\.permissions\.query/)
   assert.match(source, /updateCurrentLocation\(coordinates, !preserveViewport\)/)
   assert.match(source, /snapshot\?\.source \?\? resume\?\.source[\s\S]*moveToCurrentLocation\(true, true\)/)

@@ -102,7 +102,7 @@ export function MapShell({ children }: { children: ReactNode }) {
   const onFailure = useCallback(() => setAppStatus('failed'), [])
   const navigate = useCallback((id: number | null) => {
     navigationIntentRef.current++
-    const path = localizedPublicPath(id === null ? '/' : toiletPath(id), localeForPath(window.location.pathname))!
+    const path = localizedPublicPath(id === null ? '/map' : toiletPath(id), localeForPath(window.location.pathname))!
     // Also cancels an in-flight detail navigation when the user closes before it resolves.
     routerRef.current.push(path + getReviewTestHash(), { scroll: false })
   }, [])
@@ -110,7 +110,7 @@ export function MapShell({ children }: { children: ReactNode }) {
     const intent = ++navigationIntentRef.current
     const sourceUrl = window.location.href
     const sourceRoute = routeRef.current
-    let currentPath = id === null ? '/' : toiletPath(id)
+    let currentPath = id === null ? '/map' : toiletPath(id)
     if (id !== null && sourceRoute?.detail?.id === id) {
       // Polygon lookup is only needed for this canonical detail language link.
       // Keep it out of every visitor's initial map bundle.
@@ -124,7 +124,7 @@ export function MapShell({ children }: { children: ReactNode }) {
     if (!path) return
     try { rememberLocale(window.localStorage, locale) } catch { /* Preference storage is optional. */ }
     const target = path + window.location.search + window.location.hash
-    // NAVER fixes label language at SDK load time. Even when the Korean home
+    // NAVER fixes label language at SDK load time. Even when the Korean
     // map uses Kakao, its district pages still use NAVER, so discard an SDK
     // loaded in another language before navigating there.
     if (naverMapLanguageNeedsReload(loadedNaverMapLanguage(), naverMapLanguageForLocale(locale))) {

@@ -29,7 +29,8 @@ const hooks = registerHooks({
     return next(url, context)
   },
 })
-const { HomeRouteBridge } = await import('../src/components/HomeRouteBridge.tsx')
+const { MapRouteBridge } = await import('../src/components/MapRouteBridge.tsx')
+const { mapMetadata } = await import('../src/i18n/mapPageSeo.ts')
 const { ToiletRouteBridge } = await import('../src/components/ToiletRouteBridge.tsx')
 const { MapRouteContext } = await import('../src/components/mapRouteContext.ts')
 const { LocaleContext } = await import('../src/i18n/context.ts')
@@ -42,15 +43,28 @@ function render(locale, mounted) {
   return renderToStaticMarkup(React.createElement(LocaleContext.Provider, { value: locale },
     React.createElement(MapRouteContext.Provider, {
       value: { mounted, register: () => assert.fail('SSR cannot start map registration or requests') },
-    }, React.createElement(HomeRouteBridge, { locale }))))
+    }, React.createElement(MapRouteBridge, { locale }))))
 }
 
-test('all language homes retain a server-rendered startup shell before the interactive map mounts', () => {
+test('every map has its own localized title and canonical path and stays out of search results', () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const meta = mapMetadata(locale)
+    assert.deepEqual(meta.robots, { index: false, follow: false })
+    assert.ok(meta.title.absolute.startsWith(message(locale, 'map.title')))
+    assert.equal(meta.alternates.canonical, localizedPublicPath('/map', locale))
+    assert.equal(meta.openGraph.url, meta.alternates.canonical)
+    assert.equal(meta.openGraph.title, meta.title.absolute)
+  }
+})
+
+test('map startup links the brand to the home page and both navigation menus to the localized map', () => {
   for (const locale of SUPPORTED_LOCALES) {
     const html = render(locale, false)
     assert.match(html, /class="app-shell has-mobile-navigation map-startup"/)
     assert.ok(html.includes(message(locale, 'map.loading')))
-    assert.ok(html.includes(`href="${localizedPublicPath('/', locale)}"`))
+    assert.ok(html.includes(`<h1 class="sr-only">${message(locale, 'map.title')}</h1>`))
+    assert.ok(html.includes(`class="brand" href="${localizedPublicPath('/', locale)}"`))
+    assert.equal(html.split(`href="${localizedPublicPath('/map', locale)}" aria-current="page"`).length - 1, 2)
     assert.ok(html.includes(`href="${localizedPublicPath('/regions', locale)}"`))
     assert.match(html, /type="search" disabled=""/)
     assert.doesNotMatch(html, /route-preview-card|public-reviews|<script/)
@@ -80,6 +94,7 @@ test('a failed map bundle leaves one readable facility and an explicit localized
     assert.match(html, /09:00.*18:00/)
     assert.match(html, /1 Test Road/)
     assert.ok(html.includes(message(locale, 'map.retry')))
+    assert.ok(html.includes(`href="${localizedPublicPath('/map', locale)}"`))
     assert.doesNotMatch(html, /distance-from-current|mobile-card-handle|map-startup|role="alert"/)
   }
 })

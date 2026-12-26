@@ -26,7 +26,7 @@ test('map selections have a bounded fallback while direct SSR seeds the detail c
   assert.match(app,/if \(route.detail\) cache.set\(route.detail\)/)
   assert.match(app,/disposed = true; controller.abort\(\)/)
   assert.match(app,/onNavigate\(toiletId\)/)
-  assert.match(app,/if \(!disposed && !snapshot && !initialRouteRef\.current\.detail && \(!resume \|\| usedFallback\) && !testToilet\)/)
+  assert.match(app,/if \(!disposed && !snapshot && !initialSearch\.requested && !initialRouteRef\.current\.detail && \(!resume \|\| usedFallback\) && !testToilet\)/)
 })
 
 test('unknown detail values use placeholders and collapsed mobile errors remain visible', async () => {

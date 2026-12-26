@@ -16,6 +16,6 @@ export function MapRouteFailure({ missing = false, retry }: { missing?: boolean;
     <h1>{t(missing ? 'detail.missing' : 'detail.error')}</h1>
     <p>{t(missing ? 'detail.missingHint' : 'detail.errorHint')}</p>
     {retry && <button type="button" className="report-entry-button" onClick={retry}>{t('common.retry')}</button>}
-    <Link href={localizedPublicPath('/', locale)!} scroll={false}>{t('detail.back')}</Link>
+    <Link href={localizedPublicPath('/map', locale)!} scroll={false} prefetch={false}>{t('detail.back')}</Link>
   </aside>
 }

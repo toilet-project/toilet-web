@@ -34,16 +34,17 @@ export function AccountWorkspace({ view, reportId = null }: { view: AccountView;
   const expireSession = useCallback(() => setProfile(null), [])
   const base = localizedPublicPath('/account', locale)!
   const home = localizedPublicPath('/', locale)!
+  const map = localizedPublicPath('/map', locale)!
   useEffect(() => {
     const desktop = window.matchMedia(DESKTOP_LAYOUT_QUERY)
     const redirectMobile = () => {
       if (desktop.matches) return
-      router.replace(mobileAccountHref(home, view, reportId))
+      router.replace(mobileAccountHref(map, view, reportId))
     }
     redirectMobile()
     desktop.addEventListener('change', redirectMobile)
     return () => desktop.removeEventListener('change', redirectMobile)
-  }, [home, view, reportId, router])
+  }, [map, view, reportId, router])
   useEffect(() => { let active = true; void getCurrentUser().then(value => { if (active) setProfile(value) }).catch(() => undefined).finally(() => { if (active) setLoading(false) }); return () => { active = false } }, [])
   const reviews = useReviews(profile?.status === 'ACTIVE' && !profile.consentRequired ? profile.userId : null, {
     requireLogin: () => router.push(base),

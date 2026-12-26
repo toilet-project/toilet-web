@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 416" fill="none">
+  <defs>
+    <linearGradient id="paper" x2=".3" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#f4fffa"/>
+    </linearGradient>
+    <linearGradient id="park" x2=".7" y2="1">
+      <stop stop-color="#d9efad"/><stop offset="1" stop-color="#abd889"/>
+    </linearGradient>
+    <linearGradient id="tree" x2="1" y2=".4">
+      <stop stop-color="#86cc77"/><stop offset="1" stop-color="#329b67"/>
+    </linearGradient>
+    <linearGradient id="pin" x1=".15" x2=".8" y2="1">
+      <stop stop-color="#39b971"/><stop offset=".54" stop-color="#138a54"/><stop offset="1" stop-color="#04633f"/>
+    </linearGradient>
+    <linearGradient id="side" x2="0" y2="1">
+      <stop stop-color="#1c8d52"/><stop offset="1" stop-color="#034b36"/>
+    </linearGradient>
+    <filter id="blur" x="-50%" y="-80%" width="200%" height="260%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <path id="sheet" d="M32 273q-7-2-2-9l115-123q3-3 9-2l119 28 130-45q6-2 11 2l114 79q7 6 1 11L397 356q-3 4-9 3l-136-34-101 39q-6 2-11-1Z"/>
+    <clipPath id="clip"><use href="#sheet"/></clipPath>
+    <g id="oak">
+      <ellipse cx="5" rx="15" ry="5" fill="#57986c" opacity=".24"/>
+      <path d="M0 0v-23" stroke="#916a40" stroke-width="5" stroke-linecap="round"/>
+      <path d="M0-60c-10 0-18 19-18 31 0 10 7 17 18 17s18-7 18-17C18-41 10-60 0-60" fill="url(#tree)"/>
+      <path d="M-9-34q1-10 6-15" stroke="#c3ed89" stroke-width="4" stroke-linecap="round" opacity=".65"/>
+    </g>
+    <g id="tower">
+      <path d="m-22 0 25-9 39 14-27 10Z" fill="#7fafa5" opacity=".3"/>
+      <path d="m-22-48 25-9 20 8-25 10Z" fill="white"/>
+      <path d="m-22-48 20 9V9l-20-9Z" fill="#fff9e3"/>
+      <path d="m-2-39 25-10V-1L-2 9Z" fill="#b6d9cf"/>
+      <path d="m3-32 15-6M3-22l15-6M3-12l15-6M3-2l15-6" stroke="#75afa7" stroke-width="4"/>
+      <path d="m-18-37 11 5m-11 5 11 5m-11 5 11 5" stroke="#c6decd" stroke-width="4"/>
+    </g>
+    <path id="drop" d="M342 245C322 225 252 157 252 112a90 90 0 0 1 180 0c0 45-70 113-90 133Z"/>
+    <path id="star" d="M0-13C2-3 3-2 12 0 3 2 2 3 0 13-2 3-3 2-12 0-3-2-2-3 0-13Z"/>
+  </defs>
+  <use href="#sheet" transform="translate(1 24)" fill="#377f58" opacity=".2" filter="url(#blur)"/>
+  <path d="M26 267v10q0 4 5 8l109 90q5 4 12 1l100-38 136 33q6 2 11-3l131-142q3-4 3-8v-10L394 337l-141-22-106 38Z" fill="#9acbb9"/>
+  <path d="m26 267 120 91v19l-6-2-109-90q-5-4-5-8Z" fill="#bae3d2"/>
+  <path d="m252 315 141 25v32l-141-34Z" fill="#d2efde"/>
+  <use href="#sheet" fill="url(#paper)"/>
+  <g clip-path="url(#clip)">
+    <path d="M0 121h550v260H0Z" fill="#d6eed8"/>
+    <path d="m76 206 72-74 72 16-78 81ZM254 316l33-55 70 15 12 84ZM342 149l72-31 74 58-72 16Z" fill="url(#park)"/>
+    <path d="m64 222 147 54 71-109m-75 113-64 89m-29-198 98 30m-119 122 63-72m15-26 92 29m-34-21 34 13 120-45m6 37 99 32m-86 32 54-53m-52 62 31 16" stroke="white" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M47 293q70-40 146-13t115-10q34-22 92-17t119-36" stroke="#fff" stroke-width="38"/>
+    <path d="M47 293q70-40 146-13t115-10q34-22 92-17t119-36" stroke="#89d6ee" stroke-width="29"/>
+    <path d="M215 290q25 7 48 3m154-35 20-4M89 277l22-4" stroke="#d4f6ff" stroke-width="4" stroke-linecap="round"/>
+    <path d="M254 343 345 181l71-74M511 174 368 356M246 171 113 117M124 365l-2-45" stroke="#fff" stroke-width="15"/>
+    <path d="m281 296 27-48m89 71 43-55" stroke="#eac687" stroke-width="19"/>
+    <path d="m281 296 27-48m89 71 43-55" stroke="#fff3c2" stroke-width="13"/>
+    <path d="m146 366 127-199 132-47-151 205Z" fill="#2b8761" opacity=".065"/>
+    <use href="#sheet" stroke="url(#paper)" stroke-width="17" stroke-linejoin="round"/>
+  </g>
+  <use href="#tower" transform="translate(159 191) scale(1.05)"/>
+  <use href="#tower" transform="translate(199 184) scale(.87 1.42)"/>
+  <use href="#tower" transform="translate(189 206) scale(.72 .6)"/>
+  <use href="#oak" transform="translate(109 213) scale(.72)"/>
+  <use href="#oak" transform="translate(132 219) scale(.52)"/>
+  <use href="#oak" transform="translate(239 195) scale(.6)"/>
+  <use href="#oak" transform="translate(453 194) scale(.84)"/>
+  <use href="#oak" transform="translate(477 203) scale(.52)"/>
+  <use href="#tower" transform="translate(415 229) scale(.8 .78)"/>
+  <use href="#oak" transform="translate(366 318) scale(.8)"/>
+  <use href="#oak" transform="translate(338 322) scale(.55)"/>
+  <use href="#oak" transform="translate(134 310) scale(.68)"/>
+  <path d="M184 312c-63-40 52-30 60-73 6-34 70-47 97 4" stroke="#fff" stroke-width="10" stroke-linecap="round"/>
+  <path d="M184 312c-63-40 52-30 60-73 6-34 70-47 97 4" stroke="#1e9862" stroke-width="6" stroke-linecap="round" stroke-dasharray="4 12"/>
+  <ellipse cx="184" cy="313" rx="30" ry="18" fill="#3186ff" opacity=".14"/>
+  <ellipse cx="184" cy="313" rx="16" ry="11" fill="#307ef1" stroke="white" stroke-width="5"/>
+  <ellipse cx="348" cy="241" rx="47" ry="12" fill="#106c48" opacity=".25" filter="url(#blur)"/>
+  <ellipse cx="348" cy="241" rx="28" ry="7" fill="#106243" opacity=".28"/>
+  <use href="#drop" transform="translate(9 1)" fill="url(#side)"/>
+  <use href="#drop" fill="url(#pin)"/>
+  <path d="M267 95a78 78 0 0 1 65-61" stroke="white" stroke-width="5" opacity=".22" stroke-linecap="round"/>
+  <circle cx="342" cy="112" r="66" fill="#0b7048"/>
+  <circle cx="343" cy="114" r="63" fill="#fff"/>
+  <g fill="#146941">
+    <circle cx="318" cy="86" r="8.5"/>
+    <circle cx="368" cy="86" r="8.5"/>
+    <path d="M302 107q0-9 9-9h14q9 0 9 9v16q0 6-6 4v21q0 7-8 4v-26h-4v26q-8 3-8-4v-21q-6 2-6-4Z"/>
+    <path d="M362 98h12q6 0 8 7l6 17q1 5-6 5l-6-17 5 24h-5v14q0 7-6 4v-18h-4v18q-6 3-6-4v-14h-5l5-24-6 17q-7 0-6-5l6-17q2-7 8-7Z"/>
+    <rect x="341" y="82" width="3" height="68" rx="1.5" opacity=".35"/>
+  </g>
+  <use href="#star" x="108" y="122" fill="#55b784"/>
+  <use href="#star" x="468" y="72" fill="#f6bc4b"/>
+  <use href="#star" x="486" y="99" fill="#fff"/>
+  <circle cx="229" cy="72" r="6" fill="#fff"/>
+  <circle cx="486" cy="301" r="6" fill="#70c693"/>
+  <circle cx="54" cy="190" r="5" fill="#f6bf42"/>
+</svg>

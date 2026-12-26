@@ -23,13 +23,13 @@ export function GrowthGuide({ page }: { page: 'ranks' | 'levels' }) {
   const state = useGrowth(profile?.status === 'ACTIVE' && !profile.consentRequired ? profile.userId : null)
   const url = (path: string) => localizedPublicPath(path, locale)!
   return <main className="growth-guide" aria-labelledby="growth-page-title"><div className="guide-shell"><h1 id="growth-page-title" className="sr-only">{page === 'ranks' ? t.rankGuide : t.levelGuide}</h1>
-    <div className="guide-nav"><Link className="guide-back" href={url('/?tab=account')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>{mobile.backAccount}</Link><nav className="breadcrumb" aria-label={t.growthGuide}><Link href={url('/')}>급똥</Link><span aria-hidden="true">/</span><span>{t.growthGuide}</span></nav><nav className="guide-tabs" aria-label={t.growthGuide}><Link href={url('/growth/ranks')} aria-current={page === 'ranks' ? 'page' : undefined}><GuideLabel full={t.rankGuide} compact={mobile.ranksTab} /></Link><Link href={url('/growth/levels')} aria-current={page === 'levels' ? 'page' : undefined}><GuideLabel full={t.levelGuide} compact={mobile.levelsTab} /></Link></nav></div>
+    <div className="guide-nav"><Link className="guide-back" href={url('/map?tab=account')} prefetch={false}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>{mobile.backAccount}</Link><nav className="breadcrumb" aria-label={t.growthGuide}><Link href={url('/')}>급똥</Link><span aria-hidden="true">/</span><span>{t.growthGuide}</span></nav><nav className="guide-tabs" aria-label={t.growthGuide}><Link href={url('/growth/ranks')} aria-current={page === 'ranks' ? 'page' : undefined}><GuideLabel full={t.rankGuide} compact={mobile.ranksTab} /></Link><Link href={url('/growth/levels')} aria-current={page === 'levels' ? 'page' : undefined}><GuideLabel full={t.levelGuide} compact={mobile.levelsTab} /></Link></nav></div>
     {page === 'ranks' ? <RankCollection /> : <div className="level-dashboard"><EarningMethods /><section className="planning-column" aria-labelledby="growth-goal-title"><div className="section-heading"><h2 id="growth-goal-title"><GuideLabel full={t.goalTitle} compact={mobile.goalTitle} /></h2></div>
       {state.summary || !GROWTH_ENABLED || (!profileLoading && !profile) ? <GoalCalculator summary={state.summary} /> : <div className="goal-card growth-unavailable"><GrowthStatus state={state} retry={state.refresh} /></div>}
       {state.summary && state.checkInError && <GrowthStatus state={state} retry={state.refresh} />}
       <RankRanges summary={state.summary} />
     </section></div>}
-    <footer className="footer"><p>{t.support}</p>{!GROWTH_ENABLED && <p className="page-note">{t.preparing}</p>}<Link href={url('/')}>{t.backMap} ↗</Link></footer>
+    <footer className="footer"><p>{t.support}</p>{!GROWTH_ENABLED && <p className="page-note">{t.preparing}</p>}<Link href={url('/map')} prefetch={false}>{t.backMap} ↗</Link></footer>
   </div></main>
 }
 

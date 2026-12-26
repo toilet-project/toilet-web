@@ -48,7 +48,7 @@ const hash = '#review-test=36.3504,127.3845' // Public city hall; never commit p
       })
       const page = await context.newPage(), errors = []
       page.on('pageerror', error => errors.push(error.message))
-      await page.goto(origin + '/' + hash, { waitUntil: 'networkidle' })
+      await page.goto(origin + '/map' + hash, { waitUntil: 'networkidle' })
       if (origin.includes('127.0.0.1')) await page.addStyleTag({ content: 'nextjs-portal { pointer-events:none!important }' })
       const card = page.locator('.map-stage .place-card')
       await card.getByRole('heading', { name: '리뷰 테스트 화장실' }).waitFor()
@@ -88,7 +88,7 @@ const hash = '#review-test=36.3504,127.3845' // Public city hall; never commit p
         await card.getByRole('button', { name: '정보 닫기' }).click()
         await page.locator('.review-test-marker').click()
         await card.getByRole('heading', { name: '리뷰 테스트 화장실' }).waitFor()
-        assert.equal(new URL(page.url()).pathname, '/')
+        assert.equal(new URL(page.url()).pathname, '/map')
       }
       assert.equal(new URL(page.url()).hash, hash)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)

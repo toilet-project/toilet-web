@@ -43,7 +43,7 @@ export function GrowthAwardNotifications({ profile }: { profile: AuthProfile }) 
     else if (!owner || !await store.acknowledge(owner)) return
     if (view) {
       const mobile = window.matchMedia('(max-width: 768px)').matches
-      router.push(mobile ? `${localizedPublicPath('/', locale)!}?tab=account&view=achievements` : `${localizedPublicPath('/account', locale)!}?view=achievements`)
+      router.push(mobile ? `${localizedPublicPath('/map', locale)!}?tab=account&view=achievements` : `${localizedPublicPath('/account', locale)!}?view=achievements`)
     }
   }
   const description = (badge: GrowthBadge) => `${growthAchievementName(badge, locale)} · ${badge.type === 'district' ? g.district : g[badge.tier || 'bronze']}`

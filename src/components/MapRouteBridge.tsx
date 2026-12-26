@@ -7,11 +7,11 @@ import { useMapRouteContext } from './mapRouteContext'
 import { localizedPublicPath } from '../i18n/routes'
 import type { Locale } from '../i18n/locale'
 
-// A home visit needs the startup shell and route registration, without the
+// The map index needs the startup shell and route registration, without the
 // detail card, public reviews or their client dependencies.
-export function HomeRouteBridge({ locale = 'ko' }: { locale?: Locale }) {
+export function MapRouteBridge({ locale }: { locale: Locale }) {
   const { mounted, mapFailed, register } = useMapRouteContext()
-  const path = localizedPublicPath('/', locale)!
+  const path = localizedPublicPath('/map', locale)!
   useLayoutEffect(() => { register({ path, detail: null }) }, [path, register])
   if (!mounted) {
     // Emit connection hints in the first HTML, before hydration starts the SDK

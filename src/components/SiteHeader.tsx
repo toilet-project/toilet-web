@@ -47,14 +47,15 @@ export function SiteHeader({ path, languagePaths }: { path: string; languagePath
     const interval = window.setInterval(refresh, 60_000)
     return () => { active = false; window.clearInterval(interval) }
   }, [notificationOwner, notificationVersion])
-  const home = localizedPublicPath('/', locale)!, regions = localizedPublicPath('/regions', locale)!
+  const home = localizedPublicPath('/', locale)!, map = localizedPublicPath('/map', locale)!
+  const regions = localizedPublicPath('/regions', locale)!
   const account = localizedPublicPath('/account', locale)!
   return <>
     <header className="site-topbar"><div className="site-topbar-inner">
       <Link className="brand site-header-brand" href={home} aria-label={t('map.home')}><BrandWordmark locale={locale} /></Link>
-      <form className="site-header-search" onSubmit={event => { event.preventDefault(); if (search.trim()) router.push(`${home}?q=${encodeURIComponent(search.trim())}`) }}>
+      <form className="site-header-search" action={map} method="get" onSubmit={event => { event.preventDefault(); if (search.trim()) router.push(`${map}?q=${encodeURIComponent(search.trim())}`) }}>
         <label className="sr-only" htmlFor="region-site-search">{r.search}</label>
-        <input id="region-site-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={r.search} />
+        <input id="region-site-search" name="q" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={r.search} />
       </form>
       <PrimaryNavigation className="site-header-links" active={path.startsWith('/regions') ? 'regions' : undefined} />
       <div className="site-header-actions">
@@ -70,10 +71,10 @@ export function SiteHeader({ path, languagePaths }: { path: string; languagePath
       </div>
     </div></header>
     <nav className="mobile-navigation site-mobile-nav" aria-label={t('nav.main')}>
-      <Link href={home} aria-current={path === '/' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="map" /></span><span>{t('nav.map')}</span></Link>
-      <Link href={regions} prefetch={!path.startsWith('/regions')} aria-current={path.startsWith('/regions') ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="regions" /></span><span>{t('nav.community')}</span></Link>
-      <Link href={`${home}?tab=notifications`}><span className="mobile-nav-icon"><BottomIcon name="notifications" /></span><span>{t('nav.notifications')}</span></Link>
-      <Link href={`${home}?tab=account`} aria-current={path === '/account' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="account" /></span><span>{t('nav.account')}</span></Link>
+      <Link href={map} prefetch={false} aria-current={path === '/map' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="map" /></span><span>{t('nav.map')}</span></Link>
+      <Link href={regions} prefetch={false} aria-current={path.startsWith('/regions') ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="regions" /></span><span>{t('nav.community')}</span></Link>
+      <Link href={`${map}?tab=notifications`} prefetch={false}><span className="mobile-nav-icon"><BottomIcon name="notifications" /></span><span>{t('nav.notifications')}</span></Link>
+      <Link href={`${map}?tab=account`} prefetch={false} aria-current={path === '/account' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="account" /></span><span>{t('nav.account')}</span></Link>
     </nav>
   </>
 }

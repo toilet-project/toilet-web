@@ -66,13 +66,15 @@ test('version endpoint disables browser and CDN caching', async () => {
   for (const header of ['Cache-Control','CDN-Cache-Control','Cloudflare-CDN-Cache-Control']) assert.match(response.headers.get(header),/no-store/)
   assert.equal(typeof (await response.json()).version,'string')
 })
-test('styles load once at root in deterministic order and reload requires explicit guarded click', async () => {
+test('application styles stay in deterministic order outside the home and reload requires explicit guarded click', async () => {
   const source=async path=>readFile(new URL(path,import.meta.url),'utf8')
-  const layout=await source('../src/app/layout.tsx'),app=await source('../src/App.tsx'),notice=await source('../src/components/AppUpdateNotice.tsx')
+  const layout=await source('../src/app/applicationStyles.ts'),app=await source('../src/App.tsx'),notice=await source('../src/components/AppUpdateNotice.tsx')
+  assert.doesNotMatch(await source('../src/app/layout.tsx'),/applicationStyles|App\.css/)
+  assert.match(await source('../src/app/(map)/layout.tsx'),/applicationStyles/)
   assert.ok(layout.indexOf("import '../App.css'")<layout.indexOf("import '../components/mobile-navigation.css'"))
   assert.doesNotMatch(app,/import '\.\/components\/mobile-navigation.css'/)
   assert.match(notice,/disabled=\{blocked\}/)
   assert.match(notice,/onClick=\{\(\) => \{[\s\S]*beforeReload\(\)[\s\S]*window.location.reload\(\)/)
   assert.doesNotMatch(notice,/localStorage.clear|sessionStorage.clear|caches.delete/)
-  assert.match(app,/!initialRouteRef\.current\.detail && \(!resume \|\| usedFallback\)/)
+  assert.match(app,/!initialSearch\.requested && !initialRouteRef\.current\.detail && \(!resume \|\| usedFallback\)/)
 })
