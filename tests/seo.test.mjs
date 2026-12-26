@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
 import { placeData, safeJsonLd, sitemapXml, validateSitemapIds, robotsPolicy, MAX_SHARD, toiletMetadataText } from '../src/lib/seo.ts'
 
 const detail = {id:1,name:'검증 화장실',roadAddress:'대전광역시 유성구 검증로 1',jibunAddress:'검증동 2',latitude:36.3,longitude:127.3,region:{sidoName:'대전광역시',sigunguName:'유성구'}}
@@ -78,12 +79,33 @@ test('production allows toilets; preview blocks crawling without advertising sit
   const publicRules=production.rules.find(rule=>rule.userAgent==='*')
   assert.deepEqual(blocked.userAgent,['ClaudeBot','Moltbot','GPTBot','Google-Extended','FacebookBot','Meta-ExternalAgent','Applebot-Extended'])
   assert.equal(blocked.disallow,'/')
-  assert.equal(publicRules.allow,'/')
+  assert.equal(blocked.allow,undefined)
+  assert.ok(publicRules.allow.includes('/'))
   assert.ok(!publicRules.disallow.some(path=>'/toilet/1'.startsWith(path)))
   assert.ok(!blocked.userAgent.includes('ChatGPT-User'))
   assert.ok(!blocked.userAgent.includes('OAI-SearchBot'))
   assert.ok(!blocked.userAgent.includes('Claude-SearchBot'))
   assert.ok(!blocked.userAgent.includes('Applebot'))
-  assert.equal(preview.rules.disallow,'/')
+  assert.deepEqual(preview.rules,{userAgent:'*',disallow:'/'})
   assert.equal('sitemap' in preview,false)
+})
+
+test('only district map rendering resources override the public API crawl restriction', () => {
+  const { allow, disallow } = robotsPolicy(true).rules.find(rule => rule.userAgent === '*')
+  // These rules use literal prefixes and one URL end marker. The longest match wins.
+  const rules = [...allow, ...disallow].sort((a, b) => b.length - a.length)
+  function allowed(path) {
+    const match = rules.find(rule => rule.endsWith('$') ? path === rule.slice(0, -1) : path.startsWith(rule))
+    return allow.includes(match)
+  }
+  assert.ok(allowed('/api/map-provider-config'))
+  for (const locale of SUPPORTED_LOCALES) {
+    assert.ok(allowed(`/api/public/region-markers/11110?locale=${locale}`))
+  }
+  for (const path of [
+    '/api/map-provider-config?extra=1', '/api/map-provider-config/private', '/api/public/region-markers-extra/',
+    '/api/region-markers/11110', '/api/public/toilets/1', '/api/map-area?southLat=37&westLng=127',
+    '/api/map-clusters', '/api/map-filter-area', '/api/map-source-cells', '/api/v1/auth/me',
+    '/login/', '/admin/', '/_internal/cache/refresh-toilet',
+  ]) assert.equal(allowed(path), false, path)
 })

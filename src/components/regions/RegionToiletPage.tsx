@@ -35,8 +35,6 @@ export async function regionToiletMetadata(province: string, district: string, f
 }
 
 export async function RegionToiletPage({ province, district, facility, locale }: { province: string; district: string; facility: string; locale: Locale }) {
-  // Start the public source and independent HTML read together, as on /toilet.
-  // Waiting for metadata's source first adds a second sequential R2 round trip.
   const content = await getToiletPage(String(regionFacilityId(province, district, facility)), locale)
   if (!content) notFound()
   const { detail } = content

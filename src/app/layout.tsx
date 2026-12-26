@@ -1,28 +1,10 @@
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
+import { BrandFont } from '../components/BrandFont'
 import { ServiceAnalytics } from '../components/ServiceAnalytics'
 import { LocaleDocument } from '../i18n/LocaleDocument'
 import { BRAND_ASSET_BASE, BRAND_MANIFEST_URL, BRAND_SOCIAL_IMAGE } from '../lib/brand'
 import '../index.css'
-import '../App.css'
-// Keep global override order deterministic on initial, cached and restored routes.
-import '../components/mobile-navigation.css'
-import '../components/app-update.css'
-import '../components/reviews/reviews.css'
-import '../components/history.css'
-import '../components/regions/regions.css'
-import '../components/site-chrome.css'
-import '../components/toilet-list.css'
-import '../components/home-intro.css'
-import '../components/map-startup.css'
-import '../components/account-controls.css'
-import '../components/growth/growth.css'
-import '../components/growth/growth-guide.css'
-import '../components/growth/growth-guide-mobile.css'
-import '../components/growth/mobile-growth.css'
-import '../components/growth/achievements.css'
-import '../components/growth/experience-history.css'
-import '../components/growth/award-notice.css'
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://geupddong.com'),
@@ -45,5 +27,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#17683A', colorScheme: 'light' }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <LocaleDocument><body><ServiceAnalytics /><div id="root">{children}</div></body></LocaleDocument>
+  return <LocaleDocument><body><BrandFont /><ServiceAnalytics /><div id="root">{children}</div></body></LocaleDocument>
 }

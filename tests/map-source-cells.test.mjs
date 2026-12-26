@@ -85,6 +85,27 @@ test('cold source limits origin concurrency to four and uses only its complete-s
   } finally { globalThis.fetch = originalFetch }
 })
 
+test('cold and warm viewports expose identical public fields and never cache a partial cell', async () => {
+  const bucket = new FakeR2()
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ meta: { display_type: 'MARKER' },
+    toilets: [{ ...marker(1), email: 'private', translations: { en: { name: 'Station', roadAddress: 'private' } } }, marker(2)] })
+  try {
+    const select = item => item.id === 1
+    const cold = await readMapSourceCells(bucket, [cell], select)
+    assert.equal(cold.originReads, 1)
+    assert.equal(cold.response.cells[0].toilets.length, 1)
+    assert.ok(!JSON.stringify(cold.response).includes('private'))
+    assert.ok(![...bucket.objects.values()].some(({ value }) => value.includes('private')))
+    const warm = await readMapSourceCells(bucket, [cell], select)
+    assert.equal(warm.originReads, 0)
+    assert.deepEqual(warm.response, cold.response)
+    const whole = await readMapSourceCells(bucket, [cell])
+    assert.equal(whole.originReads, 0)
+    assert.equal(whole.response.cells[0].toilets.length, 2)
+  } finally { globalThis.fetch = originalFetch }
+})
+
 test('source respects scoped deletion and refuses malformed coordinates or incomplete schema', async () => {
   const bucket = new FakeR2()
   const originalFetch = globalThis.fetch

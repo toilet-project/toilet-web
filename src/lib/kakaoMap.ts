@@ -1,4 +1,5 @@
 import { kakaoJavascriptKey } from '../config/kakao'
+import { kakaoSdkUrl } from './kakaoSdkUrl'
 import { getDisplayAddress } from './address'
 import type { PlaceSearchResult } from './placeSearchTypes'
 import { loadMapSdkScript } from './mapSdkScript'
@@ -45,7 +46,7 @@ export function loadKakaoSdk() {
   if (window.kakao?.maps?.Map) return Promise.resolve()
   kakaoSdkPromise = loadMapSdkScript({
     provider: 'kakao',
-    src: `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${kakaoJavascriptKey}&autoload=false&libraries=services`,
+    src: kakaoSdkUrl(kakaoJavascriptKey),
     ready: () => Boolean(window.kakao?.maps?.Map),
     initialize: () => new Promise<void>(resolve => window.kakao.maps.load(resolve)),
     errorMessage: '카카오맵 SDK를 불러오지 못했습니다.',

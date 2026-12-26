@@ -1,8 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { localizedPublicPath, parseLocalizedPublicPath } from './i18n/routes'
-import { parseRegionToiletSegment, regionToiletPath } from './lib/regionToiletPath'
-import { getDistrict, getProvince, localizedRegionPath } from './lib/regions'
+import { legacyMapTarget } from './lib/legacyMapLink'
 import { codeFromRegionSegment } from './lib/urlName'
 import type { ToiletDetailResponse } from './api/toilets'
 
@@ -12,13 +11,22 @@ function canonicalRedirect(request: NextRequest, path: string) {
   return NextResponse.redirect(url, 308)
 }
 
-/** Canonicalize legacy region paths before a streamed page can turn a redirect into an HTML refresh. */
 export async function proxy(request: NextRequest) {
+  // Some Worker adapters match only the pathname. Plain home visits need no
+  // query processing, boundary data, backend fetch or dynamic page rendering.
+  if (!request.nextUrl.pathname.includes('/regions')) {
+    if (!request.nextUrl.search) return NextResponse.next()
+    const target = legacyMapTarget(request)
+    return target ? NextResponse.redirect(target, { status: 307, headers: { 'Cache-Control': 'private, no-store' } })
+      : NextResponse.next()
+  }
+  // Canonicalize legacy region paths before a streamed page can turn a redirect into an HTML refresh.
   const parsed = parseLocalizedPublicPath(request.nextUrl.pathname)
   if (!parsed || !parsed.path.startsWith('/regions/')) return NextResponse.next()
 
   const segments = parsed.path.split('/').slice(1)
   if (segments.length !== 2 && segments.length !== 3 && segments.length !== 5) return NextResponse.next()
+  const { getDistrict, getProvince, localizedRegionPath } = await import('./lib/regions')
   const provinceCode = codeFromRegionSegment(segments[1], 2)
   const province = provinceCode ? getProvince(provinceCode) : null
   if (!province) return NextResponse.next()
@@ -32,6 +40,7 @@ export async function proxy(request: NextRequest) {
     return canonicalRedirect(request, localizedPublicPath(regionPath, parsed.locale)!)
   }
   if (segments[3] !== 'toilet' || regionPath === `/regions/${segments[1]}/${segments[2]}`) return NextResponse.next()
+  const { parseRegionToiletSegment, regionToiletPath } = await import('./lib/regionToiletPath')
   const id = parseRegionToiletSegment(segments[4])
   if (id === null) return NextResponse.next()
 
@@ -51,5 +60,12 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: ['/regions/:path*', '/en/regions/:path*', '/ja/regions/:path*',
-    '/zh-cn/regions/:path*', '/zh-tw/regions/:path*', '/zh-hk/regions/:path*'],
+    '/zh-cn/regions/:path*', '/zh-tw/regions/:path*', '/zh-hk/regions/:path*',
+    // Next statically analyzes these matchers. Each query is an alternative.
+    { source: '/:language(en|ja|zh-cn|zh-tw|zh-hk)?', has: [{ type: 'query', key: 'q' }], missing: [{ type: 'header', key: 'rsc' }] },
+    { source: '/:language(en|ja|zh-cn|zh-tw|zh-hk)?', has: [{ type: 'query', key: 'tab' }], missing: [{ type: 'header', key: 'rsc' }] },
+    { source: '/:language(en|ja|zh-cn|zh-tw|zh-hk)?', has: [{ type: 'query', key: 'login' }], missing: [{ type: 'header', key: 'rsc' }] },
+    { source: '/:language(en|ja|zh-cn|zh-tw|zh-hk)?', has: [{ type: 'query', key: 'recovery' }], missing: [{ type: 'header', key: 'rsc' }] },
+    { source: '/:language(en|ja|zh-cn|zh-tw|zh-hk)?', has: [{ type: 'query', key: 'consent' }], missing: [{ type: 'header', key: 'rsc' }] },
+    { source: '/:language(en|ja|zh-cn|zh-tw|zh-hk)?', has: [{ type: 'query', key: 'returnTo' }], missing: [{ type: 'header', key: 'rsc' }] }],
 }

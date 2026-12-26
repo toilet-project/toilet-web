@@ -65,12 +65,83 @@ test('a warm single cell starts its body alongside the initial generation and st
   assert.equal(bucket.readKeys.filter(key => key === mapCellGlobalKey()).length, 2)
 })
 
-test('a cold single cell reuses its lease generation check without adding another R2 read', async () => {
+test('a cold single cell has one initial and one final generation check', async () => {
   const bucket = new FakeR2()
   const [result] = await readThroughMapCells({ bucket, cells: [cell], fetchOrigin: async () => [marker('new')] })
   assert.deepEqual(result, { toilets: [marker('new')], source: 'miss' })
   assert.equal(bucket.readKeys.length, 3)
   assert.equal(bucket.readKeys.filter(key => key === mapCellGlobalKey()).length, 2)
+})
+
+test('cold and mixed viewports share one final generation read after all conditional writes', async () => {
+  for (const warm of [0, 2]) {
+    const bucket = new FakeR2()
+    const cells = viewportCells
+    const fetchOrigin = async () => [marker('fresh')]
+    await readThroughMapCells({ bucket, cells: cells.slice(0, warm), fetchOrigin })
+    bucket.readKeys = []
+    const get = bucket.get.bind(bucket)
+    const writesAtCheck = []
+    bucket.get = async key => {
+      if (key === mapCellGlobalKey()) writesAtCheck.push(bucket.sequence)
+      return get(key)
+    }
+    const results = await readThroughMapCells({ bucket, cells, fetchOrigin })
+    assert.equal(results.filter(result => result.source === 'miss').length, cells.length - warm)
+    assert.deepEqual(writesAtCheck, [warm * 2, cells.length * 2])
+    assert.equal(bucket.readKeys.length, cells.length + 2)
+  }
+})
+
+test('a delayed initial generation cannot overwrite a cell refreshed by a newer request', async () => {
+  const bucket = new FakeR2()
+  const get = bucket.get.bind(bucket)
+  let first = true
+  bucket.get = async key => {
+    if (key === mapCellObjectKey(cell) && first) {
+      first = false
+      await invalidateMapCells(bucket, [{ ...event(null), regionScopeComplete: false }])
+      await readThroughMapCell({ bucket, cell, fetchOrigin: async () => [marker('current')] })
+    }
+    return get(key)
+  }
+  const result = await readThroughMapCell({ bucket, cell, fetchOrigin: async () => assert.fail('unnecessary origin read') })
+  assert.deepEqual(result.toilets, [marker('current')])
+  assert.equal(bucket.value(mapCellObjectKey(cell)).globalRevision, 1)
+})
+
+test('missing or damaged generation metadata fails closed with one confirmation read', async () => {
+  for (const damaged of [false, true]) {
+    const bucket = new FakeR2()
+    await invalidateMapCells(bucket, [{ ...event(null), regionScopeComplete: false }])
+    await readThroughMapCell({ bucket, cell, fetchOrigin: async () => [marker('previous')] })
+    if (damaged) await bucket.put(mapCellGlobalKey(), JSON.stringify({ revision: 'broken' }))
+    else bucket.objects.delete(mapCellGlobalKey())
+    bucket.readKeys = []
+    await assert.rejects(readThroughMapCell({ bucket, cell,
+      fetchOrigin: async () => assert.fail('do not overwrite a later generation') }), /inconsistent map cell generation/i)
+    assert.deepEqual(bucket.readKeys, [mapCellGlobalKey(), mapCellObjectKey(cell), mapCellGlobalKey()])
+    assert.equal(bucket.value(mapCellObjectKey(cell)).globalRevision, 1)
+  }
+})
+
+test('global invalidation after the last cold write retries the entire mixed viewport', async () => {
+  const bucket = new FakeR2()
+  const cells = viewportCells.slice(0, 2)
+  await readThroughMapCell({ bucket, cell, fetchOrigin: async () => [marker('previous')] })
+  const put = bucket.put.bind(bucket)
+  let edited = false
+  bucket.put = async (key, value, options) => {
+    const result = await put(key, value, options)
+    if (!edited && key === mapCellObjectKey(cells[1]) && JSON.parse(value).state === 'data') {
+      edited = true
+      await invalidateMapCells(bucket, [{ ...event(null), regionScopeComplete: false }])
+    }
+    return result
+  }
+  const results = await readThroughMapCells({ bucket, cells,
+    fetchOrigin: async () => [marker(edited ? 'current' : 'previous')] })
+  assert.ok(results.every(result => result.toilets[0].name === 'current'))
 })
 
 for (const cells of [[cell], viewportCells]) {

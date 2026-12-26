@@ -1,7 +1,28 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, relayoutPreservingCenter } from '../src/lib/mapInteraction.ts'
+import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, focusSearchPlace, relayoutPreservingCenter } from '../src/lib/mapInteraction.ts'
+
+test('place selection reads only the final camera and relies on idle for deferred SDK updates', () => {
+  const point = (lat, lng) => ({ getLat: () => lat, getLng: () => lng })
+  const target = point(37.55, 126.97)
+  for (const mode of ['instant', 'same zoom', 'deferred zoom', 'deferred center']) {
+    let center = point(35.1, 129.04), level = mode === 'same zoom' ? 4 : 6
+    const calls = []
+    const map = {
+      getLevel: () => level, getCenter: () => center,
+      setLevel(next) { calls.push('zoom'); if (mode !== 'deferred zoom') level = next },
+      setCenter(next) { calls.push('center'); if (mode !== 'deferred center') center = next },
+    }
+    focusSearchPlace(map, target, () => {
+      assert.equal(center, target)
+      assert.equal(level, 4)
+      calls.push('read')
+    })
+    assert.deepEqual(calls, [...(mode === 'same zoom' ? [] : ['zoom']), 'center',
+      ...(mode.startsWith('deferred') ? [] : ['read'])], mode)
+  }
+})
 
 test('resize restores the exact geographic center without pan, zoom or reference changes', () => {
   const center = { lat: 36.3668, lng: 127.3179 }

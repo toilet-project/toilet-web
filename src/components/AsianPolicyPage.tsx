@@ -82,7 +82,7 @@ function PolicyLayout({ kind, locale, embedded, children }: { kind: AsianPolicyK
   if (embedded) return <section className="policy-combined-section"><header className="policy-combined-header"><h2>{title}</h2></header><div className="policy-combined-body">{children}</div></section>
   const home = locale === 'ja' ? '/ja' : locale === 'zh-CN' ? '/zh-cn' : locale === 'zh-TW' ? '/zh-tw' : '/zh-hk'
   return <main className="policy-page" lang={locale}>
-    <header className="policy-header"><a href={home} className="policy-brand" aria-label="Geupddong"><BrandWordmark locale={locale} /></a><a href={home} className="policy-home-link">{pick(words.back, locale)}</a></header>
+    <header className="policy-header"><a href={home} className="policy-brand" aria-label="Geupddong"><BrandWordmark locale={locale} /></a><a href={`${home}/map`} className="policy-home-link">{pick(words.back, locale)}</a></header>
     <article className="policy-document" data-translation-status="preview" data-translation-source="ko"
       {...policyPublicationAttributes(accountPolicyPublication)} {...reviewPolicyPublicationAttributes(reviewPolicyPublication)} {...profilePhotoPolicyPublicationAttributes(profilePhotoPolicyPublication)}>
       <header className="policy-document-header"><p className="policy-eyebrow">{pick(words.eyebrow, locale)}</p><h1>{title}</h1><p className="policy-effective">{publication(locale)}</p>

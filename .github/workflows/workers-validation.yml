@@ -128,7 +128,7 @@ jobs:
         run: |
           tar -xzf .fragment-proof/preview/workers-preview.tar.gz -C .fragment-proof/preview
           tar -xzf .fragment-proof/production/workers-production-candidate.tar.gz -C .fragment-proof/production
-      - name: Reuse body cache across releases without remote storage access
+      - name: Verify fresh detail rendering and shared public data across releases
         run: node scripts/verify-detail-fragment-worker.mjs .fragment-proof/preview .fragment-proof/production
       - uses: actions/upload-artifact@v4
         if: always()

@@ -57,7 +57,7 @@ const items = [
         await page.locator(`.${listClass}-area-list-item`).filter({ has: page.locator(`.${listClass}-area-list-additional`) }).click()
         await page.locator('.coordinate-group-item-toggle').first().click()
       }
-      await page.goto(origin + '/', { waitUntil: 'networkidle' })
+      await page.goto(origin + '/map', { waitUntil: 'networkidle' })
       if (width < 600 && local) {
         await page.evaluate(() => { window.__mapMock.setLevel(8); for (const listener of window.__mapMock.listeners.zoom_changed ?? []) listener() })
         await page.locator('.mobile-area-list-button').click()
@@ -128,7 +128,7 @@ const items = [
       await page.close()
       page = await context.newPage()
       page.on('pageerror', error => errors.push(error.message))
-      await page.goto(origin + '/', { waitUntil: 'networkidle' })
+      await page.goto(origin + '/map', { waitUntil: 'networkidle' })
       await openGroup()
       try { await page.waitForFunction(() => document.querySelector('.coordinate-group-card .toilet-card-header .review-card-report')?.disabled === false) }
       catch (error) { await page.screenshot({ path: path.join(output, `group-report-guest-failure-${width}.png`) }); throw error }

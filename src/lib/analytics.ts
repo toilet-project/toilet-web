@@ -32,7 +32,7 @@ export function sanitizeAnalyticsPagePath(pathname: string) {
   // Keep the strict page allowlist; language adds no identifier to analytics.
   const raw = pathname.split(/[?#]/, 1)[0].replace(/^\/(?:en|ja|zh-cn|zh-tw|zh-hk)(?=\/|$)/, '') || '/'
   const path = raw.length > 1 ? raw.replace(/\/+$/, '') : raw
-  if (path === '/') return '/'
+  if (path === '/' || path === '/map') return path
   if (/^\/regions\/[^/]+\/[^/]+\/toilet\/[^/]+$/.test(path)) return '/regions/:sido/:district/toilet/:id'
   if (path === '/regions' || /^\/regions\/[^/]+(?:\/[^/]+)?$/.test(path)) return '/regions'
   if (/^\/toilet\/\d+$/.test(path) || path === '/toilet/:id') return '/toilet/:id'

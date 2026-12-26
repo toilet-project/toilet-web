@@ -127,32 +127,36 @@ export async function fetchMapCellOrigin(cell: MapCell): Promise<ToiletMapItemRe
 type CellReadOptions = { bucket: R2BucketLike; cell: MapCell;
   fetchOrigin?: () => Promise<ToiletMapItemResponse[]>; now?: () => number;
   pause?: (milliseconds: number) => Promise<void> }
-type CellCheckpoint = { global: Loaded<GlobalRecord>; current: Loaded<CellRecord> }
 
-export function readThroughMapCell(options: CellReadOptions): Promise<CellReadResult> {
-  return readCell(options)
+export async function readThroughMapCell({ cell, ...options }: CellReadOptions): Promise<CellReadResult> {
+  const [result] = await readThroughMapCells({ ...options, cells: [cell] })
+  return result
 }
 
-async function readCell(options: CellReadOptions, checkpoint?: CellCheckpoint): Promise<CellReadResult> {
+// A cell owns its conditional writes. Only readThroughMapCells may publish the
+// results, after checking that the whole viewport still has the same generation.
+async function readCell(options: CellReadOptions, generation: Promise<Loaded<GlobalRecord>>): Promise<CellReadResult> {
   const { bucket, cell } = options
   const now = options.now ?? Date.now
   const fetchOrigin = options.fetchOrigin ?? (() => fetchMapCellOrigin(cell))
   const pause = options.pause ?? (milliseconds => new Promise<void>(resolve => setTimeout(resolve, milliseconds)))
   for (let attempt = 0; attempt < 90; attempt++) {
-    const global = attempt === 0 && checkpoint ? checkpoint.global : await loadGlobal(bucket)
-    const globalRevision = global?.record?.revision ?? 0
-    const current = attempt === 0 && checkpoint ? checkpoint.current : await loadCell(bucket, cell)
+    const [global, current] = await Promise.all([attempt === 0 ? generation : loadGlobal(bucket), loadCell(bucket, cell)])
+    let globalRevision = global?.record?.revision ?? 0
     const record = current?.record
+    // The parallel global read may predate a new writer. Confirm once after
+    // seeing the cell, then fail closed if its metadata has gone missing.
+    if (record && record.globalRevision > globalRevision) {
+      globalRevision = (await loadGlobal(bucket))?.record?.revision ?? 0
+      if (record.globalRevision > globalRevision) throw new Error('Inconsistent map cell generation')
+    }
     const sameGeneration = record?.globalRevision === globalRevision
     if (record?.state === 'data' && sameGeneration && record.storedAt + FRESH_MS > now()) {
-      if (((await loadGlobal(bucket))?.record?.revision ?? 0) === globalRevision)
-        return { toilets: record.data!, source: 'hit' }
-      continue
+      return { toilets: record.data!, source: 'hit' }
     }
     if (record?.state === 'loading' && sameGeneration && record.leaseUntil! > now()) {
       // One isolate owns the cold miss. Waiters must not stampede the mini PC.
-      if (record.data && record.storedAt + STALE_MS > now()
-        && ((await loadGlobal(bucket))?.record?.revision ?? 0) === globalRevision)
+      if (record.data && record.storedAt + STALE_MS > now())
         return { toilets: record.data, source: 'stale' }
       await pause(100)
       continue
@@ -167,19 +171,14 @@ async function readCell(options: CellReadOptions, checkpoint?: CellCheckpoint): 
       const fresh: CellRecord = { schema: SCHEMA, cell: cellKey(cell), revision: lease.revision,
         globalRevision, state: 'data', storedAt: now(), data }
       const written = await put(bucket, mapCellObjectKey(cell), fresh, { record: lease, etag: acquired.etag })
-      if (written) {
-        const latestGlobal = await loadGlobal(bucket)
-        if ((latestGlobal?.record?.revision ?? 0) === globalRevision)
-          return { toilets: data, source: 'miss' }
-      }
+      if (written) return { toilets: data, source: 'miss' }
       // Invalidation won the race. Never return an old origin snapshot.
     } catch (error) {
       const expired: CellRecord = { schema: SCHEMA, cell: cellKey(cell), revision: lease.revision,
         globalRevision, state: 'invalidated', storedAt: now() }
       const restored = await put(bucket, mapCellObjectKey(cell), expired, { record: lease, etag: acquired.etag })
       if (!restored) continue
-      if (lease.data && lease.storedAt + STALE_MS > now()
-        && ((await loadGlobal(bucket))?.record?.revision ?? 0) === globalRevision)
+      if (lease.data && lease.storedAt + STALE_MS > now())
         return { toilets: lease.data, source: 'stale' }
       throw error
     }
@@ -202,7 +201,7 @@ async function readCellsConcurrently<T>(cells: MapCell[], read: (cell: MapCell, 
 export async function readThroughMapCells(options: Omit<CellReadOptions, 'cell' | 'fetchOrigin'> & {
   cells: MapCell[]; fetchOrigin?: (cell: MapCell) => Promise<ToiletMapItemResponse[]>
 }): Promise<CellReadResult[]> {
-  const { bucket, cells, fetchOrigin, now = Date.now } = options
+  const { bucket, cells, fetchOrigin } = options
   if (!cells.length) return []
   for (let attempt = 0; attempt < 90; attempt++) {
     // All cells belong to this request only. Read their bodies alongside the
@@ -210,23 +209,9 @@ export async function readThroughMapCells(options: Omit<CellReadOptions, 'cell' 
     // No generation or private viewport result survives into another request.
     // A single cell uses this same parallel start and final generation check.
     const generation = loadGlobal(bucket)
-    let singleCellValidated = false
-    const results = await readCellsConcurrently(cells, async cell => {
-      const [global, current] = await Promise.all([generation, loadCell(bucket, cell)])
-      const globalRevision = global?.record?.revision ?? 0
-      const record = current?.record
-      if (record?.state === 'data' && record.globalRevision === globalRevision && record.storedAt + FRESH_MS > now())
-        return { toilets: record.data!, source: 'hit' as const }
-      // Keep lease ownership, scoped-invalidation CAS and cold-writer checks in
-      // the single-cell algorithm. Reuse only the reads from this attempt.
-      const result = await readCell({ ...options, cell, fetchOrigin: fetchOrigin ? () => fetchOrigin(cell) : undefined }, { global, current })
-      // readCell checks the persisted generation before every successful return.
-      // One cold cell needs no second identical check after that; a multi-cell
-      // viewport still checks once more to prevent mixed visibility generations.
-      if (cells.length === 1) singleCellValidated = true
-      return result
-    })
-    if (singleCellValidated) return results
+    const results = await readCellsConcurrently(cells, cell => readCell({
+      ...options, cell, fetchOrigin: fetchOrigin ? () => fetchOrigin(cell) : undefined,
+    }, generation))
     const globalRevision = (await generation)?.record?.revision ?? 0
     if (((await loadGlobal(bucket))?.record?.revision ?? 0) === globalRevision) return results
     // A global edit raced the viewport, including any warm cells. Retry all of

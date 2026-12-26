@@ -4,7 +4,7 @@ import { connection } from 'next/server'
 import type { ToiletDetailResponse } from '../api/toilets'
 import { parseToiletId } from '../lib/toiletRoute'
 import { reviewVerificationResponse } from '../../review-verification-proxy.mjs'
-import { getSharedToiletBucket, readThroughSharedToiletCache, sharedToiletCacheEnabled } from './sharedToiletCache'
+import { getSharedToiletBucket, readThroughSharedToiletCache } from './sharedToiletCache'
 
 async function fetchPublicToiletOrigin(id: number): Promise<ToiletDetailResponse | null> {
   const origin = process.env.TOILET_API_ORIGIN || 'https://api.geupddong.com'
@@ -40,19 +40,14 @@ export const getToilet = cache(async (rawId: string): Promise<ToiletDetailRespon
     }
     response = result
   } else {
-    if (sharedToiletCacheEnabled()) {
-      try {
-        const bucket = await getSharedToiletBucket()
-        if (bucket) return await readThroughSharedToiletCache({ bucket, toiletId: id,
-          fetchOrigin: () => fetchPublicToiletOrigin(id) })
-      } catch (error) {
-        console.error('Shared toilet cache read-through failed', error)
-        // Keep serving through Next's existing 30-day data cache while the
-        // independent R2 cache is unavailable or rejects an origin response.
-        return fetchPublicToiletOrigin(id)
-      }
-    }
-    return fetchPublicToiletOrigin(id)
+    // Only binding failures need a fallback here. The cache already handles
+    // R2 failures, stale data and concurrent updates. Never retry origin errors.
+    const bucket = await getSharedToiletBucket().catch(error => {
+      console.error('Shared toilet cache binding unavailable', error)
+      return null
+    })
+    const fetchOrigin = () => fetchPublicToiletOrigin(id)
+    return bucket ? readThroughSharedToiletCache({ bucket, toiletId: id, fetchOrigin }) : fetchOrigin()
   }
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`Public toilet detail unavailable (${response.status})`)

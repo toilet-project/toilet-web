@@ -3,32 +3,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocale, useMessages } from '../i18n/context'
 import { toiletTypeLabel } from '../i18n/facilityLabels'
-import { createApiUrl } from '../config/api'
-import { createReviewApi, type ReviewSummary } from '../lib/reviewApi'
-import { createListReviewCache } from '../lib/listReviewCache'
+import { publicReviewSummaries } from '../api/publicReviewSummaries'
+import type { ListReviewSummary } from '../lib/reviewApi'
 import { PUBLIC_REVIEW_API_ENABLED } from '../lib/publicReviewPrefetch'
-
-const api = createReviewApi({ url: createApiUrl, read: url => fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10_000) }) })
-const summaries = createListReviewCache(id => api.summary(id))
 
 export function ToiletListItem({ id, name, type, count, distance, active, onSelect, distanceBelow = false }: {
   id: number; name: string; type?: string; count: number; distance: string; active: boolean; onSelect: () => void; distanceBelow?: boolean
 }) {
   const t = useMessages(), locale = useLocale(), root = useRef<HTMLButtonElement>(null)
-  const [summary, setSummary] = useState<{ id: number; value: ReviewSummary } | null>(null)
+  const [summary, setSummary] = useState<{ id: number; value: ListReviewSummary } | null>(null)
   useEffect(() => {
-    if (!PUBLIC_REVIEW_API_ENABLED || count > 1 || id <= 0 || !root.current) return
-    let current = true, visible = false, timer: ReturnType<typeof setTimeout> | undefined
+    if (!PUBLIC_REVIEW_API_ENABLED || count > 1 || id <= 0 || !root.current || typeof IntersectionObserver === 'undefined') return
+    let active = true, timer: ReturnType<typeof setTimeout> | undefined, unsubscribe: (() => void) | undefined
     const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting
+      if (!active) return
       clearTimeout(timer)
+      unsubscribe?.()
+      unsubscribe = undefined
       // Scrolling past a row must not fetch its review summary.
-      if (visible) timer = setTimeout(() => {
-        void summaries.get(id).then(value => { if (current && visible) setSummary({ id, value }) }).catch(() => undefined)
+      if (entry.isIntersecting) timer = setTimeout(() => {
+        unsubscribe = publicReviewSummaries.watch(id, value => setSummary(value && { id, value }))
       }, 180)
     })
     observer.observe(root.current)
-    return () => { current = false; observer.disconnect(); clearTimeout(timer) }
+    return () => { active = false; observer.disconnect(); clearTimeout(timer); unsubscribe?.() }
   }, [id, count])
   const review = summary?.id === id && count === 1 ? summary.value : null
   const rating = review?.averageRating ?? review?.rating

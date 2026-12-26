@@ -8,7 +8,7 @@ import { BrandWordmark } from './BrandWordmark'
 
 export function AccountRecoveryDialog() {
   const locale = useLocale(), t = useMessages()
-  const home = localizedPublicPath('/', locale)!
+  const map = localizedPublicPath('/map', locale)!
   const [status, setStatus] = useState<RecoveryStatus | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -25,19 +25,19 @@ export function AccountRecoveryDialog() {
     setBusy(true); setError('')
     try {
       const result = await decideRecovery(action)
-      if (action === 'RESTORE') window.location.replace(home + '?login=success&consent=required')
+      if (action === 'RESTORE') window.location.replace(map + '?login=success&consent=required')
       else setFinished(result.erasurePending ? t('recovery.erasurePending') : t('recovery.erased'))
     } catch (reason) { setError(accountError(reason, locale, 'recovery.actionError')) }
     finally { setBusy(false) }
   }
   const close = async () => {
     setBusy(true)
-    try { await cancelRecovery(); window.location.replace(home) }
+    try { await cancelRecovery(); window.location.replace(map) }
     catch (reason) { setError(accountError(reason, locale, 'recovery.closeError')); setBusy(false) }
   }
   return <div className="account-backdrop"><section className="account-dialog account-recovery" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
     <p className="policy-brand" aria-label={locale === 'ko' ? '급똥' : 'Geupddong'}><BrandWordmark locale={locale} withSymbol /></p><h1 id="recovery-title">{t('recovery.title')}</h1>
-    {finished ? <><p role="status">{finished}</p><AccountErasureNotice /><a href={home}>{t('detail.back')}</a></> : <>
+    {finished ? <><p role="status">{finished}</p><AccountErasureNotice /><a href={map}>{t('detail.back')}</a></> : <>
       {status && <p>{t('recovery.verified')}</p>}
       {status && <><p>{t('recovery.intro', { name: status.displayName || t('recovery.previous') })}</p>
         <p>{t('recovery.deadline', { date: accountDate(status.purgeAfter, locale) })}</p>

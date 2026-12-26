@@ -7,8 +7,8 @@ export function policyReturnLocale(preferred: Locale | null, referrer: string, o
   try {
     const previous = new URL(referrer)
     if (previous.origin === origin) {
-      const locale = parseLocalizedPublicPath(previous.pathname)?.locale
-      if (locale && (isMapPath(previous.pathname) || locale !== 'ko')) return locale
+      const parsed = parseLocalizedPublicPath(previous.pathname)
+      if (parsed && (parsed.path === '/' || isMapPath(previous.pathname) || parsed.locale !== 'ko')) return parsed.locale
     }
   } catch { /* Direct visits have no referrer. */ }
   return preferred ?? 'ko'

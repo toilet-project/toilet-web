@@ -34,9 +34,9 @@ export function PolicyConsentFallback({ isNewRegistration, onLogout, onRetry }: 
 
 export function AccountRecoveryFallback({ onRetry }: { onRetry?: () => void }) {
   const locale = useLocale(), t = useMessages()
-  const home = localizedPublicPath('/', locale)!
+  const map = localizedPublicPath('/map', locale)!
   const exit = useMemo(() => createRecoveryExit({ cancel: cancelRecovery,
-    replace: path => window.location.replace(path), home }), [home])
+    replace: path => window.location.replace(path), home: map }), [map])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const current = useRef(true)

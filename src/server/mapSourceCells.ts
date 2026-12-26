@@ -56,23 +56,29 @@ export function parseMapSourceCellsInput(value: unknown): MapCell[] | null {
   return cells
 }
 
-export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[]): Promise<{
+export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[],
+  select?: (item: ToiletMapItemResponse) => boolean): Promise<{
   response: MapSourceCellsResponse; originReads: number; source: string
 }> {
-  const publicMarkers = (markers: ToiletMapItemResponse[], cell: MapCell) => {
-    // Apply the whitelist to warm R2 records as well as new origin responses.
-    const sanitized = sanitizeMapCellOriginResponse({ meta: { display_type: 'MARKER' }, toilets: markers }, cell)
-    if (sanitized.some(marker => !completeFilterMarker(marker))) throw new Error('Map source attributes not ready')
-    return sanitized
-  }
   const results = await readThroughMapCells({ bucket: mapSourceCellBucket(bucket), cells,
-    fetchOrigin: async cell => publicMarkers(await fetchMapCellOrigin(cell), cell) })
+    fetchOrigin: async cell => {
+      // fetchMapCellOrigin has already applied the public field whitelist.
+      const markers = await fetchMapCellOrigin(cell)
+      if (markers.some(marker => !completeFilterMarker(marker))) throw new Error('Map source attributes not ready')
+      return markers
+    } })
   const originReads = results.filter(result => result.source === 'miss').length
   return {
     response: { schema: MAP_FILTER_SCHEMA,
-      // Return complete cells, including markers outside the current viewport.
-      // The browser clips and filters these public facts for each new selection.
-      cells: cells.map((cell, index) => ({ cell, toilets: publicMarkers(results[index].toilets, cell) })) },
+      // Clip only after reading the complete public cell. Never cache a viewport,
+      // liked selection or list page. Skip copying translations outside the view.
+      cells: cells.map((cell, index) => {
+        const { toilets, source } = results[index]
+        const visible = select ? toilets.filter(select) : toilets
+        // Warm and stale bodies came from storage. Never trust cached extra fields.
+        return { cell, toilets: source === 'miss' ? visible
+          : sanitizeMapCellOriginResponse({ meta: { display_type: 'MARKER' }, toilets: visible }, cell) }
+      }) },
     originReads, source: originReads ? 'miss' : 'hit',
   }
 }

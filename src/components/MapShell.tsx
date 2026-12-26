@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { MapRouteContext, type MapRouteData } from './mapRouteContext'
 import { toiletPath } from '../lib/toiletRoute'
 import { getReviewTestHash, subscribeReviewTestHash } from '../lib/reviewTestToilet'
-import { localeForPath, localizedPublicPath } from '../i18n/routes'
+import { localeForPath, localizedPublicPath, parseLocalizedPublicPath } from '../i18n/routes'
 import { rememberLocale, type Locale } from '../i18n/locale'
 import { consumeLanguageLoginReturn } from '../i18n/loginReturn'
 import { ENGLISH_UI_ENABLED } from '../i18n/feature'
@@ -28,6 +28,13 @@ const loadMapApp = createClientModuleLoader(() => {
   const done = beginMapTiming('app-import')
   return import('../App').finally(done)
 })
+// The document has already requested the map. Start its independent chunks as
+// soon as the shell evaluates, before React hydration and route registration.
+// Dynamic import stays retryable. A failed chunk cannot hide a server detail.
+if (typeof window !== 'undefined' && parseLocalizedPublicPath(window.location.pathname)?.path === '/map') {
+  void loadMapApp().catch(() => {})
+}
+
 type MapComponent = typeof import('../App').default
 type MapProps = Parameters<MapComponent>[0]
 
@@ -46,13 +53,15 @@ function DeferredMapApp(props: MapProps) {
   return LoadedMap ? <LoadedMap {...props} /> : null
 }
 
-class MapErrorBoundary extends Component<{ children: ReactNode; locale: Locale }, { failed: boolean }> {
+class MapErrorBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch(error: Error, info: ErrorInfo) { console.error('급똥 화면 렌더링 오류', error, info) }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('급똥 화면 렌더링 오류', error, info)
+    this.props.onFailure()
+  }
   render() {
-    if (this.state.failed) return <main className="app-error"><strong>{message(this.props.locale, 'error.load')}</strong><p>{message(this.props.locale, 'error.retryHint')}</p></main>
-    return this.props.children
+    return this.state.failed ? null : this.props.children
   }
 }
 
@@ -82,7 +91,7 @@ export function MapShell({ children }: { children: ReactNode }) {
   const [route, setRoute] = useState<MapRouteData | null>(null)
   const routeRef = useRef<MapRouteData | null>(null)
   const navigationIntentRef = useRef(0)
-  const [mounted, setMounted] = useState(false)
+  const [appStatus, setAppStatus] = useState<'loading' | 'mounted' | 'failed'>('loading')
   const register = useCallback((next: MapRouteData) => {
     let browserPath = window.location.pathname
     try { browserPath = decodeURI(browserPath).normalize('NFC') } catch { return }
@@ -96,10 +105,11 @@ export function MapShell({ children }: { children: ReactNode }) {
     void prepareMapSdk(localeForPath(next.path)).catch(() => {}).finally(sdkDone)
     setRoute(next)
   }, [])
-  const onMounted = useCallback(() => setMounted(true), [])
+  const onMounted = useCallback(() => setAppStatus('mounted'), [])
+  const onFailure = useCallback(() => setAppStatus('failed'), [])
   const navigate = useCallback((id: number | null) => {
     navigationIntentRef.current++
-    const path = localizedPublicPath(id === null ? '/' : toiletPath(id), localeForPath(window.location.pathname))!
+    const path = localizedPublicPath(id === null ? '/map' : toiletPath(id), localeForPath(window.location.pathname))!
     // Also cancels an in-flight detail navigation when the user closes before it resolves.
     routerRef.current.push(path + getReviewTestHash(), { scroll: false })
   }, [])
@@ -107,7 +117,7 @@ export function MapShell({ children }: { children: ReactNode }) {
     const intent = ++navigationIntentRef.current
     const sourceUrl = window.location.href
     const sourceRoute = routeRef.current
-    let currentPath = id === null ? '/' : toiletPath(id)
+    let currentPath = id === null ? '/map' : toiletPath(id)
     if (id !== null && sourceRoute?.detail?.id === id) {
       // Polygon lookup is only needed for this canonical detail language link.
       // Keep it out of every visitor's initial map bundle.
@@ -121,7 +131,7 @@ export function MapShell({ children }: { children: ReactNode }) {
     if (!path) return
     try { rememberLocale(window.localStorage, locale) } catch { /* Preference storage is optional. */ }
     const target = path + window.location.search + window.location.hash
-    // NAVER fixes label language at SDK load time. Even when the Korean home
+    // NAVER fixes label language at SDK load time. Even when the Korean
     // map uses Kakao, its district pages still use NAVER, so discard an SDK
     // loaded in another language before navigating there.
     if (naverMapLanguageNeedsReload(loadedNaverMapLanguage(), naverMapLanguageForLocale(locale))) {
@@ -131,8 +141,15 @@ export function MapShell({ children }: { children: ReactNode }) {
     }
     routerRef.current.push(target, { scroll: false })
   }, [])
-  return <MapRouteContext.Provider value={{ mounted, register }}>
-    <MapErrorBoundary locale={locale}>{route && <DeferredMapApp key={testToiletHash} testToiletHash={testToiletHash} route={route} onNavigate={navigate} onLocaleChange={changeLocale} onMounted={onMounted} />}</MapErrorBoundary>
+  // Keep the route outside the error boundary so a broken map chunk cannot
+  // take the server-provided facility information down with it.
+  const mapFailed = appStatus === 'failed'
+  return <MapRouteContext.Provider value={{ mounted: appStatus === 'mounted', mapFailed, register }}>
+    <MapErrorBoundary onFailure={onFailure}>{route && <DeferredMapApp key={testToiletHash} testToiletHash={testToiletHash} route={route} onNavigate={navigate} onLocaleChange={changeLocale} onMounted={onMounted} />}</MapErrorBoundary>
+    {mapFailed && !route?.detail && <main className="app-error">
+      <strong>{message(locale, 'error.load')}</strong>
+      <button type="button" className="detail-retry" onClick={() => window.location.reload()}>{message(locale, 'map.retry')}</button>
+    </main>}
     {children}
   </MapRouteContext.Provider>
 }

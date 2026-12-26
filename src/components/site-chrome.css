@@ -1,3 +1,16 @@
+.region-site-shell { min-height: 100svh; display: flex; flex-direction: column; background: #f6f9f7; color: #173527; }
+.brand { color: #17683a; font-family: 'Jua', sans-serif; font-size: 28px; font-weight: 400; letter-spacing: -0.04em; line-height: 1; text-decoration: none; }
+.brand-lockup { display: inline-flex; align-items: center; gap: .23em; vertical-align: middle; line-height: 1; }
+.brand-image { display: block; width: 3.15em; height: auto; }
+.brand-symbol { display: block; flex: 0 0 auto; width: 1.3em; height: 1.1375em; }
+.brand-wordmark { color: inherit; vertical-align: middle; }
+.brand-wordmark.is-korean { display: inline; }
+.brand-wordmark.is-english { display: inline-grid; grid-template-rows: repeat(2, auto); align-content: center; justify-items: start; gap: 4px; padding-top: .02em; font-family: 'Jua', sans-serif; line-height: .74; letter-spacing: 0; -webkit-text-stroke: .45px currentColor; text-rendering: geometricPrecision; text-shadow: .3px 0 currentColor, 0 .3px currentColor; }
+.brand-wordmark.is-english > span { display: block; font-size: .72em; white-space: nowrap; }
+.brand-wordmark.is-english > span:first-child { letter-spacing: .14em; }
+.brand-wordmark.is-english > span:last-child { letter-spacing: .035em; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
 /* The map, region explorer and account pages share one header/footer geometry. */
 .topbar, .site-topbar { position: relative; z-index: 30; flex-shrink: 0; min-height: 72px; padding: 0 24px; background: #fff; border-bottom: 1px solid #e3ebe5; }
 .topbar-inner, .site-topbar-inner { display: flex; align-items: center; gap: 20px; width: 100%; max-width: 1200px; min-height: 72px; margin: 0 auto; padding: 0; }
@@ -80,6 +93,15 @@
 @media (min-width: 641px) and (max-width: 1100px) { .topbar-inner, .site-topbar-inner { gap: 10px; } .primary-navigation a { gap: 6px; padding-inline: 10px; font-size: 14px; } .desktop-header-actions, .site-header-actions { gap: 6px; } .profile-menu-name { max-width: 75px; } .topbar .place-search, .site-header-search { margin-left: 4px; } }
 @media (min-width: 641px) and (max-width: 900px) { .primary-navigation-icon { display: none; } .primary-navigation a { padding-inline: 8px; } .header-account-button, .site-header-login { padding-inline: 9px; font-size: 12px; } }
 @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) {
+  .mobile-navigation { position: relative; z-index: 20; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 2px max(8px, env(safe-area-inset-right)) max(2px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); border-top: 1px solid #edf0ee; background: #fff; }
+  .mobile-navigation button, .mobile-navigation a { position: relative; display: flex; min-height: 52px; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 0; border: 0; background: transparent; color: #66786d; font: inherit; font-size: 11px; font-weight: 600; line-height: 1.1; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .mobile-navigation button > span:last-of-type, .mobile-navigation a > span:last-of-type { text-align: center; }
+  .mobile-nav-icon { display: grid; width: 38px; height: 24px; place-items: center; border-radius: 10px; transition: background 140ms ease, color 140ms ease; }
+  .mobile-nav-icon svg { width: 22px; height: 22px; }
+  .mobile-navigation button[aria-current], .mobile-navigation a[aria-current] { color: #17683a; font-weight: 800; }
+  .mobile-navigation button[aria-current] .mobile-nav-icon, .mobile-navigation a[aria-current] .mobile-nav-icon { background: #eaf5ed; }
+  .mobile-navigation button[aria-current] svg, .mobile-navigation a[aria-current] svg { stroke-width: 2.1; }
+  .mobile-navigation button:disabled { color: #a0aaa4; cursor: default; }
   .region-site-shell { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
   .site-topbar, .has-mobile-navigation .topbar { height: 60px; min-height: 60px; padding: 8px 12px; border-bottom-color: #edf0ee; }
   .site-topbar-inner, .has-mobile-navigation .topbar-inner { min-height: 44px; gap: 10px; }

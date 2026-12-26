@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { setImmediate } from 'node:timers/promises'
+import React from 'react'
+import { renderToReadableStream } from 'react-dom/server'
+import { JsxEmit, ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
+import { localizedPublicPath } from '../src/i18n/routes.ts'
+import { localizeToiletMapItem } from '../src/i18n/toiletTranslations.ts'
+import { regionText } from '../src/components/regions/regionText.ts'
+import { markerDirectoryEntries, regionDirectoryEntries } from '../src/lib/regionDirectory.ts'
+import { publicRegionItems } from '../src/lib/regionDisplayItems.ts'
+import { regionToiletPathForDistrict } from '../src/lib/regionToiletPath.ts'
+import { getDistrict, localizedRegionPath } from '../src/lib/regions.ts'
+
+const district = getDistrict('11', '11110')
+const marker = { id: 177, name: '사직주유소', canonicalName: '사직주유소', latitude: 37.57, longitude: 126.98 }
+
+test('directory links match individual localized routes, display fallbacks and name ties in every language', () => {
+  const rows = [
+    { ...marker, id: 9, name: '공원 / A & B', translations: { en: { name: ' Park A & B ' }, 'zh-CN': { name: '公园' } } },
+    { ...marker, id: 5, name: '공원 / A & B', translations: { en: { name: 'Park A & B' }, zh_TW: { name: '公園' } } },
+    { ...marker, id: 2, name: '역 <출구>', translations: { en: { name: 'Station' }, 'zh-HK': { name: '  ' } } },
+    { ...marker, id: 3, name: '🚻' },
+  ]
+  for (const locale of SUPPORTED_LOCALES) {
+    const markers = publicRegionItems(rows, locale)
+    for (const code of [district.code, '99999']) {
+      const expected = rows.map(row => ({
+        id: row.id, name: localizeToiletMapItem(row, locale).name,
+        href: localizedPublicPath(regionToiletPathForDistrict(row, locale, code), locale),
+      })).sort((a, b) => a.name.localeCompare(b.name, locale) || a.id - b.id)
+      assert.deepEqual(regionDirectoryEntries(rows, locale, code), expected)
+      assert.deepEqual(markerDirectoryEntries(markers, locale, code), expected)
+    }
+  }
+})
+
+function loadComponent(name, mocks = {}) {
+  const file = new URL(`../src/components/regions/${name}.tsx`, import.meta.url)
+  const require = createRequire(file)
+  const { outputText } = transpileModule(readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ModuleKind.CommonJS, jsx: JsxEmit.ReactJSX, target: ScriptTarget.ES2022 },
+  })
+  const exports = {}
+  new Function('require', 'exports', outputText)(id => mocks[id] ?? require(id.startsWith('.') && !id.endsWith('.json') ? id + '.ts' : id), exports)
+  return exports[name]
+}
+
+const DistrictDirectory = loadComponent('DistrictDirectory')
+async function html(element) {
+  const stream = await renderToReadableStream(element)
+  await stream.allReady
+  return new Response(stream).text()
+}
+
+test('streamed district links remain in the first HTML and expand only on map failure in every language', async () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const entries = regionDirectoryEntries([marker], locale, district.code)
+    for (const mapFailed of [false, true]) {
+      const result = await html(React.createElement(DistrictDirectory, {
+        locale, districtCode: district.code, directory: Promise.resolve(entries), markers: null, mapFailed,
+      }))
+      assert.ok(result.includes(`href="${entries[0].href}"`))
+      assert.equal(/<details[^>]+ open=""/.test(result), mapFailed)
+      assert.doesNotMatch(result, /role="alert"/)
+    }
+  }
+})
+
+test('marker fallback keeps the translated label separate from the permanent link', async () => {
+  for (const directory of [undefined, Promise.resolve(null)]) {
+    const result = await html(React.createElement(DistrictDirectory, {
+      locale: 'zh-TW', districtCode: district.code, directory, markers: [{ ...marker, name: '社稷加油站' }], mapFailed: true,
+    }))
+    assert.match(result, /<details[^>]+ open=""/)
+    assert.match(result, /href="\/zh-tw\/regions\/首爾-11\/鐘路區-11110\/toilet\/177-사직주유소">社稷加油站<\/a>/)
+  }
+})
+
+// Run the real district component's effects and retry handler without a browser
+// or network. The native directory and Suspense boundary still render via React.
+function mount({ directory, failMarkers = false, failBoundary = false } = {}) {
+  const requests = { boundary: 0, markers: 0 }
+  const state = []
+  let cursor
+  const DistrictMapData = loadComponent('DistrictMapData', {
+    react: { ...React, useCallback: fn => fn, useEffect: fn => fn(), useState(initial) {
+      const index = cursor++
+      if (!(index in state)) state[index] = initial
+      return [state[index], value => { state[index] = value }]
+    } },
+    '../../i18n/context': { useMessages: () => key => key },
+    '../../lib/mapProvider': { prepareNaverMap: () => {} },
+    '../../lib/regionNavigationClient': {
+      async loadDistrictBoundary() {
+        if (++requests.boundary === 1 && failBoundary) throw new Error('no geometry')
+        return district.geometry
+      },
+      async loadDistrictMarkers() {
+        if (++requests.markers === 1 && failMarkers) throw new Error('no markers')
+        return [marker]
+      },
+    },
+    './DistrictDirectory': { DistrictDirectory },
+    './DistrictNaverMap': { DistrictNaverMap: () => null },
+  })
+  function render() {
+    cursor = 0
+    return DistrictMapData({ locale: 'en', district, directory })
+  }
+  return { requests, render }
+}
+
+test('boundary, marker and SDK errors show one map alert, keep facility links and retry only failed resources', async () => {
+  for (const failure of ['boundary', 'markers', 'sdk']) {
+    const entries = regionDirectoryEntries([marker], 'en', district.code)
+    const { render, requests } = mount({ directory: Promise.resolve(entries),
+      failBoundary: failure === 'boundary', failMarkers: failure === 'markers' })
+    const first = await html(render())
+    assert.ok(first.includes(entries[0].href))
+    assert.doesNotMatch(first, /<details[^>]+ open=/)
+    await setImmediate()
+    if (failure === 'sdk') render().props.children[0].props.onFailure()
+    const failed = render()
+    const result = await html(failed)
+    assert.ok(result.includes(regionText('en').mapError))
+    assert.ok(!result.includes(regionText('en').error))
+    assert.equal(result.match(/role="alert"/g)?.length, 1)
+    assert.match(result, /<details[^>]+ open=""/)
+    assert.ok(result.includes(entries[0].href))
+    assert.doesNotMatch(result, /data-server-directory/)
+    failed.props.children[0].props.children[1].props.children[0].props.onClick()
+    render()
+    await setImmediate()
+    const recovered = await html(render())
+    assert.doesNotMatch(recovered, /role="alert"|<details[^>]+ open=/)
+    assert.ok(recovered.includes(entries[0].href))
+    assert.deepEqual(requests, { boundary: failure === 'boundary' ? 2 : 1, markers: failure === 'markers' ? 2 : 1 })
+  }
+})
+
+test('instant district navigation offers a localized server directory when markers fail', async () => {
+  const { render } = mount({ failMarkers: true })
+  render()
+  await setImmediate()
+  const result = await html(render())
+  const href = localizedPublicPath(localizedRegionPath('en', district.provinceCode, district.code), 'en')
+  assert.ok(result.includes(`data-server-directory="" href="${href}"`))
+  assert.doesNotMatch(result, /<details|\/toilet\//)
+})
+
+test('an unavailable SDK reports a local failure and only a different SDK language needs a reload', async t => {
+  let reloads = 0, failures = 0, language = 'en'
+  const cleanups = [], effects = []
+  globalThis.document = { querySelector: () => ({ dataset: { geupddongMapLanguage: language } }) }
+  globalThis.window = { location: { reload: () => reloads++ } }
+  t.after(() => {
+    cleanups.forEach(dispose => dispose?.())
+    delete globalThis.document
+    delete globalThis.window
+  })
+  t.mock.method(console, 'warn', () => {})
+  const DistrictNaverMap = loadComponent('DistrictNaverMap', {
+    react: { useRef: value => ({ current: value }), useState: value => [value, () => {}],
+      useEffect: effect => effects.push(effect) },
+    '../../lib/mapProvider': { createMap: async () => { throw new Error('SDK unavailable') } },
+    './DistrictToiletSelection': { DistrictToiletSelection: () => null },
+  })
+  const props = { district, locale: 'en', toilets: [marker], loading: false, onFailure: () => failures++ }
+  function mountMap() {
+    const map = DistrictNaverMap(props)
+    map.props.children[0].props.ref.current = {}
+    for (const effect of effects.splice(0)) cleanups.push(effect())
+  }
+  mountMap()
+  await setImmediate()
+  assert.deepEqual({ reloads, failures }, { reloads: 0, failures: 1 })
+  language = 'ja'
+  mountMap()
+  await setImmediate()
+  assert.deepEqual({ reloads, failures }, { reloads: 1, failures: 1 })
+})

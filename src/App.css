@@ -1,17 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
-
 .app-shell { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; background: #f6f8f5; }
 .topbar { min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 24px; background: #fff; border-bottom: 1px solid #e3e8e1; }
-.brand { color: #17683a; font-family: 'Jua', sans-serif; font-size: 28px; font-weight: 400; letter-spacing: -0.04em; line-height: 1; text-decoration: none; }
-.brand-lockup { display: inline-flex; align-items: center; gap: .23em; vertical-align: middle; line-height: 1; }
-.brand-image { display: block; width: 3.15em; height: auto; }
-.brand-symbol { display: block; flex: 0 0 auto; width: 1.3em; height: 1.1375em; }
-.brand-wordmark { color: inherit; vertical-align: middle; }
-.brand-wordmark.is-korean { display: inline; }
-.brand-wordmark.is-english { display: inline-grid; grid-template-rows: repeat(2, auto); align-content: center; justify-items: start; gap: 4px; padding-top: .02em; font-family: 'Jua', sans-serif; line-height: .74; letter-spacing: 0; -webkit-text-stroke: .45px currentColor; text-rendering: geometricPrecision; text-shadow: .3px 0 currentColor, 0 .3px currentColor; }
-.brand-wordmark.is-english > span { display: block; font-size: .72em; white-space: nowrap; }
-.brand-wordmark.is-english > span:first-child { letter-spacing: .14em; }
-.brand-wordmark.is-english > span:last-child { letter-spacing: .035em; }
 .subtitle { color: #637066; font-size: 14px; }
 .place-search { position: relative; width: min(420px, 100%); margin-left: 12px; }
 .place-search-input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid #d5dfd7; border-radius: 9px; outline: none; background: #fbfdfb; color: #243129; font: inherit; font-size: 14px; }
@@ -374,7 +362,6 @@
 .current-location-marker span:first-child { width: 7px; height: 7px; border-radius: 50%; background: #fff; }
 .search-place-marker { display: flex; align-items: center; gap: 5px; padding: 5px 8px; border: 2px solid #fff; border-radius: 999px; background: #17683a; box-shadow: 0 2px 10px rgb(23 104 58 / 35%); color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .search-place-marker span:first-child { font-size: 15px; line-height: 1; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .card-scroll-content { min-height: 0; flex: 0 1 auto; }
 @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) { .place-card.mobile-card-expanded .card-scroll-content { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; } .place-card.mobile-card-expanded .card-scroll-content .card-details { max-height: none; overflow: visible; } }
 @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) { .place-card > .mobile-card-handle { margin: -6px 0 8px; flex: 0 0 auto; } .place-card:not(.mobile-card-expanded) .summary-address .detail-row dd > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
@@ -665,3 +652,44 @@ footer { padding: 14px 24px; background: #fff; border-top: 1px solid #e3e8e1; co
   .coordinate-facility-with-location summary strong { justify-self: end; white-space: nowrap; }
   .coordinate-facility-location { grid-column: 1 / -1; justify-self: end; min-height: 24px; padding: 4px 8px; border-radius: 999px; background: #f0f7f2; color: #346044; }
 }
+
+/* Keep the map container measurable for retries. The facility is readable
+   without marker positioning, viewport data or a working map bundle. */
+.map-stage.map-unavailable, .route-card-stage.map-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  background: #f4f8f5;
+  pointer-events: auto;
+}
+.route-card-stage.map-unavailable { inset: 0; }
+.map-unavailable > .map { position: absolute; inset: 0; visibility: hidden; }
+:is(.map-stage, .route-card-stage).map-unavailable > .place-card:is(.initial-route-card, .mobile-card-expanded),
+.map-unavailable > .coordinate-group-card {
+  position: relative;
+  inset: auto !important;
+  width: min(100%, 520px);
+  height: auto;
+  max-height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+.map-unavailable .place-card .card-scroll-content { flex: none; overflow: visible; }
+.map-unavailable .place-card .card-scroll-content .card-details { display: block; }
+.map-unavailable .place-card .detail-row.detail-address { display: grid; }
+.map-unavailable .detail-row.detail-address > dd > span { white-space: normal; overflow-wrap: anywhere; }
+.map-recovery {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #52675a;
+  font-size: 14px;
+  text-align: center;
+}
+.map-recovery button { min-height: 44px; background: white; font-weight: 600; }

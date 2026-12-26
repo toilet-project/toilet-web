@@ -8,9 +8,13 @@ import { tmpdir } from 'node:os'
 import { join, dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { indexNowReleaseFeature } from '../scripts/worker-release-policy.mjs'
+import { verifyVersionAsset } from '../scripts/worker-version-asset.mjs'
+import { GET } from '../src/app/version.json/route.ts'
 
 const execute = promisify(execFile), digest = value => createHash('sha256').update(value).digest('hex')
 const verifier = fileURLToPath(new URL('../scripts/verify-worker-release.mjs', import.meta.url))
+const writer = fileURLToPath(new URL('../scripts/write-worker-release-manifest.mjs', import.meta.url))
+const assetHeaders = await readFile(new URL('../public/_headers', import.meta.url), 'utf8')
 test('extracted artifact verification rejects a missing or altered IndexNow helper and mismatched release plan', async t => {
   const root = await mkdtemp(join(tmpdir(), 'indexnow-release-test-'))
   t.after(async () => {
@@ -25,6 +29,8 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
     features: { memberGrowth: true, indexNow: indexNowReleaseFeature(config, 'production-candidate') },
     runtime: { indexNowDispatchSha256: digest(helper) } }
   const files = { 'wrangler.production.jsonc': raw, 'worker-release-manifest.json': JSON.stringify(manifest),
+    '.open-next/assets/_headers': assetHeaders,
+    '.open-next/assets/version.json': JSON.stringify({version:manifest.appVersion,detailCache:'shared-content-v1'}),
     '.next/BUILD_ID': 'test-build', 'indexnow-dispatch.mjs': helper }
   for (const path of ['custom-worker.mjs', '.open-next/worker.js', 'worker-cache-policy.mjs', 'home-server-timing.mjs', 'region-markers-worker.ts',
     'src/lib/regionMarkerStore.ts', 'src/lib/regionDisplayItems.ts', 'src/i18n/toiletTranslations.ts', 'data/regions/boundary-assets.json'])
@@ -36,6 +42,10 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
   const run = () => execute(process.execPath, [verifier, root, 'production-candidate', commit, '--expect-member-growth=true'])
   const good = JSON.parse((await run()).stdout)
   assert.equal(good.verified, true); assert.equal(good.indexNow.durable, manifest.features.indexNow.durable); assert.equal(good.deploymentApproved, false)
+  const asset = join(root, '.open-next/assets/version.json')
+  await writeFile(asset, JSON.stringify({version:'stale',detailCache:'shared-content-v1'}))
+  await assert.rejects(run(), /Static version asset differs/)
+  await writeFile(asset, files['.open-next/assets/version.json'])
   await writeFile(join(root, 'indexnow-dispatch.mjs'), helper + '// changed')
   await assert.rejects(run(), /IndexNow runtime changed/)
   await rm(join(root, 'indexnow-dispatch.mjs'))
@@ -45,3 +55,57 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
     features: { ...manifest.features, indexNow: { ...manifest.features.indexNow, durable: !manifest.features.indexNow.durable } } }))
   await assert.rejects(run(), /IndexNow artifact\/config mismatch/)
 })
+
+for (const target of ['preview', 'production-candidate']) {
+  test(target + ' release publishes a matching version asset with the Next route cache policy', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'version-release-test-'))
+    t.after(async () => {
+      if (!resolve(root).startsWith(resolve(tmpdir()) + sep)) throw new Error('Unsafe test cleanup path')
+      await rm(root, {recursive:true, force:true})
+    })
+    const preview = target === 'preview'
+    const configName = preview ? 'wrangler.jsonc' : 'wrangler.production.jsonc'
+    const config = JSON.parse(await readFile(new URL('../' + configName, import.meta.url), 'utf8'))
+    const commit = 'a'.repeat(40), version = commit + '-123-1-' + target
+    const assets = join(root, '.open-next/assets')
+    await mkdir(assets, {recursive:true})
+    await mkdir(join(root, '.next'))
+    await writeFile(join(root, configName), JSON.stringify(config))
+    await writeFile(join(root, '.next/BUILD_ID'), 'build-id')
+    await writeFile(join(root, '.next/routes-manifest.json'), JSON.stringify({
+      headers: preview ? [{headers:[{key:'X-Robots-Tag',value:'noindex, nofollow'}]}] : [],
+    }))
+    await writeFile(join(root, '.next/required-server-files.json'), JSON.stringify({
+      config:{env:{NEXT_PUBLIC_APP_VERSION:version,NEXT_PUBLIC_GROWTH_ENABLED:'true'}},
+    }))
+    await writeFile(join(root, 'indexnow-dispatch.mjs'), 'export default {}')
+    await writeFile(join(assets, '_headers'), assetHeaders)
+    const build = appVersion => execute(process.execPath, [writer, target], {cwd:root, env:{
+      ...process.env, GITHUB_SHA:commit, SITE_INDEXABLE:String(!preview),
+      NEXT_DEPLOYMENT_ID:appVersion, NEXT_PUBLIC_GROWTH_ENABLED:'true',
+    }})
+    await assert.rejects(build('wrong-build'), /differs from the compiled app/)
+    await build(version)
+    await build(version)
+    const manifest = JSON.parse(await readFile(join(root, 'worker-release-manifest.json'), 'utf8'))
+    assert.equal(manifest.appVersion, version)
+    await verifyVersionAsset(root, config, manifest)
+    const asset = JSON.parse(await readFile(join(assets, 'version.json'), 'utf8'))
+    const fallback = GET()
+    assert.deepEqual(asset, {...await fallback.json(), version})
+    const headers = (await readFile(join(assets, '_headers'), 'utf8')).replaceAll('\r\n','\n')
+    const rules = headers.split(/\n(?=\S)/).filter(rule => rule.startsWith('/version.json\n'))
+    assert.equal(rules.length, 1)
+    const rule = rules[0]
+    for (const key of ['Cache-Control','CDN-Cache-Control','Cloudflare-CDN-Cache-Control']) {
+      assert.ok(rule.split('\n').includes('  ' + key + ': ' + fallback.headers.get(key)))
+    }
+    assert.equal(rule.includes('X-Robots-Tag: noindex, nofollow'), preview)
+    assert.ok(headers.includes('/_next/static/*\n  Cache-Control: public,max-age=31536000,immutable'))
+    await writeFile(join(assets, '_headers'), headers.replace('no-store, max-age=0','public'))
+    await assert.rejects(verifyVersionAsset(root, config, manifest), /Invalid static version headers/)
+    await writeFile(join(assets, '_headers'), headers)
+    await rm(join(assets, 'version.json'))
+    await assert.rejects(verifyVersionAsset(root, config, manifest), /ENOENT/)
+  })
+}
