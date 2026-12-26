@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "geupddong-web-preview",
+  "minify": true,
   "main": "custom-worker.mjs",
   "compatibility_date": "2026-09-05",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { requestBrowserLocation } from '../src/lib/browserLocation.ts'
+import { requestBrowserLocation, settleInitialLocation } from '../src/lib/browserLocation.ts'
 import { initialMapSearch } from '../src/lib/mapStart.ts'
 
 const point = { coords: { latitude: 36.3, longitude: 127.3 } }
@@ -77,15 +77,37 @@ test('only the nearby action on a localized map asks for a fresh fix over a save
       assert.equal(initialMapSearch(path, query, saved).nearby, false)
   }
 })
+test('fast GPS avoids a default read while a pending permission has a bounded wait', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const events = []
+  const fix = Promise.resolve().then(() => events.push('fix'))
+  await settleInitialLocation(fix)
+  events.push('read')
+  assert.deepEqual(events, ['fix', 'read'])
+  let complete
+  const late = new Promise(resolve => { complete = resolve })
+  const firstRead = settleInitialLocation(late).then(() => events.push('fallback'))
+  t.mock.timers.tick(79)
+  await Promise.resolve()
+  assert.equal(events.length, 2)
+  t.mock.timers.tick(1)
+  await firstRead
+  assert.equal(events.at(-1), 'fallback')
+  complete()
+  await late
+  assert.equal(events.length, 3)
+})
+
 test('map resume refreshes GPS without moving the saved camera and cannot await permissions indefinitely', async () => {
   const source = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   assert.match(source, /usePlaceSearch\(locale, initialSearch\.keyword\)/)
-  assert.match(source, /!initialSearch\.requested [^\n]*void moveToCurrentLocation\(true\)/)
-  assert.match(source, /initialSearch\.nearby[\s\S]*url\.searchParams\.delete\('nearby'\)[\s\S]*window\.history\.replaceState[\s\S]*void moveToCurrentLocation\(\)/)
+  assert.match(source, /!initialSearch\.requested [^\n]*\{\s*centering = moveToCurrentLocation\(true, false, true\)/)
+  assert.match(source, /initialSearch\.nearby[\s\S]*url\.searchParams\.delete\('nearby'\)[\s\S]*window\.history\.replaceState[\s\S]*centering = moveToCurrentLocation\(false, false, true\)/)
   assert.doesNotMatch(source, /await navigator\.permissions\.query/)
-  assert.match(source, /updateCurrentLocation\(coordinates, !preserveViewport\)/)
+  assert.match(source, /updateCurrentLocation\(coordinates, !preserveViewport, instant\)/)
   assert.match(source, /snapshot\?\.source \?\? resume\?\.source[\s\S]*moveToCurrentLocation\(true, true\)/)
   assert.match(source, /addEventListener\('pageshow', resumeLocation\)/)
   assert.match(source, /addEventListener\('visibilitychange', visibility\)/)
-  assert.ok(source.indexOf('void moveToCurrentLocation(true)') < source.indexOf('await loadMapArea()', source.indexOf('async function initialize()')))
+  assert.match(source, /if \(centering\) await settleInitialLocation\(centering\)\s*if \(disposed \|\| mapRef.current !== map\) return\s*await loadMapArea\(\)/)
+  assert.match(source, /if \(instant\) map\.setCenter\(position\)\s*else map\.panTo\(position\)/)
 })

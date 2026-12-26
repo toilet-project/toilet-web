@@ -13,6 +13,7 @@ export function usePlaceSearch(locale: Locale, initialQuery: string) {
   const [activePlaceSearchIndex, setActivePlaceSearchIndex] = useState(-1)
   const [isPlaceSearchFocused, setFocused] = useState(Boolean(initialQuery))
   const requests = useRef(createPlaceSearchRequest())
+  const submittedQuery = useRef(initialQuery)
 
   const clearResults = useCallback(() => {
     requests.current.cancel()
@@ -26,6 +27,7 @@ export function usePlaceSearch(locale: Locale, initialQuery: string) {
     setFocused(focused)
   }, [clearResults])
   const handlePlaceSearchChange = useCallback((keyword: string) => {
+    submittedQuery.current = ''
     clearResults()
     setPlaceSearchKeyword(keyword)
   }, [clearResults])
@@ -47,8 +49,12 @@ export function usePlaceSearch(locale: Locale, initialQuery: string) {
     if (!isPlaceSearchFocused || keyword.length < 2) return
     const gate = requests.current
     const request = gate.begin()
+    // A submitted home search needs no typing delay. Keep it cancellable if
+    // the effect is replayed or the user edits the field before it runs.
+    const delay = submittedQuery.current === keyword ? 0 : 300
     const timer = window.setTimeout(async () => {
       if (!request.isCurrent()) return
+      submittedQuery.current = ''
       setIsPlaceSearching(true)
       try {
         const places = await searchPlaces(keyword, locale, request.signal)
@@ -66,7 +72,7 @@ export function usePlaceSearch(locale: Locale, initialQuery: string) {
       } finally {
         if (request.isCurrent()) setIsPlaceSearching(false)
       }
-    }, 300)
+    }, delay)
     return () => { window.clearTimeout(timer); gate.cancel() }
   }, [placeSearchKeyword, locale, isPlaceSearchFocused, clearResults])
 

@@ -3,6 +3,7 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { transpileModule, ModuleKind } from 'typescript'
 import { loadMapSdkScript } from '../src/lib/mapSdkScript.ts'
+import { kakaoSdkUrl } from '../src/lib/kakaoSdkUrl.ts'
 import * as providerSelection from '../src/lib/mapProviderSelection.ts'
 
 function fakeDocument(t) {
@@ -31,6 +32,7 @@ async function kakaoModule(t) {
   const exports = {}
   new Function('require', 'exports', outputText)(name => {
     if (name === '../config/kakao') return { kakaoJavascriptKey: 'test-browser-key' }
+    if (name === './kakaoSdkUrl') return { kakaoSdkUrl }
     if (name === './mapSdkScript') return { loadMapSdkScript }
     if (name === './address') return { getDisplayAddress: () => '' }
     throw new Error(`unexpected dependency: ${name}`)
@@ -81,6 +83,7 @@ test('early Kakao preparation and map creation share one script; failure resets 
   const first = sdk.loadKakaoSdk(), duplicate = sdk.loadKakaoSdk()
   assert.equal(first, duplicate)
   assert.equal(scripts.length, 1)
+  assert.equal(scripts[0].src, kakaoSdkUrl('test-browser-key'))
   const rejected = assert.rejects(first, /SDK/)
   scripts[0].dispatchEvent(new Event('error')); await rejected
   assert.equal(scripts.length, 0)

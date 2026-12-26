@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { kakaoSdkUrl } from '../src/lib/kakaoSdkUrl.ts'
 
 const hooks = registerHooks({
   resolve(specifier, context, next) {
@@ -72,6 +73,28 @@ test('map startup links the brand to the home page and both navigation menus to 
     assert.equal(html.includes('href="https://t1.daumcdn.net"'), locale === 'ko')
     assert.equal(html.includes('href="https://dapi.kakao.com"'), locale === 'ko')
   }
+})
+
+test('only the Korean map index preloads the classic SDK without executing it', t => {
+  const previous = process.env.NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY
+  t.after(() => {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY
+    else process.env.NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY = previous
+  })
+  process.env.NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY = 'test-browser-key'
+  for (const locale of SUPPORTED_LOCALES) {
+    const links = render(locale, false).match(/<link [^>]*dapi\.kakao\.com\/v2\/maps\/sdk\.js[^>]*>/g) ?? []
+    assert.equal(links.length, locale === 'ko' ? 1 : 0)
+    if (locale === 'ko') {
+      assert.ok(links[0].replaceAll('&amp;', '&').includes(`href="${kakaoSdkUrl('test-browser-key')}"`))
+      assert.match(links[0], /rel="preload"/)
+      assert.match(links[0], /as="script"/)
+      assert.match(links[0], /fetchpriority="high"/i)
+      assert.doesNotMatch(links[0], /crossorigin/i)
+    }
+  }
+  delete process.env.NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY
+  assert.equal(render('ko', false).includes('/v2/maps/sdk.js'), false)
 })
 
 test('mounting the interactive map removes the startup shell for every language', () => {

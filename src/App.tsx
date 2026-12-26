@@ -76,10 +76,10 @@ import type { MapRouteData } from './components/mapRouteContext'
 import { DESKTOP_LAYOUT_QUERY } from './lib/responsiveLayout'
 import { mobileReportFocus } from './lib/accountNavigation'
 import { resolveDistanceReference, type DistanceSource } from './lib/distanceReference'
-import { calculateDistanceInMeters, formatDistance, orderMapListByDistance } from './lib/mapListOrder'
+import { calculateDistanceInMeters, formatDistance, initialPageHint, orderMapListByDistance } from './lib/mapListOrder'
 import { initialMapLocation, initialMapSearch, isKoreanMapLocation, SEOUL_STATION } from './lib/mapStart'
 import { TRANSIENT_NOTICE_MS } from './lib/uiTiming'
-import { BrowserLocationError, requestBrowserLocation } from './lib/browserLocation'
+import { BrowserLocationError, requestBrowserLocation, settleInitialLocation } from './lib/browserLocation'
 import { warmOwnPhoto } from './lib/warmOwnPhoto'
 import { refreshSignupPhoto } from './lib/signupPhotoWarm'
 import { prefetchPublicReviews, PUBLIC_REVIEW_API_ENABLED } from './lib/publicReviewPrefetch'
@@ -1172,12 +1172,12 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       try {
         const start = liveMapStateRef.current
         const publicList = params.includeList && params.likedIds === undefined
-        // Only opt into the server's fixed reference on the initial public
-        // view. Pans reuse completed summaries and ask for just the missing IDs.
-        const includeDefault = initialMapRead.current && publicList && start.distanceSource === 'point'
-          && start.mapCenter.latitude === SEOUL_STATION.latitude && start.mapCenter.longitude === SEOUL_STATION.longitude
+        // Reuse the public bounds already sent for markers. The browser still
+        // orders by the exact local reference and loads any missing groups.
+        const firstPage = initialMapRead.current && publicList
+          ? initialPageHint(start.mapCenter, params) : undefined
         const response: MapViewport = await (MAP_FILTERS_ENABLED
-          ? compactClient.fetch({ ...params, firstPage: includeDefault ? 'seoul-station' : undefined }, signal, mapViewportClient.fetch)
+          ? compactClient.fetch({ ...params, firstPage }, signal, mapViewportClient.fetch)
           : fetchToiletsInBounds(params, signal))
         dataDone()
 
@@ -1320,7 +1320,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     }, 180)
   }, [loadMapArea])
 
-  const updateCurrentLocation = useCallback((coordinates: Coordinates, shouldCenterMap: boolean) => {
+  const updateCurrentLocation = useCallback((coordinates: Coordinates, shouldCenterMap: boolean, instant = false) => {
     const map = mapRef.current
     if (!map) return
     if (!isKoreanMapLocation(coordinates)) {
@@ -1330,6 +1330,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       return
     }
 
+    liveMapStateRef.current = { ...liveMapStateRef.current, currentLocation: coordinates }
     setCurrentLocation(coordinates)
     const position = createMapCoordinate(map, coordinates.latitude, coordinates.longitude)
     currentLocationOverlayRef.current?.setMap(null)
@@ -1350,7 +1351,10 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     if (shouldCenterMap) {
       updateReferencePoint(coordinates, 'current-location')
       map.setLevel(Math.min(map.getLevel(), 4))
-      map.panTo(position)
+      // A pan emits idle for both the zoomed default and final camera. On
+      // entry there is no previous view to animate between these positions.
+      if (instant) map.setCenter(position)
+      else map.panTo(position)
     }
   }, [updateReferencePoint])
 
@@ -1373,7 +1377,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     )
   }, [stopCurrentLocationWatch, updateCurrentLocation])
 
-  const moveToCurrentLocation = useCallback(async (isInitialRequest = false, preserveViewport = false) => {
+  const moveToCurrentLocation = useCallback(async (isInitialRequest = false, preserveViewport = false, instant = false) => {
     const map = mapRef.current
     if (!map) return
     const request = referenceRequestGate.begin()
@@ -1408,7 +1412,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         }
         return
       }
-      updateCurrentLocation(coordinates, !preserveViewport)
+      updateCurrentLocation(coordinates, !preserveViewport, instant)
       if (!isInitialRequest) trackEvent('nearby_search', { permission_state: 'granted', success: true })
       startCurrentLocationWatch()
       window.clearTimeout(locationMessageTimerRef.current)
@@ -1591,16 +1595,23 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         resizeObserver = new ResizeObserver(() => { if (!disposed) relayoutPreservingCenter(map, settledViewportCenter) })
         resizeObserver.observe(container)
         setMapStatus('ready')
-        // The home button requests a fresh fix once, even when a saved camera exists.
+        // Start the first public read at the actual camera when GPS is quick.
+        // Keep the background refresh of a restored camera independent.
+        let centering: Promise<void> | undefined
         if (!disposed && !snapshot && initialSearch.nearby && !testToilet) {
           const url = new URL(window.location.href)
           if (url.pathname === initialRouteRef.current.path && url.searchParams.get('nearby') === '1') {
             url.searchParams.delete('nearby')
             window.history.replaceState(null, '', url)
-            void moveToCurrentLocation()
+            centering = moveToCurrentLocation(false, false, true)
           }
-        } else if (!disposed && !snapshot && !initialSearch.requested && !initialRouteRef.current.detail && (!resume || usedFallback) && !testToilet) void moveToCurrentLocation(true)
-        else if (!disposed && !usedFallback && (snapshot?.source ?? resume?.source) === 'current-location') void moveToCurrentLocation(true, true)
+        } else if (!disposed && !snapshot && !initialSearch.requested && !initialRouteRef.current.detail && (!resume || usedFallback) && !testToilet) {
+          centering = moveToCurrentLocation(true, false, true)
+        } else if (!usedFallback && (snapshot?.source ?? resume?.source) === 'current-location') {
+          void moveToCurrentLocation(true, true)
+        }
+        if (centering) await settleInitialLocation(centering)
+        if (disposed || mapRef.current !== map) return
         await loadMapArea()
         if (snapshot) window.requestAnimationFrame(() => { if (!disposed) setIsMapSwitching(false) })
       } catch (caughtError) {

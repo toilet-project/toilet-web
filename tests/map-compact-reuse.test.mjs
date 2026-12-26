@@ -69,15 +69,16 @@ test('a partial pan refreshes points, reuses unchanged groups and refetches move
   assert.equal(calls.length, 4)
 })
 
-test('a public first page seeds only complete groups and never sends the hint with group or fallback requests', async t => {
+for (const hintName of ['seoul-station', 'viewport-center'])
+test(`a ${hintName} first page seeds complete groups without sending hints with group or fallback requests`, async t => {
   const { calls, fetch } = fixture(t, input => input.groups ? page(input.groups)
     : { points, toilets: points.slice(1, 3).map(marker) })
-  const hint = { firstPage: 'seoul-station' }
+  const hint = { firstPage: hintName }
   const result = await fetch(hint)
   const shared = await result.loadGroups([result.compactGroups[1]], signal)
   assert.equal(calls.length, 1)
   assert.deepEqual(ids(shared), [2, 3])
-  assert.equal(calls[0].body.firstPage, 'seoul-station')
+  assert.equal(calls[0].body.firstPage, hintName)
   await result.loadGroups(result.compactGroups, signal)
   assert.equal(calls[1].body.firstPage, undefined)
   assert.deepEqual(calls[1].body.groups, [points[0], points[3]])

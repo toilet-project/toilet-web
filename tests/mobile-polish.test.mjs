@@ -53,9 +53,10 @@ test('English branding and mobile facility rows remain compact without overlappi
   // The compact map header stays text-only; the large login landing opts into the symbol.
   assert.match(mobile, /<BrandWordmark locale=\{locale\} withSymbol \/>/)
   assert.match(logo, /<span>GEUP<\/span><span>DDONG<\/span>/)
-  assert.match(css, /\.brand-wordmark\.is-english\s*\{[^}]*grid-template-rows: repeat\(2, auto\)/)
-  assert.match(css, /\.brand-wordmark\.is-english\s*\{[^}]*gap: 4px[^}]*-webkit-text-stroke: \.45px currentColor/)
-  assert.match(css, /\.brand-wordmark\.is-english > span\s*\{[^}]*font-size: \.72em/)
+  const chrome = await source('../src/components/site-chrome.css')
+  assert.match(chrome, /\.brand-wordmark\.is-english\s*\{[^}]*grid-template-rows: repeat\(2, auto\)/)
+  assert.match(chrome, /\.brand-wordmark\.is-english\s*\{[^}]*gap: 4px[^}]*-webkit-text-stroke: \.45px currentColor/)
+  assert.match(chrome, /\.brand-wordmark\.is-english > span\s*\{[^}]*font-size: \.72em/)
   assert.match(css, /\.facility-location-label\s*\{[^}]*grid-column: 1 \/ -1[^}]*justify-self: end/)
   assert.match(css, /\.coordinate-facility-location\s*\{[^}]*grid-column: 1 \/ -1[^}]*justify-self: end/)
 })
@@ -100,10 +101,10 @@ test('the former community tab opens the localized region atlas', async () => {
 })
 
 test('compact navigation retains readable labels, touch targets and safe-area padding', async () => {
-  const css = await source('../src/components/mobile-navigation.css')
-  assert.match(css, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*min-height: 52px/)
-  assert.match(css, /max\(2px, env\(safe-area-inset-bottom\)\)/)
-  assert.match(css, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*font-size: 11px/)
+  const nav = await source('../src/components/site-chrome.css')
+  assert.match(nav, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*min-height: 52px/)
+  assert.match(nav, /max\(2px, env\(safe-area-inset-bottom\)\)/)
+  assert.match(nav, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*font-size: 11px/)
 })
 
 test('toilet metrics center labels and values in equal columns, with a separate 44px action', async () => {

@@ -2,12 +2,12 @@ import type { ToiletMapItemResponse } from '../api/toilets'
 import { cellBounds, cellsForBounds, type MapBounds, type MapCell } from '../lib/mapCells.ts'
 import { filterMapMarkers, parseMapFilterInput, type MapFilterInput } from '../lib/mapFilters.ts'
 import { MAP_LIST_PAGE_SIZE } from '../lib/mapViewport.ts'
-import { orderMapListByDistance, SEOUL_STATION } from '../lib/mapListOrder.ts'
+import { orderMapListByDistance, SEOUL_STATION, type InitialPageHint } from '../lib/mapListOrder.ts'
 import { readMapSourceCells } from './mapSourceCells.ts'
 import type { R2BucketLike } from './sharedToiletCache'
 
 type ViewportPoint = [id: number, latitude: number, longitude: number]
-type ViewportInput = MapFilterInput & { cells: MapCell[]; groups?: Map<string, number>; firstPage?: 'seoul-station' }
+type ViewportInput = MapFilterInput & { cells: MapCell[]; groups?: Map<string, number>; firstPage?: InitialPageHint }
 type ViewportResponse = { points: ViewportPoint[]; toilets: ToiletMapItemResponse[] }
 const inputFields = new Set(['southLat', 'northLat', 'westLng', 'eastLng', 'zoom', 'includeList', 'filterFlags', 'likedIds', 'groups', 'firstPage'])
 
@@ -26,7 +26,8 @@ export function parseMapViewportInput(value: unknown): ViewportInput | null {
   if (!cells) return null
   // No caller-provided reference coordinates. GPS and searched places stay local.
   if (raw.firstPage !== undefined) {
-    if (raw.firstPage !== 'seoul-station' || !input.includeList || input.likedIds || raw.groups !== undefined) return null
+    if (raw.firstPage !== 'seoul-station' && raw.firstPage !== 'viewport-center') return null
+    if (!input.includeList || input.likedIds || raw.groups !== undefined) return null
     return { ...input, cells, firstPage: raw.firstPage }
   }
   if (raw.groups === undefined) return { ...input, cells }
@@ -69,7 +70,10 @@ function initialSummaries(markers: ToiletMapItemResponse[], input: ViewportInput
   // Keep the same stable ID tie-breaker and all co-located facilities. The
   // client receives summaries in marker order even when distance order differs.
   const nearest = new Set<string>()
-  for (const { group } of orderMapListByDistance(markers, SEOUL_STATION)) {
+  const { south, north, west, east } = input.bounds
+  const reference = input.firstPage === 'seoul-station' ? SEOUL_STATION
+    : { latitude: (south + north) / 2, longitude: (west + east) / 2 }
+  for (const { group } of orderMapListByDistance(markers, reference)) {
     nearest.add(coordinateKey(group.latitude, group.longitude))
     if (nearest.size === MAP_LIST_PAGE_SIZE) break
   }

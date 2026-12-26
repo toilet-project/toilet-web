@@ -3,6 +3,7 @@ import test from 'node:test'
 import { POST } from '../src/app/api/map-viewport/route.ts'
 import { cellBounds, cellKey } from '../src/lib/mapCells.ts'
 import { MAP_LIST_PAGE_SIZE } from '../src/lib/mapViewport.ts'
+import { initialPageHint, SEOUL_STATION } from '../src/lib/mapListOrder.ts'
 import { mapCellObjectKey } from '../src/server/mapCellCache.ts'
 import { mapSourceCellBucket } from '../src/server/mapSourceCells.ts'
 import { parseMapViewportInput, readMapViewport } from '../src/server/mapViewport.ts'
@@ -57,7 +58,7 @@ test('bounded viewports and group tuples reject malformed, duplicate and out-of-
     assert.equal(parseMapViewportInput({ ...query, groups }), null)
 })
 
-test('only the fixed public reference can request an inline page, including every member of the nearest 20 groups', async () => {
+test('the station hint includes every member of the nearest 20 groups and rejects custom references', async () => {
   const firstPage = 'seoul-station'
   for (const change of [{ firstPage: [37, 127] }, { firstPage: 'gps' }, { includeList: false },
     { likedIds: [] }, { groups: [point(marker(1))] }])
@@ -70,6 +71,20 @@ test('only the fixed public reference can request an inline page, including ever
   assert.deepEqual(basic.response.toilets, [])
   assert.deepEqual(ids(inline.response.toilets), [...ids(places.slice(5)), 26])
   assert.equal(inline.originReads, 0)
+})
+
+test('a centered first list uses only existing bounds, preserves all points and excludes personal reads', async () => {
+  const firstPage = initialPageHint({ latitude: 37.55, longitude: 127.05 }, query)
+  assert.equal(firstPage, 'viewport-center')
+  assert.equal(initialPageHint(SEOUL_STATION, query), 'seoul-station')
+  assert.equal(initialPageHint({ latitude: 37.58, longitude: 127.05 }, query), undefined)
+  for (const change of [{ includeList: false }, { likedIds: [1] }, { groups: [point(marker(1))] }])
+    assert.equal(parseMapViewportInput({ ...query, firstPage, ...change }), null)
+  const near = Array.from({ length: 20 }, (_, i) => marker(i + 2, 37.55 + i / 10000, 127.05))
+  const bucket = await publicBucket([marker(1), ...near, marker(22, 37.55, 127.05)])
+  const { response } = await read(bucket, { firstPage })
+  assert.equal(response.points.length, 22)
+  assert.deepEqual(ids(response.toilets), [...ids(near), 22])
 })
 
 test('points contain every matching facility once, including coincident markers and inclusive boundaries', async () => {

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AuthExpiredError, getCurrentUser, logout, type AuthProfile } from '../api/auth'
 import { fetchUnreadNotificationCount } from '../api/notifications'
+import { ENGLISH_UI_ENABLED } from '../i18n/feature'
 import { useLocale, useMessages } from '../i18n/context'
 import { localizedPublicPath } from '../i18n/routes'
 import { LanguageSelector } from './LanguageSelector'
@@ -52,22 +53,22 @@ export function SiteHeader({ path, languagePaths }: { path: string; languagePath
   const account = localizedPublicPath('/account', locale)!
   return <>
     <header className="site-topbar"><div className="site-topbar-inner">
-      <Link className="brand site-header-brand" href={home} aria-label={t('map.home')}><BrandWordmark locale={locale} /></Link>
-      <form className="site-header-search" action={map} method="get" onSubmit={event => { event.preventDefault(); if (search.trim()) router.push(`${map}?q=${encodeURIComponent(search.trim())}`) }}>
+      <Link className="brand site-header-brand" href={home} prefetch={false} aria-label={t('map.home')}><BrandWordmark locale={locale} /></Link>
+      <form className="site-header-search" action={map} method="get" role="search" onSubmit={event => { event.preventDefault(); if (search.trim().length >= 2) router.push(`${map}?q=${encodeURIComponent(search.trim())}`) }}>
         <label className="sr-only" htmlFor="region-site-search">{r.search}</label>
-        <input id="region-site-search" name="q" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={r.search} />
+        <input id="region-site-search" name="q" type="search" required minLength={2} maxLength={100} pattern={String.raw`.*\S.*\S.*`} value={search} onChange={event => setSearch(event.target.value)} placeholder={r.search} />
       </form>
       <PrimaryNavigation className="site-header-links" active={path.startsWith('/regions') ? 'regions' : undefined} />
       <div className="site-header-actions">
         <NotificationMenu owner={profile?.userId ?? null} open={notificationsOpen} onOpenChange={setNotificationsOpen} unread={profile ? unread : 0} onLogin={() => router.push(account)} onCountChange={() => setNotificationVersion(value => value + 1)} onSessionExpired={() => { setProfile(null); setUnread(0) }} onOpenReport={id => router.push(`${account}?view=reports&report=${id}`)} />
-        {ready && (profile ? <ProfileMenu profile={profile} onLogout={() => { void logout().then(() => { setProfile(null); router.push(home) }) }} /> : <Link className="site-header-login" href={account}><HeaderIcon name="account" /><span>{t('auth.login')}</span></Link>)}
-        <LanguageSelector locale={locale} onSelect={next => {
+        {ready && (profile ? <ProfileMenu profile={profile} onLogout={() => { void logout().then(() => { setProfile(null); router.push(home) }) }} /> : <Link className="site-header-login" href={account} prefetch={false}><HeaderIcon name="account" /><span>{t('auth.login')}</span></Link>)}
+        {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => {
           const target = languagePaths?.[next] ?? localizedPublicPath(path, next) ?? localizedPublicPath('/', next)!
           // NAVER fixes label language when its SDK loads; switching it in-place leaves this map blank.
           if (naverMapLanguageNeedsReload(loadedNaverMapLanguage(), naverMapLanguageForLocale(next))) {
             window.location.assign(target)
           } else router.push(target)
-        }} />
+        }} />}
       </div>
     </div></header>
     <nav className="mobile-navigation site-mobile-nav" aria-label={t('nav.main')}>

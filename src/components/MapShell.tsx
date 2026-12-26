@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { MapRouteContext, type MapRouteData } from './mapRouteContext'
 import { toiletPath } from '../lib/toiletRoute'
 import { getReviewTestHash, subscribeReviewTestHash } from '../lib/reviewTestToilet'
-import { localeForPath, localizedPublicPath } from '../i18n/routes'
+import { localeForPath, localizedPublicPath, parseLocalizedPublicPath } from '../i18n/routes'
 import { rememberLocale, type Locale } from '../i18n/locale'
 import { consumeLanguageLoginReturn } from '../i18n/loginReturn'
 import { ENGLISH_UI_ENABLED } from '../i18n/feature'
@@ -28,6 +28,13 @@ const loadMapApp = createClientModuleLoader(() => {
   const done = beginMapTiming('app-import')
   return import('../App').finally(done)
 })
+// The document has already requested the map. Start its independent chunks as
+// soon as the shell evaluates, before React hydration and route registration.
+// Dynamic import stays retryable. A failed chunk cannot hide a server detail.
+if (typeof window !== 'undefined' && parseLocalizedPublicPath(window.location.pathname)?.path === '/map') {
+  void loadMapApp().catch(() => {})
+}
+
 type MapComponent = typeof import('../App').default
 type MapProps = Parameters<MapComponent>[0]
 

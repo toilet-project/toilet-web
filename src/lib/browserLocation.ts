@@ -1,4 +1,14 @@
 type Locator = Pick<Geolocation, 'getCurrentPosition'>
+
+// A prompt can remain unanswered. Give an already granted fix a short head
+// start while the basemap paints, never hold the first data load on consent.
+export async function settleInitialLocation(location: Promise<void>, budgetMs = 80) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([location, new Promise<void>(resolve => { timer = setTimeout(resolve, budgetMs) })])
+  } finally { clearTimeout(timer) }
+}
+
 export class BrowserLocationError extends Error {
   readonly code: number
   constructor(code: number) { super('Browser location unavailable'); this.code = code }

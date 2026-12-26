@@ -1,12 +1,13 @@
 import type { fetchToiletsInBounds, ToiletMapItemResponse, ToiletMapSearchResponse } from '../api/toilets'
 import { cellsForBounds, type MapBounds } from './mapCells.ts'
+import type { InitialPageHint } from './mapListOrder.ts'
 import { createMapRequestPool } from './compactMapRequests.ts'
 import { createCompactSummaries, indexCompactGroups, MAX_COMPACT_SUMMARY_ROWS, type CompactPoint as Point } from './compactMapSummaries.ts'
 import { groupToiletsByCoordinate, type MapPoint } from './toiletGrouping.ts'
 
 export const MAP_LIST_PAGE_SIZE = 20
 
-type Query = Parameters<typeof fetchToiletsInBounds>[0] & { firstPage?: 'seoul-station' }
+type Query = Parameters<typeof fetchToiletsInBounds>[0] & { firstPage?: InitialPageHint }
 type Payload = { points: Point[]; toilets: ToiletMapItemResponse[] }
 export type MapViewport = ToiletMapSearchResponse & {
   compactGroups?: MapPoint[]
@@ -81,7 +82,7 @@ function createPublicScope(now: () => number) {
     const key = JSON.stringify([bounds, mask, Boolean(query.includeList), query.firstPage])
     const [result] = await request([key], signal, async (_, transport) => {
       const payload = await requestViewport(query, transport)
-      checkPayload(payload, bounds, query.firstPage === 'seoul-station')
+      checkPayload(payload, bounds, query.firstPage !== undefined)
       return { bounds, payload, mask, expires: time + TTL_MS }
     })
     signal.throwIfAborted()

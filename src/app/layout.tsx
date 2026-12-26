@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
+import { BrandFont } from '../components/BrandFont'
 import { ServiceAnalytics } from '../components/ServiceAnalytics'
 import { LocaleDocument } from '../i18n/LocaleDocument'
 import { BRAND_ASSET_BASE, BRAND_MANIFEST_URL, BRAND_SOCIAL_IMAGE } from '../lib/brand'
@@ -26,5 +27,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#17683A', colorScheme: 'light' }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <LocaleDocument><body><ServiceAnalytics /><div id="root">{children}</div></body></LocaleDocument>
+  return <LocaleDocument><body><BrandFont /><ServiceAnalytics /><div id="root">{children}</div></body></LocaleDocument>
 }
