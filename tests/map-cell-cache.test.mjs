@@ -110,6 +110,21 @@ test('a delayed initial generation cannot overwrite a cell refreshed by a newer 
   assert.equal(bucket.value(mapCellObjectKey(cell)).globalRevision, 1)
 })
 
+test('missing or damaged generation metadata fails closed with one confirmation read', async () => {
+  for (const damaged of [false, true]) {
+    const bucket = new FakeR2()
+    await invalidateMapCells(bucket, [{ ...event(null), regionScopeComplete: false }])
+    await readThroughMapCell({ bucket, cell, fetchOrigin: async () => [marker('previous')] })
+    if (damaged) await bucket.put(mapCellGlobalKey(), JSON.stringify({ revision: 'broken' }))
+    else bucket.objects.delete(mapCellGlobalKey())
+    bucket.readKeys = []
+    await assert.rejects(readThroughMapCell({ bucket, cell,
+      fetchOrigin: async () => assert.fail('do not overwrite a later generation') }), /inconsistent map cell generation/i)
+    assert.deepEqual(bucket.readKeys, [mapCellGlobalKey(), mapCellObjectKey(cell), mapCellGlobalKey()])
+    assert.equal(bucket.value(mapCellObjectKey(cell)).globalRevision, 1)
+  }
+})
+
 test('global invalidation after the last cold write retries the entire mixed viewport', async () => {
   const bucket = new FakeR2()
   const cells = viewportCells.slice(0, 2)

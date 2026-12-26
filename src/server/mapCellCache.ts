@@ -142,11 +142,14 @@ async function readCell(options: CellReadOptions, generation: Promise<Loaded<Glo
   const pause = options.pause ?? (milliseconds => new Promise<void>(resolve => setTimeout(resolve, milliseconds)))
   for (let attempt = 0; attempt < 90; attempt++) {
     const [global, current] = await Promise.all([attempt === 0 ? generation : loadGlobal(bucket), loadCell(bucket, cell)])
-    const globalRevision = global?.record?.revision ?? 0
+    let globalRevision = global?.record?.revision ?? 0
     const record = current?.record
-    // A new generation may already have claimed the cell while the first
-    // global read was in flight. Never replace its lease with an older one.
-    if (record && record.globalRevision > globalRevision) continue
+    // The parallel global read may predate a new writer. Confirm once after
+    // seeing the cell, then fail closed if its metadata has gone missing.
+    if (record && record.globalRevision > globalRevision) {
+      globalRevision = (await loadGlobal(bucket))?.record?.revision ?? 0
+      if (record.globalRevision > globalRevision) throw new Error('Inconsistent map cell generation')
+    }
     const sameGeneration = record?.globalRevision === globalRevision
     if (record?.state === 'data' && sameGeneration && record.storedAt + FRESH_MS > now()) {
       return { toilets: record.data!, source: 'hit' }
