@@ -15,9 +15,9 @@ function faces(name) {
   const css = read('src/fonts/' + name)
   return [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(([, rule]) => {
     assert.match(rule, /font-family: 'Jua';/)
-    assert.match(rule, /font-display: optional;/)
     const [, url] = rule.match(/url\('([^']+)'\)/)
     const inline = url.startsWith('data:font/woff2;base64,')
+    assert.match(rule, inline ? /font-display: block;/ : /font-display: optional;/)
     const data = inline ? Buffer.from(url.split(',')[1], 'base64')
       : readFileSync(new URL('../src/fonts/' + url, import.meta.url))
     const font = fontFromBuffer(data)

@@ -49,10 +49,13 @@ def face(points, inline=True):
         else:
             ranges.append([point, point])
     coverage = ", ".join(f"U+{a:X}-{b:X}" if a < b else f"U+{a:X}" for a, b in ranges)
+    # Inline data has no network wait. With optional Chrome can commit the
+    # fallback for the whole visit even after decoding this inline face.
+    display = "block" if inline else "optional"
     return f"""@font-face {{
   font-family: 'Jua';
   font-weight: 400;
-  font-display: optional;
+  font-display: {display};
   src: url('{url}') format('woff2');
   unicode-range: {coverage};
 }}
