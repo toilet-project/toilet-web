@@ -29,6 +29,10 @@
 .region-atlas-area.is-emphasized:hover use, .region-atlas-area.is-emphasized:focus use, .region-atlas-area.is-emphasized.is-active use { fill: #205d40; }
 .region-atlas-area:focus-visible { outline: none; }
 .region-atlas-labels { pointer-events: none; }
+/* The server only knows the SVG viewBox. Keep its links usable without JavaScript. */
+@media (scripting: enabled) {
+  .region-atlas-labels[data-measured="false"] { visibility: hidden; }
+}
 .region-atlas-label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; height: 100%; padding: 0; color: #304337; text-align: center; text-decoration: none; pointer-events: auto; cursor: pointer; }
 .region-atlas-label strong { font-size: var(--atlas-label-size, 15px); font-weight: 400; line-height: 1.25; white-space: nowrap; }
 .region-atlas-label > span { color: #708076; font-size: 12px; font-weight: 400; line-height: 1.1; font-variant-numeric: tabular-nums; }

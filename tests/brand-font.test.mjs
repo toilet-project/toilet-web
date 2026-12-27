@@ -43,6 +43,14 @@ test('all pages ship the small Jua wordmark with their first CSS, without a clie
   assert.match(read('public/fonts/Jua-OFL.txt'), /Copyright 2018 The Jua Project Authors/)
 })
 
+test('the atlas uses measured text and screen dimensions for its first interactive labels', () => {
+  const canvas = read('src/components/regions/RegionAtlasCanvas.tsx')
+  assert.match(canvas, /data-measured=\{Boolean\(screen && nameWidths\)\}/)
+  assert.match(canvas, /document\.fonts\.load\(font, areas\.map\(area => area\.mapName\)/)
+  assert.doesNotMatch(canvas, /document\.fonts\.(ready|addEventListener)/)
+  assert.match(read('src/components/regions/regions.css'), /@media \(scripting: enabled\)\s*\{\s*\.region-atlas-labels\[data-measured="false"\] \{ visibility: hidden;/)
+})
+
 test('both atlas layouts ship every Korean title, label and control before dynamic facility names', () => {
   for (const path of ['src/app/regions/layout.tsx', 'src/app/[language]/regions/layout.tsx']) {
     assert.match(read(path), /import '[./]+fonts\/regions\.css'/)

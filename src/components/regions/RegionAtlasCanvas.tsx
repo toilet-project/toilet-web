@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type FocusEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type FocusEvent } from 'react'
 import { preloadRegion } from '../../lib/regionNavigationClient'
 import { compactOverviewViewport, constrainAtlas, initialAtlasViewport, zoomAtlas, type AtlasPoint, type AtlasViewport } from '../../lib/regionAtlasViewport'
 import { placeAtlasLabels } from '../../lib/atlasLabelLayout'
@@ -26,14 +26,16 @@ export function RegionAtlasCanvas({ areas, width, height, assetHref, label, coun
   const [homeView, setHomeView] = useState(initialAtlasViewport)
   const [isDragging, setIsDragging] = useState(false)
   const [selection, setSelection] = useState<Selection | null>(null)
-  const [nameWidths, setNameWidths] = useState<Record<string, number>>({})
-  const [size, setSize] = useState({ width, height })
+  const [nameWidths, setNameWidths] = useState<Record<string, number> | null>(null)
+  const [screen, setScreen] = useState<{ width: number; height: number } | null>(null)
+  const size = screen ?? { width, height }
   const labelSize = overview ? 17 : 15
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!svg.current) return
     const observer = new ResizeObserver(([entry]) => {
       const size = { width: entry.contentRect.width, height: entry.contentRect.height }
-      setSize(size)
+      if (!size.width || !size.height) return
+      setScreen(size)
       const home = overview && window.matchMedia('(max-width: 640px)').matches
         ? compactOverviewViewport(width, height, size.width, size.height) : initialAtlasViewport
       viewRef.current = home
@@ -43,17 +45,19 @@ export function RegionAtlasCanvas({ areas, width, height, assetHref, label, coun
     observer.observe(svg.current)
     return () => observer.disconnect()
   }, [width, height, overview])
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!root.current) return
     let cancelled = false
+    const font = `400 ${labelSize}px ${getComputedStyle(root.current).fontFamily}`
     function measure() {
+      if (cancelled) return
       const context = document.createElement('canvas').getContext('2d')
-      if (!context || !root.current || cancelled) return
-      context.font = `400 ${labelSize}px ${getComputedStyle(root.current).fontFamily}`
+      if (!context) { setNameWidths({}); return }
+      context.font = font
       setNameWidths(Object.fromEntries(areas.map(area => [area.code, Math.ceil(context.measureText(area.mapName).width) + 8])))
     }
-    // Atlas glyphs ship with the layout. Unrelated facility or SDK fonts
-    // must not repeatedly recompute the positions of every label.
-    void document.fonts.ready.then(measure)
+    // Only wait for glyphs used by the current map, even if other fonts are loading.
+    void document.fonts.load(font, areas.map(area => area.mapName).join('')).then(measure, measure)
     return () => { cancelled = true }
   }, [areas, labelSize])
   const fit = Math.min(size.width / width, size.height / height) || 1
@@ -62,13 +66,13 @@ export function RegionAtlasCanvas({ areas, width, height, assetHref, label, coun
   const labels = useMemo(() => placeAtlasLabels([...areas].sort((a, b) => overview ? a.surface - b.surface : b.surface - a.surface).map(area => ({ code: area.code,
     x: (area.anchor[0] * view.scale + view.x) * fit + offset.x,
     y: (area.anchor[1] * view.scale + view.y) * fit + offset.y,
-    width: Math.max(32, nameWidths[area.code] ?? [...area.mapName].reduce((sum, letter) => sum + (letter.codePointAt(0)! > 127 ? labelSize : labelSize * .55), 8)),
+    width: Math.max(32, nameWidths?.[area.code] ?? [...area.mapName].reduce((sum, letter) => sum + (letter.codePointAt(0)! > 127 ? labelSize : labelSize * .55), 8)),
     height: showCounts ? 41 : overview ? 23 : 25,
     priority: area.emphasized ? 1 : 0,
     alternatives: area.alternatives.map(([x, y]) => ({ x: (x * view.scale + view.x) * fit + offset.x, y: (y * view.scale + view.y) * fit + offset.y })),
     availableArea: area.surface * (view.scale * fit) ** 2,
     regionWidth: area.regionWidth * view.scale * fit,
-  })), size.width, size.height, !overview), [areas, view, fit, offset.x, offset.y, size, nameWidths, showCounts, overview, labelSize])
+  })), size.width, size.height, !overview), [areas, view, fit, offset.x, offset.y, size.width, size.height, nameWidths, showCounts, overview, labelSize])
   const changeView = useCallback((next: AtlasViewport) => {
     viewRef.current = next
     setView(next)
@@ -171,7 +175,8 @@ export function RegionAtlasCanvas({ areas, width, height, assetHref, label, coun
           <use href={`${assetHref}#r-${area.code}`} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         </a>)}
       </g>
-      <g className="region-atlas-labels" transform={`translate(${-offset.x / fit} ${-offset.y / fit}) scale(${1 / fit})`}>
+      <g className="region-atlas-labels" data-measured={Boolean(screen && nameWidths)}
+        transform={`translate(${-offset.x / fit} ${-offset.y / fit}) scale(${1 / fit})`}>
         {labels.map(item => { const area = areas.find(area => area.code === item.code)!; return <foreignObject key={area.code} x={item.left} y={item.top} width={item.width} height={item.height}>
           <a href={area.href} className={`region-atlas-label${area.emphasized ? ' is-emphasized' : ''}${selection?.area.code === area.code ? ' is-active' : ''}`} style={{ '--atlas-label-size': `${labelSize}px` } as CSSProperties}
             aria-label={`${area.name} · ${area.count} ${countLabel}`} title={`${area.name} · ${area.count} ${countLabel}`} tabIndex={-1}
