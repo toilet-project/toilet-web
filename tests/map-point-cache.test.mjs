@@ -148,8 +148,12 @@ test('failed invalidations reject and unreadable versions or malformed cache ent
   await f.drain()
   await assert.rejects(invalidatePointCache({ put: async () => null }))
   const key = [...f.edge.keys()][0]
-  f.edge.set(key, Response.json({ at: f.clock.time, points: [[1, 37.525, 127.025, 128]] }))
-  assert.deepEqual(await f.read(async () => updated), { groups: updated, originReads: 1 })
+  const valid = [1, 37.525, 127.025, 0]
+  for (const points of [[[1, 37.525, 127.025, 128]], [[0, 37.525, 127.025, 1]], [[1, 37.525, 126, 1]],
+    [valid, valid], [[...valid, 'private']], [[1, null, 127.025, 1]]]) {
+    f.edge.set(key, Response.json({ at: f.clock.time, points }))
+    assert.deepEqual(await f.read(async () => updated), { groups: updated, originReads: 1 })
+  }
   f.bucket.get = async () => ({ json: async () => ({ version: 'invalid' }) })
   assert.deepEqual(await f.read(async () => updated), { groups: updated, originReads: 1 })
   f.bucket.get = async () => { throw new Error('storage unavailable') }

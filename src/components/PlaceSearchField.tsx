@@ -1,9 +1,28 @@
-import { useEffect, useEffectEvent, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { useLocale, useMessages } from '../i18n/context'
 import { mapSystemNotice } from '../i18n/mapLabels'
 import { trackEvent } from '../lib/analytics'
 import type { PlaceSearchResult } from '../lib/placeSearchTypes'
 import type { usePlaceSearch } from '../lib/usePlaceSearch'
+
+// The server-rendered header accepts input before the JS bundle arrives. Store
+// only the intent on this node, never a copy of the query or an early redirect.
+const captureEarlyEnter = `(() => {
+  const field = document.currentScript.previousElementSibling
+  if (!(field instanceof HTMLInputElement)) return
+  const controller = new AbortController()
+  const options = { signal: controller.signal }
+  let enter = false
+  field.addEventListener('input', () => enter = false, options)
+  field.addEventListener('blur', () => enter = false, options)
+  field.addEventListener('keydown', event => {
+    if (event.key === 'Escape') enter = false
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
+    event.preventDefault()
+    enter = true
+  }, options)
+  field.takeEarlyEnter = () => { controller.abort(); return enter }
+})()`
 
 type Props = {
   id: string
@@ -17,7 +36,7 @@ type Props = {
 
 export function PlaceSearchField({ id, className = '', placeholder, search, ready = true, disabled = false, onPick }: Props) {
   const locale = useLocale(), t = useMessages()
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLInputElement & { takeEarlyEnter?: () => boolean }>(null)
   const pending = useRef<{ keyword: string; locale: string } | null>(null)
   const {
     placeSearchKeyword: keyword, placeSearchResults: results, placeSearchMessage: message,
@@ -27,6 +46,21 @@ export function PlaceSearchField({ id, className = '', placeholder, search, read
   } = search
   const visible = open && Boolean(loading || message || results.length)
   const listId = id + '-results'
+
+  // Adopt a focused field before React's first controlled update can erase it.
+  const restoreInput = useEffectEvent(() => {
+    const field = input.current
+    if (!field || id !== 'region-site-search') return
+    const enter = field.takeEarlyEnter?.()
+    delete field.takeEarlyEnter
+    if (disabled) return
+    const value = field.value
+    if (value !== keyword) handlePlaceSearchChange(value)
+    if (document.activeElement !== field) return
+    setIsPlaceSearchFocused(true)
+    if (enter && value.trim().length >= 2) pending.current = { keyword: value, locale }
+  })
+  useLayoutEffect(() => { restoreInput() }, [])
 
   function pick(index: number) {
     pending.current = null
@@ -44,6 +78,7 @@ export function PlaceSearchField({ id, className = '', placeholder, search, read
   useEffect(() => {
     const intent = pending.current
     if (!intent) return
+    if (input.current && input.current.value !== keyword) return
     if (!open || disabled || message || keyword !== intent.keyword || locale !== intent.locale) {
       pending.current = null
     } else if (ready && !loading && results.length) pickWhenReady()
@@ -75,10 +110,15 @@ export function PlaceSearchField({ id, className = '', placeholder, search, read
       role="combobox" aria-autocomplete="list" aria-expanded={visible}
       aria-controls={visible ? listId : undefined}
       aria-activedescendant={visible && results[active] ? listId + '-' + active : undefined}
-      onChange={event => { pending.current = null; handlePlaceSearchChange(event.target.value) }}
+      onChange={event => {
+        pending.current = null
+        setIsPlaceSearchFocused(true)
+        handlePlaceSearchChange(event.target.value)
+      }}
       onKeyDown={handleKeyDown} onFocus={handlePlaceSearchFocus}
       onBlur={() => { pending.current = null; setIsPlaceSearchFocused(false) }}
     />
+    {id === 'region-site-search' && <script dangerouslySetInnerHTML={{ __html: captureEarlyEnter }} />}
     {visible && <div id={listId} className="place-search-results" role="listbox" aria-label={t('map.results')}>
       {loading && <p className="place-search-status">{t('map.searching')}</p>}
       {!loading && message && <p className="place-search-status">{mapSystemNotice(message, locale)}</p>}

@@ -131,6 +131,9 @@
 @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) {
   .region-main { padding: 12px 12px 14px; }
   .region-breadcrumbs { margin-bottom: 9px; font-size: 10px; }
+  /* AccountWorkspace forwards mobile visits to the account tab. Its desktop
+     search field must not appear briefly while that transition is pending. */
+  .is-account-page > .site-topbar,
   .is-region-page > .site-topbar { display: none; }
   .region-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(44px, auto) auto; gap: 4px 10px; margin-bottom: 10px; }
   .region-hero-heading { gap: 12px; flex-wrap: wrap; row-gap: 2px; }

@@ -1,7 +1,7 @@
 import type { ToiletMapItemResponse } from '../api/toilets'
 import type { MapCell } from '../lib/mapCells'
-import { MAP_FILTER_SCHEMA, sanitizeMapFilterPoints, type MapFilterPoint } from '../lib/mapFilters.ts'
-import { splitMarkers } from './mapCellBatch.ts'
+import type { MapFilterPoint } from '../lib/mapFilters.ts'
+import { splitPoints } from './mapCellBatch.ts'
 import type { R2BucketLike } from './sharedToiletCache'
 
 // Every signed map edit changes the namespace for all edge locations. A slow
@@ -47,9 +47,7 @@ async function lookup(bucket: R2BucketLike, cells: MapCell[], { cache, scope }: 
   if (!response) return { key }
   const { at, points } = await response.json() as { at: number; points: unknown }
   if (!Number.isSafeInteger(at)) throw new Error('Invalid map point age')
-  const markers = sanitizeMapFilterPoints(points).map(([id, latitude, longitude, filterFlags]) =>
-    ({ id, latitude, longitude, filterFlags, name: '', filterSchema: MAP_FILTER_SCHEMA }))
-  return { key, at, groups: splitMarkers(cells, markers, true) }
+  return { key, at, groups: splitPoints(cells, points) }
 }
 
 async function save(cache: PointCacheOptions['cache'], key: string, at: number, groups: Groups, now: () => number) {

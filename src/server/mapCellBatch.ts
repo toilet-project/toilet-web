@@ -28,16 +28,6 @@ export function canBatchMapCells(cells: MapCell[], pointsOnly: boolean): boolean
   return batchBounds(cells, pointsOnly) !== null
 }
 
-function pointMarkers(value: unknown, headers: Headers): ToiletMapItemResponse[] {
-  if (!Array.isArray(value) || headers.get('X-Map-Filter-Schema') !== String(MAP_FILTER_SCHEMA)
-    || headers.get('X-Map-Point-Count') !== String(value.length)) throw new Error('Invalid map point batch')
-  return value.map(point => {
-    if (!Array.isArray(point) || point.length !== 4) throw new Error('Invalid map point tuple')
-    const [id, latitude, longitude, filterFlags] = point
-    return { id, latitude, longitude, filterFlags, filterSchema: MAP_FILTER_SCHEMA, name: '' }
-  })
-}
-
 function namedMarkers(value: unknown): ToiletMapItemResponse[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid map marker batch')
   const response = value as Record<string, unknown>
@@ -51,11 +41,25 @@ function namedMarkers(value: unknown): ToiletMapItemResponse[] {
   return rows
 }
 
-export function splitMarkers(cells: MapCell[], markers: ToiletMapItemResponse[], pointsOnly: boolean) {
+// The origin and edge cache both store the same four-value tuples. Validate
+// them while assigning cells, without rebuilding every marker per cell.
+export function splitPoints(cells: MapCell[], points: unknown, headers?: Headers) {
+  if (!Array.isArray(points) || points.length > 200_000
+    || (headers && (headers.get('X-Map-Filter-Schema') !== String(MAP_FILTER_SCHEMA)
+      || headers.get('X-Map-Point-Count') !== String(points.length)))) throw new Error('Invalid map point batch')
+  return splitMarkers(cells, points, true)
+}
+
+function splitMarkers(cells: MapCell[], rows: unknown[], pointsOnly: boolean) {
   const parts = cells.map(cell => ({ bounds: cellBounds(cell), toilets: [] as ToiletMapItemResponse[] }))
   const ids = new Set<number>()
-  for (const marker of markers) {
-    if (!marker || !completeFilterMarker(marker) || ids.has(marker.id)
+  for (const row of rows) {
+    let marker: ToiletMapItemResponse
+    if (pointsOnly) {
+      if (!Array.isArray(row) || row.length !== 4) throw new Error('Invalid map point tuple')
+      marker = { id: row[0], latitude: row[1], longitude: row[2], filterFlags: row[3], filterSchema: MAP_FILTER_SCHEMA, name: '' }
+    } else marker = row as ToiletMapItemResponse
+    if (!marker || !completeFilterMarker(marker) || !Number.isSafeInteger(marker.id) || marker.id < 1 || ids.has(marker.id)
       || !Number.isFinite(marker.latitude) || !Number.isFinite(marker.longitude))
       throw new Error('Invalid map batch marker')
     ids.add(marker.id)
@@ -69,8 +73,9 @@ export function splitMarkers(cells: MapCell[], markers: ToiletMapItemResponse[],
     }
     if (!matched) throw new Error('Map marker outside batch')
   }
+  if (pointsOnly) return parts.map(part => part.toilets)
   return parts.map(({ toilets }, index) => sanitizeMapCellOriginResponse(
-    { meta: { display_type: 'MARKER' }, toilets }, cells[index], pointsOnly))
+    { meta: { display_type: 'MARKER' }, toilets }, cells[index]))
 }
 
 export async function fetchMapCellBatch(cells: MapCell[], pointsOnly: boolean, preview?: MapPreview,
@@ -89,5 +94,5 @@ export async function fetchMapCellBatch(cells: MapCell[], pointsOnly: boolean, p
   })
   if (response.status !== 200) throw new Error(`Map batch origin HTTP ${response.status}`)
   const value: unknown = await response.json()
-  return splitMarkers(cells, pointsOnly ? pointMarkers(value, response.headers) : namedMarkers(value), pointsOnly)
+  return pointsOnly ? splitPoints(cells, value, response.headers) : splitMarkers(cells, namedMarkers(value), false)
 }

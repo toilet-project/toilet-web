@@ -29,12 +29,13 @@ const { outputText } = transpileModule(source, {
   compilerOptions: { module: ModuleKind.CommonJS, jsx: JsxEmit.ReactJSX, target: ScriptTarget.ES2022 },
 })
 
-function mount() {
+function mount(field) {
   const picks = [], refs = []
   let cursor, effect
   const mocks = {
     react: {
-      useRef(initial) { const i = cursor++; return refs[i] ??= { current: initial } },
+      useRef(initial) { const i = cursor++; return refs[i] ??= { current: i === 0 && field ? field : initial } },
+      useLayoutEffect(fn) { if (field?.takeEarlyEnter) fn() },
       useEffectEvent: fn => fn,
       useEffect(fn) { effect = fn },
     },
@@ -43,7 +44,7 @@ function mount() {
     '../lib/analytics': { trackEvent() {} },
   }
   const exports = {}
-  new Function('require', 'exports', 'document', outputText)(id => mocks[id] ?? require(id), exports, { getElementById() {} })
+  new Function('require', 'exports', 'document', outputText)(id => mocks[id] ?? require(id), exports, { activeElement: field, getElementById() {} })
   const state = {
     placeSearchKeyword: first.name, isPlaceSearchResultsOpen: true, placeSearchResults: [],
     activePlaceSearchIndex: -1, setActivePlaceSearchIndex(index) { state.activePlaceSearchIndex = index },
@@ -52,10 +53,11 @@ function mount() {
   function render(update = {}, ready = true) {
     cursor = 0
     Object.assign(state, update)
-    const view = exports.PlaceSearchField({ id: 'header', search: state, onPick: place => picks.push(place), ready })
+    const view = exports.PlaceSearchField({ id: 'region-site-search', search: state, onPick: place => picks.push(place), ready })
     effect()
-    const [, input, menu] = view.props.children
+    const [, input, script, menu] = view.props.children
     return {
+      script: script.props.dangerouslySetInnerHTML.__html,
       key(key, nativeEvent = {}) { input.props.onKeyDown({ key, nativeEvent, currentTarget: { value: state.placeSearchKeyword }, preventDefault() {} }) },
       click(index) { menu.props.children[2][index].props.onClick() },
       edit() { input.props.onChange({ target: { value: '대전역' } }) },
@@ -64,6 +66,33 @@ function mount() {
   }
   return { picks, render }
 }
+
+test('a focused input preserves typing and only the latest Enter during hydration', () => {
+  for (const lastEvent of ['Enter', 'input', 'blur', 'Escape', 'composition']) {
+    const field = new EventTarget()
+    field.blur = () => field.dispatchEvent(new Event('blur'))
+    field.value = first.name
+    const script = mount().render().script
+    new Function('document', 'HTMLInputElement', script)({ currentScript: { previousElementSibling: field } }, EventTarget)
+    function press(key, isComposing = false) {
+      field.dispatchEvent(Object.assign(new Event('keydown'), { key, isComposing }))
+    }
+    if (lastEvent === 'composition') press('Enter', true)
+    else {
+      press('Enter')
+      if (lastEvent === 'Escape') press('Escape')
+      if (lastEvent === 'input' || lastEvent === 'blur') field.dispatchEvent(new Event(lastEvent))
+    }
+    const { render, picks } = mount(field)
+    const restored = []
+    render({ placeSearchKeyword: '', isPlaceSearchResultsOpen: false,
+      handlePlaceSearchChange: value => restored.push(value) })
+    assert.deepEqual(restored, [first.name])
+    assert.equal(field.takeEarlyEnter, undefined)
+    render({ placeSearchKeyword: field.value, placeSearchResults: results, isPlaceSearchResultsOpen: true })
+    assert.deepEqual(picks, lastEvent === 'Enter' ? [results[0]] : [])
+  }
+})
 
 test('Enter selects the first actual result, supports arrow selection and ignores IME confirmation', () => {
   const { picks, render } = mount()
