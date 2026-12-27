@@ -21,8 +21,17 @@ async function assertProviderOrder(surface) {
    await context.route('**/*', route => {
     const req = route.request(), url = new URL(req.url())
     if (url.pathname === '/cdn-cgi/rum') return route.fulfill({ status: 204 })
-    if (!['GET','HEAD','OPTIONS'].includes(req.method())) { writes++; return route.abort() }
-    if (url.pathname === '/api/v1/auth/me') return route.fulfill({ json: null })
+    const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' }
+    if (url.pathname === '/api/v1/analytics/events') return route.fulfill({ status: 204, headers })
+    if (url.pathname === '/api/v1/auth/refresh') return route.fulfill({ status: 401, headers })
+    if (url.pathname === '/api/v1/auth/me') return route.fulfill({ status: 401, headers })
+    if (url.pathname === '/api/home-preview' || url.pathname === '/api/v1/growth/ranking')
+      return route.fulfill({ headers, json: { items: [], me: null } })
+    if (!['GET','HEAD','OPTIONS'].includes(req.method())) {
+     writes++
+     console.error('Unexpected write', req.method(), url.pathname)
+     return route.abort()
+    }
     if (url.pathname.includes('unread')) return route.fulfill({ json: { count: 0 } })
     if (url.pathname === '/api/v1/toilets') return route.fulfill({ json: { meta: { map_level: 4, display_type: 'MARKER', total_count: 0, result_count: 0 }, toilets: [], clusters: [] } })
     if (url.hostname === 'dapi.kakao.com') return route.abort()
@@ -33,6 +42,31 @@ async function assertProviderOrder(surface) {
    }))
    const page = await context.newPage(), errors = []
    page.on('pageerror', error => errors.push(error.message))
+   await page.goto(origin, { waitUntil: 'domcontentloaded' })
+   const login = page.locator('button.site-header-login')
+   await login.click()
+   const homeLogin = page.locator('dialog.login-page[open]')
+   await homeLogin.waitFor()
+   await assertProviderOrder(homeLogin)
+   const header = await page.locator('.site-topbar').boundingBox()
+   const body = await homeLogin.boundingBox()
+   const card = await homeLogin.locator('.login-modal').boundingBox()
+   assert.ok(header && body && card && Math.abs(header.y + header.height - body.y) <= 1)
+   assert.ok(Math.abs(card.x + card.width / 2 - width / 2) < 2)
+   assert.ok(Math.abs(card.y + card.height / 2 - (body.y + body.height / 2)) < 2)
+   assert.equal(await homeLogin.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)')
+   assert.equal(await page.locator('.site-mobile-nav').isVisible(), false)
+   await page.keyboard.press('Escape')
+   await homeLogin.waitFor({ state: 'detached' })
+   assert.equal(await login.evaluate(el => document.activeElement === el), true)
+   assert.equal(page.url(), origin + '/')
+   assert.equal(writes, 0)
+   assert.deepEqual(errors, [])
+   if (process.argv.includes('--home-only')) {
+    console.log(`PASS home login ${width}`)
+    await context.close()
+    continue
+   }
    await page.goto(origin + '/map#review-test=36.3663520,127.3149258', { waitUntil: 'networkidle' })
    await page.locator('.place-card .review-entry').click()
    const dialog = page.getByRole('dialog', { name: '로그인 · 간편가입', exact: true })
@@ -58,7 +92,7 @@ async function assertProviderOrder(surface) {
     }
    } else {
     await page.getByRole('button', { name: '로그인 / 회원가입', exact: true }).click()
-    assert.equal(await dialog.locator(':scope > p').first().innerText(), '구글·카카오로 간편하게 로그인하세요.')
+    assert.equal(await dialog.locator('#login-modal-description').innerText(), '구글·카카오로 간편하게 로그인하세요.')
     await assertProviderOrder(dialog)
    }
    assert.equal(writes, 0); assert.deepEqual(errors, [])
