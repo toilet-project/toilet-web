@@ -247,7 +247,7 @@ function Ranking() {
           {data.me && <ol className={styles.own} aria-label={copy.me}><Member item={data.me} /></ol>}
         </>}
     {profile?.rankingConsentPending && <Suspense fallback={null}>
-      <HomeRankingConsent key={profile.userId} displayName={profile.displayName} />
+      <HomeRankingConsent key={profile.userId} viewer={profile} />
     </Suspense>}
   </section>
 }

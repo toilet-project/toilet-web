@@ -36,6 +36,8 @@ const { LocaleContext } = await import('../src/i18n/context.ts')
 hooks.deregister()
 
 const pending = { enabled: true, agreed: false, version: '1.0', contentPath: '/policies/privacy#ranking' }
+const viewer = { userId: '1001', displayName: ' 토몽 ', email: 'private@example.net' }
+const expected = { expectedUserId: '1001', expectedNickname: '토몽' }
 
 test('a default-on preference is not consent, only versioned choices write and notify', async t => {
   const changes = []
@@ -56,11 +58,12 @@ test('a default-on preference is not consent, only versioned choices write and n
   assert.deepEqual(await getRankingConsent(), pending)
   assert.deepEqual(writes, [])
   assert.deepEqual(changes, [])
-  await assert.rejects(setRankingConsent(true, '2.0'))
+  await assert.rejects(setRankingConsent(true, '2.0', viewer))
+  await assert.rejects(setRankingConsent(true, pending.version, { ...viewer, userId: '' }))
   for (const enabled of [true, false]) {
-    assert.deepEqual(await setRankingConsent(enabled, pending.version), { ...pending, enabled, agreed: enabled })
+    assert.deepEqual(await setRankingConsent(enabled, pending.version, viewer), { ...pending, enabled, agreed: enabled })
   }
-  assert.deepEqual(writes, [{ enabled: true, version: '1.0' }, { enabled: false, version: '1.0' }])
+  assert.deepEqual(writes, [{ enabled: true, version: '1.0', ...expected }, { enabled: false, version: '1.0', ...expected }])
   assert.equal(changes.length, 2)
 })
 
@@ -74,11 +77,27 @@ test('invalid, unavailable or stale ranking responses never confirm publication 
   for (const status of [401, 404, 409, 503]) {
     request.mock.mockImplementation(async () => new Response(null, { status }))
     const count = request.mock.callCount()
-    await assert.rejects(setRankingConsent(true, pending.version))
+    await assert.rejects(setRankingConsent(true, pending.version, viewer))
     assert.equal(request.mock.callCount(), count + 1)
   }
   request.mock.mockImplementation(async () => Response.json(pending))
-  await assert.rejects(setRankingConsent(true, pending.version), /RANKING_CONSENT_NOT_SAVED/)
+  await assert.rejects(setRankingConsent(true, pending.version, viewer), /RANKING_CONSENT_NOT_SAVED/)
+})
+
+test('only consent reads refresh the session. Account conflicts never replay the choice', async t => {
+  const methods = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    methods.push(init.method)
+    if (methods.length === 1) return new Response(null, { status: 401 })
+    if (url.endsWith('/auth/refresh')) return new Response(null, { status: 204 })
+    if (init.method === 'GET') return Response.json(pending)
+    assert.equal(JSON.parse(init.body).expectedNickname, '사용자')
+    return new Response(null, { status: 409 })
+  })
+  assert.deepEqual(await getRankingConsent(), pending)
+  await assert.rejects(setRankingConsent(true, pending.version, { ...viewer, displayName: 'private@example.net' }),
+    error => error.constructor.name === 'RankingConsentChangedError')
+  assert.deepEqual(methods, ['GET', 'POST', 'GET', 'PUT'])
 })
 
 test('localized consent displays the public nickname, terms version and a separate choice for refusal', () => {

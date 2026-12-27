@@ -1,11 +1,11 @@
 'use client'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AuthExpiredError } from '../api/auth'
-import { getRankingConsent, RANKING_POLICY_PATH, setRankingConsent, type RankingConsent } from '../api/rankingConsent'
+import { getRankingConsent, rankingNickname, RankingConsentChangedError, RANKING_POLICY_PATH,
+  setRankingConsent, type RankingConsent, type RankingViewer } from '../api/rankingConsent'
 import { useLocale, useMessages } from '../i18n/context'
 import { rankingConsentText } from '../i18n/rankingConsent'
 import { localizedPublicPath } from '../i18n/routes'
-import { isPublicRankingNickname } from '../lib/homeRankings'
 import { VisibilitySetting } from './VisibilitySetting'
 import styles from './RankingVisibility.module.css'
 
@@ -20,8 +20,8 @@ type DisclosureProps = {
 
 export function RankingDisclosure({ displayName, version, busy, onAgree, onCancel, onDecline }: DisclosureProps) {
   const locale = useLocale(), t = useMessages(), copy = rankingConsentText(locale)
-  const saved = displayName?.replace(/^ +| +$/g, '') ?? ''
-  const nickname = isPublicRankingNickname(saved) && saved !== '사용자' ? saved : copy.fallback
+  const saved = rankingNickname(displayName)
+  const nickname = saved === '사용자' ? copy.fallback : saved
   return <section className={styles.disclosure} aria-label={copy.heading} aria-busy={busy}>
     <strong>{copy.heading} · v{version}</strong>
     <p>{copy.audience}</p>
@@ -36,15 +36,15 @@ export function RankingDisclosure({ displayName, version, busy, onAgree, onCance
   </section>
 }
 
-export function RankingVisibilityPreference({ displayName, nicknameChanged, onExpired }: {
-  displayName: string | null
+export function RankingVisibilityPreference({ viewer, nicknameChanged, onExpired }: {
+  viewer: RankingViewer
   nicknameChanged: boolean
   onExpired: () => void
 }) {
   const copy = rankingConsentText(useLocale()), t = useMessages()
   const [state, setState] = useState<RankingConsent | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [error, setError] = useState<'unavailable' | 'failed' | null>(null)
+  const [error, setError] = useState<'unavailable' | 'failed' | 'changed' | null>(null)
   const [review, setReview] = useState(false)
   const [saving, setSaving] = useState(false)
   const active = useRef(false)
@@ -67,12 +67,12 @@ export function RankingVisibilityPreference({ displayName, nicknameChanged, onEx
     if (!state || saving || (enabled && (!review || nicknameChanged))) return
     setSaving(true)
     try {
-      const result = await setRankingConsent(enabled, state.version)
+      const result = await setRankingConsent(enabled, state.version, viewer)
       if (active.current) setState(result)
     } catch (reason) {
       if (!active.current) return
       if (reason instanceof AuthExpiredError) onExpired()
-      else { setState(null); setError('failed') }
+      else { setState(null); setError(reason instanceof RankingConsentChangedError ? 'changed' : 'failed') }
     } finally {
       if (active.current) { setReview(false); setSaving(false) }
     }
@@ -84,10 +84,10 @@ export function RankingVisibilityPreference({ displayName, nicknameChanged, onEx
   return <VisibilitySetting title={copy.title} help={help} checked={state?.enabled}
     busy={saving || (!state && !error)}
     onToggle={() => state?.enabled ? void save(false) : setReview(true)}>
-    {error && <button className={styles.review} type="button" onClick={() => { setError(null); setAttempt(attempt + 1) }}>{t('common.retry')}</button>}
+    {error && error !== 'changed' && <button className={styles.review} type="button" onClick={() => { setError(null); setAttempt(attempt + 1) }}>{t('common.retry')}</button>}
     {pending && !review && <button className={styles.review} type="button" disabled={saving} onClick={() => setReview(true)}>{copy.review}</button>}
     {state && review && (nicknameChanged ? <p role="status" className={styles.unsaved}>{copy.saveFirst}</p>
-      : <RankingDisclosure displayName={displayName} version={state.version} busy={saving}
+      : <RankingDisclosure displayName={viewer.displayName} version={state.version} busy={saving}
           onAgree={() => void save(true)} onCancel={() => setReview(false)} />)}
   </VisibilitySetting>
 }

@@ -21,14 +21,17 @@ export function createSessionReader(refreshUrl: string, request: typeof fetch = 
     }
   }
 
-  return async function read(url: string): Promise<Response> {
+  return async function read(url: string, signal?: AbortSignal): Promise<Response> {
     const startedAtGeneration = generation
     const options: RequestInit = { method: 'GET', credentials: 'include', cache: 'no-store' }
+    if (signal) options.signal = signal
     const response = await request(url, options)
     if (response.status !== 401) return response
+    signal?.throwIfAborted()
 
     // A concurrent read may already have refreshed while this 401 was in flight.
     if (startedAtGeneration === generation && !await refresh()) return response
+    signal?.throwIfAborted()
     return request(url, options)
   }
 }

@@ -10,7 +10,7 @@ async function read(query: string, path: string, signal: AbortSignal, signedIn =
     if (response.status !== 404) throw new Error('Home preview unavailable')
   }
   const url = createApiUrl(path)
-  const response = signedIn ? await fetchSessionRead(url) : await fetch(url, options)
+  const response = signedIn ? await fetchSessionRead(url, signal) : await fetch(url, options)
   if (!response.ok) throw new Error('Home list unavailable')
   return { data: await response.json(), preview: false }
 }

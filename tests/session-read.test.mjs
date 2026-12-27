@@ -34,6 +34,19 @@ test('expired access refreshes once and retries the original GET once', async ()
   assert.ok(calls.every((call) => call.credentials === 'include' && call.cache === 'no-store'))
 })
 
+test('cancelled reads do not trigger a session refresh or another request', async () => {
+  const controller = new AbortController()
+  let calls = 0
+  const read = createSessionReader('/refresh', async (_url, init) => {
+    calls++
+    assert.equal(init.signal, controller.signal)
+    controller.abort()
+    return response(401)
+  })
+  await assert.rejects(read('/ranking', controller.signal), { name: 'AbortError' })
+  assert.equal(calls, 1)
+})
+
 test('repeated 401 stops after one replay', async () => {
   const { read, calls } = fixture([401, 204, 401])
   assert.equal((await read('/reports')).status, 401)
