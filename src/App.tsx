@@ -16,7 +16,7 @@ import { createDetailFallback } from './lib/detailFallback'
 import { createMapRequestCoalescer } from './lib/mapRequestCoalescer'
 import { createMapAccountScope } from './lib/mapAccountScope'
 import { createMapViewportClient } from './lib/mapViewportSourceCache'
-import { createCompactViewportClient, MAP_LIST_PAGE_SIZE, type MapViewport } from './lib/mapViewport'
+import { createCompactViewportClient, MAP_LIST_PAGE_SIZE, MAX_LIST_ZOOM_LEVEL, type MapViewport } from './lib/mapViewport'
 import { createMapMarkerLayer, type MarkerBinding } from './lib/mapMarkerLayer'
 import { fetchMapSourceCells } from './api/mapSourceCells'
 import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, focusSearchPlace, relayoutPreservingCenter } from './lib/mapInteraction'
@@ -25,6 +25,7 @@ import { MapAreaRows } from './components/MapAreaRows'
 import { ProfileMenu } from './components/ProfileMenu'
 import { PrimaryNavigation } from './components/PrimaryNavigation'
 import { HeaderIcon } from './components/HeaderIcon'
+import { HeaderLoginPlaceholder } from './components/HeaderLoginPlaceholder'
 import { SiteFooter } from './components/SiteFooter'
 import { LanguageSelector } from './components/LanguageSelector'
 import { toiletTypeLabel } from './i18n/facilityLabels'
@@ -74,6 +75,7 @@ import type { LikedToilet } from './lib/toiletEngagement'
 import { groupToiletsByCoordinate, representativeToilet, type ToiletMapItem, type MapPoint } from './lib/toiletGrouping'
 import type { MapRouteData } from './components/mapRouteContext'
 import { DESKTOP_LAYOUT_QUERY } from './lib/responsiveLayout'
+import { clusterScreenPoints } from './lib/mapScreenClusters'
 import { mobileReportFocus } from './lib/accountNavigation'
 import { resolveDistanceReference, type DistanceSource } from './lib/distanceReference'
 import { calculateDistanceInMeters, formatDistance, initialPageHint, orderMapListByDistance } from './lib/mapListOrder'
@@ -89,8 +91,6 @@ import { localizeToiletDetail, localizeToiletMapItem, localizeToiletMapSearch } 
 const toiletMarkerLogo = '/toilet-marker-logo.svg'
 const GrowthAwardNotifications = lazy(() => import('./components/growth/GrowthAwardNotifications').then(module => ({ default: module.GrowthAwardNotifications })))
 
-const CLUSTER_GRID_SIZE = 84
-const MAX_LIST_ZOOM_LEVEL = 6
 const MAP_FILTERS_ENABLED = process.env.NEXT_PUBLIC_MAP_FILTERS_ENABLED === 'true'
 
 type SelectedToilet = ToiletMapItem
@@ -148,27 +148,10 @@ function sortCoordinateGroupToilets(toilets: ToiletMapItem[]) {
 }
 
 function groupPointsByScreenGrid(map: MapInstance, points: MapPoint[]) {
-  const groups = new Map<string, MapPoint[]>()
   const projection = map.getProjection()
-
-  for (const point of points) {
-    const projected = projection.pointFromCoords(createMapCoordinate(map, point.latitude, point.longitude))
-    const key = `${Math.floor(projected.x / CLUSTER_GRID_SIZE)}:${Math.floor(projected.y / CLUSTER_GRID_SIZE)}`
-    const current = groups.get(key)
-    if (current) current.push(point)
-    else groups.set(key, [point])
-  }
-
-  return [...groups.values()].map((items): MapPoint => {
-    if (items.length === 1) return items[0]
-
-    const count = items.reduce((total, point) => total + point.count, 0)
-    return {
-      latitude: items.reduce((total, point) => total + (point.latitude * point.count), 0) / count,
-      longitude: items.reduce((total, point) => total + (point.longitude * point.count), 0) / count,
-      count,
-    }
-  })
+  const mobile = !window.matchMedia(DESKTOP_LAYOUT_QUERY).matches
+  return clusterScreenPoints(points, map.getLevel(), mobile,
+    point => projection.pointFromCoords(createMapCoordinate(map, point.latitude, point.longitude)))
 }
 
 function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash = '' }: { route: MapRouteData; onNavigate: (id: number | null) => void; onMounted: () => void; onLocaleChange: (locale: Locale, id: number | null) => void; testToiletHash?: string }) {
@@ -1037,7 +1020,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     const style = mapLocale.current + (compact ? '-compact' : shouldShowToiletName ? '-named' : '-plain')
     const added = markerLayer.update(displayPoints, style, response.loadGroups, (binding: MarkerBinding) => {
       const point = binding.point
-      if (point.count > 1) {
+      if (point.count > 1 || point.id == null) {
         const content = document.createElement('button')
         const isCoordinateGroup = point.toilets != null
         const isNamedCoordinateGroup = isCoordinateGroup && Boolean(point.displayGroupName)
@@ -1329,7 +1312,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     mapLoadTimerRef.current = window.setTimeout(() => {
       markMapTiming('viewport-refresh')
       void loadMapArea('idle')
-    }, 180)
+    }, 64)
   }, [loadMapArea])
 
   const updateCurrentLocation = useCallback((coordinates: Coordinates, shouldCenterMap: boolean, instant = false) => {
@@ -1851,7 +1834,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         <div className="topbar-inner">
         {route.path === localizedPublicPath('/map', locale) && <h1 className="sr-only">{t('map.title')}</h1>}
         <a className="brand" href={localizedPublicPath('/', locale)!} aria-label={t('map.home')}><BrandWordmark locale={locale} /></a>
-        <span className="subtitle">{t('map.subtitle')}</span>
         <div className="place-search">
           <label className="sr-only" htmlFor="place-search-input">{t('map.search')}</label>
           <input
@@ -1890,12 +1872,12 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         </div>
         {isDesktop && <PrimaryNavigation className="desktop-primary-nav" active="map" regionsPrefetch={false} />}
         {!isDesktop && <div className="mobile-header-actions">
-          {!isAuthLoading && !authProfile && <button type="button" className="auth-button" onClick={() => setMobileTab('account')}>{t('auth.login')}</button>}
+          {isAuthLoading ? <HeaderLoginPlaceholder label={t('auth.login')} /> : !authProfile && <button type="button" className="auth-button" onClick={() => setMobileTab('account')}>{t('auth.login')}</button>}
           {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => onLocaleChange(next, testToilet ? null : selectedToilet?.id ?? expandedCoordinateToilet?.id ?? null)} />}
         </div>}
         {isDesktop && <div className="desktop-header-actions">
           <NotificationMenu owner={authProfile?.userId ?? null} open={isNotificationsOpen} onOpenChange={setIsNotificationsOpen} unread={unreadNotificationCount} onLogin={() => { setLoginPurpose('general'); setIsLoginDialogOpen(true) }} onCountChange={refreshNotificationCount} onSessionExpired={handleSessionExpired} onOpenReport={showReportHistory} />
-          {isAuthLoading ? <span className="auth-status">{t('map.checking')}</span> : authProfile ? <ProfileMenu profile={authProfile} onLogout={handleLogout} /> : <button type="button" className="header-account-button" onClick={() => { setLoginPurpose('general'); setIsLoginDialogOpen(true) }}><HeaderIcon name="account" /><span>{t('auth.login')}</span></button>}
+          {isAuthLoading ? <HeaderLoginPlaceholder label={t('auth.login')} /> : authProfile ? <ProfileMenu profile={authProfile} onLogout={handleLogout} /> : <button type="button" className="header-account-button" onClick={() => { setLoginPurpose('general'); setIsLoginDialogOpen(true) }}><HeaderIcon name="account" /><span>{t('auth.login')}</span></button>}
           {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => onLocaleChange(next, testToilet ? null : selectedToilet?.id ?? expandedCoordinateToilet?.id ?? null)} />}
         </div>}
         </div>

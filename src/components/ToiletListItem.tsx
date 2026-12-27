@@ -4,13 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocale, useMessages } from '../i18n/context'
 import { toiletTypeLabel } from '../i18n/facilityLabels'
 import { publicReviewSummaries } from '../api/publicReviewSummaries'
-import type { ReviewRowPolicy } from '../lib/listReviewCache'
 import type { ListReviewSummary } from '../lib/reviewApi'
 import { PUBLIC_REVIEW_API_ENABLED } from '../lib/publicReviewPrefetch'
 
-export function ToiletListItem({ id, name, type, count, distance, active, onSelect, distanceBelow = false, reviewPolicy = 'standard' }: {
+export function ToiletListItem({ id, name, type, count, distance, active, onSelect, distanceBelow = false }: {
   id: number; name: string; type?: string; count: number; distance: string; active: boolean; onSelect: () => void; distanceBelow?: boolean
-  reviewPolicy?: ReviewRowPolicy
 }) {
   const t = useMessages(), locale = useLocale(), root = useRef<HTMLButtonElement>(null)
   const [summary, setSummary] = useState<{ id: number; value: ListReviewSummary } | null>(null)
@@ -24,12 +22,12 @@ export function ToiletListItem({ id, name, type, count, distance, active, onSele
       unsubscribe = undefined
       // Scrolling past a row must not fetch its review summary.
       if (entry.isIntersecting) timer = setTimeout(() => {
-        unsubscribe = publicReviewSummaries.watch(id, value => setSummary(value && { id, value }), reviewPolicy)
+        unsubscribe = publicReviewSummaries.watch(id, value => setSummary(value && { id, value }))
       }, 180)
     })
     observer.observe(root.current)
     return () => { active = false; observer.disconnect(); clearTimeout(timer); unsubscribe?.() }
-  }, [id, count, reviewPolicy])
+  }, [id, count])
   const review = summary?.id === id && count === 1 ? summary.value : null
   const rating = review?.averageRating ?? review?.rating
   const tone = type?.includes('개방') ? 'is-open' : type?.includes('제보') ? 'is-reported' : 'is-public'

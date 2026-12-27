@@ -7,10 +7,23 @@ const source = async path => readFile(new URL(path, import.meta.url), 'utf8')
 
 test('mobile search has no focus-dependent expansion and clears focus state on blur', async () => {
   const app = await source('../src/App.tsx')
-  const css = await source('../src/components/mobile-navigation.css')
+  const css = await source('../src/components/mobile-navigation.css') + await source('../src/components/site-chrome.css')
   assert.doesNotMatch(app + css, /is-mobile-searching|mobile-search-close/)
   assert.match(app, /onBlur=\{\(\) => setIsPlaceSearchFocused\(false\)\}/)
   assert.match(css, /place-search-input\s*\{[^}]*font-size: 16px/)
+})
+
+test('home, map startup and interactive map share header dimensions regardless of CSS load order', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  const map = await source('../src/App.css')
+  const mobile = await source('../src/components/mobile-navigation.css')
+  assert.match(chrome, /\.topbar-inner, \.site-topbar-inner\s*\{[^}]*max-width: 1200px;[^}]*min-height: 72px;/)
+  assert.match(chrome, /\.site-topbar, \.has-mobile-navigation \.topbar\s*\{[^}]*height: 60px;/)
+  assert.doesNotMatch(map, /\.(?:topbar|topbar-inner|desktop-primary-nav|header-account-button|notification-button)\b/)
+  assert.doesNotMatch(mobile, /\.has-mobile-navigation \.topbar(?:-inner)?\s*\{/)
+  for (const file of ['App', 'components/SiteHeader', 'components/MapStartup']) {
+    assert.match(await source('../src/' + file + '.tsx'), /<HeaderLoginPlaceholder label=\{t\('auth.login'\)\}/)
+  }
 })
 
 test('all mobile map sheets reserve the same upper control area', async () => {

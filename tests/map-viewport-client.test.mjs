@@ -9,6 +9,36 @@ const signal = new AbortController().signal
 const marker = ([id, latitude, longitude]) => ({ id, latitude, longitude, name: String(id) })
 const unexpected = () => assert.fail('Unexpected fallback')
 
+test('city views request only bounded aggregate counts and keep the real display level', async t => {
+  t.mock.method(globalThis, 'fetch', unexpected)
+  for (const zoom of [7, 8, 9, 10, 11]) {
+    const params = { ...query, zoom, includeList: false, filterFlags: 0 }
+    const clusters = [{ latitude: 37.56, longitude: 127, count: 512 }]
+    const response = await fetchMapViewport(params, signal, async input => {
+      assert.deepEqual(input, { ...params, zoom: Math.max(10, zoom) })
+      return { clusters, toilets: [], meta: { map_level: input.zoom, display_type: 'CLUSTER', total_count: 512, result_count: 1 } }
+    })
+    assert.equal(response.meta.map_level, zoom)
+    assert.equal(response.meta.total_count, 512)
+    assert.deepEqual(response.clusters, clusters)
+    assert.equal(response.loadGroups, undefined)
+  }
+})
+
+test('lists, closer mobile maps, filters and likes never switch to public city counts', async t => {
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/map-viewport')
+    requests.push(JSON.parse(options.body))
+    return Response.json({ points: [], toilets: [] })
+  })
+  const city = { ...query, zoom: 7, includeList: false, filterFlags: 0 }
+  const variants = [{ ...city, includeList: true }, { ...city, zoom: 6 }, { ...city, filterFlags: 1 }, { ...city, likedIds: [1] }]
+  for (const params of variants) await fetchMapViewport(params, signal, unexpected)
+  await fetchMapViewport({ ...city, likedIds: [] }, signal, unexpected)
+  assert.deepEqual(requests, variants)
+})
+
 test('512 visible points fetch no details, then only 20 summaries in local distance order per page', async t => {
   const requests = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {

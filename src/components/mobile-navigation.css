@@ -49,13 +49,6 @@
 @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) {
   .has-mobile-navigation { height: 100svh; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; }
   .has-mobile-navigation .map { min-height: 0; }
-  .has-mobile-navigation .topbar { z-index: 20; height: 60px; min-height: 0; padding: 8px 12px; border-bottom-color: #edf0ee; }
-  .has-mobile-navigation .topbar-inner { display: flex; width: 100%; align-items: center; gap: 10px; }
-  .has-mobile-navigation .topbar .brand { flex: 0 0 auto; font-size: 26px; }
-  .has-mobile-navigation .place-search { min-width: 0; flex: 1; width: auto; margin: 0; }
-  .has-mobile-navigation .place-search-input { height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 14px; background: #f2f5f3; color: #334039; font-size: 16px; letter-spacing: -.5px; box-shadow: none; }
-  .has-mobile-navigation .place-search-input:focus { border-color: #abcbb7; outline: none; background: #f7faf8; }
-  .has-mobile-navigation .place-search-input::placeholder { color: #7c8780; font-size: 13px; }
   .has-mobile-navigation.is-mobile-page { grid-template-rows: minmax(0, 1fr) auto; padding-top: env(safe-area-inset-top, 0px); background: #fff; }
   .has-mobile-navigation.is-mobile-page .topbar { display: none; }
   .mobile-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }

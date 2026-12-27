@@ -2,6 +2,8 @@ import type { Locale } from '../i18n/locale'
 import { message } from '../i18n/messages'
 import { localizedPublicPath } from '../i18n/routes'
 import { BrandWordmark } from './BrandWordmark'
+import { ENGLISH_UI_ENABLED } from '../i18n/feature'
+import { HeaderLoginPlaceholder } from './HeaderLoginPlaceholder'
 import { HeaderIcon } from './HeaderIcon'
 import { SiteFooter } from './SiteFooter'
 import { regionText } from './regions/regionText'
@@ -28,7 +30,11 @@ export function MapStartup({ locale }: { locale: Locale }) {
         <a href={map} aria-current="page"><span className="primary-navigation-icon"><HeaderIcon name="map" /></span>{t('nav.map')}</a>
         <a href={regions}><span className="primary-navigation-icon"><HeaderIcon name="regions" /></span>{regionText(locale).regions}</a>
       </nav>
-      <div className="map-startup-account" aria-hidden="true"><span /><i /></div>
+      <div className="site-header-actions map-startup-account" aria-hidden="true">
+        <i className="header-notifications" />
+        <HeaderLoginPlaceholder label={t('auth.login')} />
+        {ENGLISH_UI_ENABLED && <i />}
+      </div>
     </div></header>
     <section className="map-section" aria-label={t('map.title')}><MapLoadingState locale={locale} /></section>
     <SiteFooter />

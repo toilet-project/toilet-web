@@ -6,6 +6,8 @@ import { createCompactSummaries, indexCompactGroups, MAX_COMPACT_SUMMARY_ROWS, t
 import { groupToiletsByCoordinate, type MapPoint } from './toiletGrouping.ts'
 
 export const MAP_LIST_PAGE_SIZE = 20
+export const MAX_LIST_ZOOM_LEVEL = 6
+const FINEST_CLUSTER_LEVEL = 10
 
 type Query = Parameters<typeof fetchToiletsInBounds>[0] & { firstPage?: InitialPageHint }
 type Payload = { points: Point[]; toilets: ToiletMapItemResponse[] }
@@ -145,7 +147,15 @@ export function createCompactViewportClient({ now = Date.now }: { now?: () => nu
     const { lifetime, summaries, read } = scope
     const active = AbortSignal.any([signal, lifetime.signal])
     active.throwIfAborted()
-    if (!Number.isInteger(zoom) || zoom < 1 || zoom >= 10 || !cellsForBounds(bounds)) return fallback(input, active)
+    if (!Number.isInteger(zoom) || zoom < 1 || zoom >= FINEST_CLUSTER_LEVEL) return fallback(input, active)
+    // Above the list cutoff the public map needs counts only. Clip the finest
+    // server bins to the real bounds, then merge in screen space at the actual zoom.
+    if (zoom > MAX_LIST_ZOOM_LEVEL && !input.includeList && (input.filterFlags ?? 0) === 0 && input.likedIds === undefined) {
+      const overview = await fallback({ ...input, zoom: FINEST_CLUSTER_LEVEL }, active)
+      active.throwIfAborted()
+      return { ...overview, meta: { ...overview.meta, map_level: zoom } }
+    }
+    if (!cellsForBounds(bounds)) return fallback(input, active)
     if (input.likedIds?.length === 0)
       return { meta: { map_level: zoom, display_type: 'MARKER', total_count: 0, result_count: 0 }, toilets: [], clusters: [] }
     const query = { ...input, likedIds: input.likedIds?.slice() }

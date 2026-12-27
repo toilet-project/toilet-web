@@ -43,68 +43,28 @@ function enableFrames(t) {
   return async () => { t.mock.timers.tick(16); await tick() }
 }
 
-test('a single visible map row uses the batch endpoint and detail still loads the full summary', async t => {
+test('visible map rows show ratings before a click even without the batch API and reuse them on selection', async t => {
   const flush = enableFrames(t)
-  const batches = [], details = [], updates = []
-  const cache = createListReviewCache(async id => { details.push(id); return value }, Date.now, async ids => {
-    batches.push(ids)
-    return new Map(ids.map(id => [id, row]))
-  })
-  cache.watch(1, item => updates.push(item), 'batch-only')
-  cache.watch(2, () => {}, 'batch-only')()
+  const singles = [], batches = [], first = [], second = []
+  const empty = { ...value, count: 0, rating: null, averageRating: null }
+  const cache = createListReviewCache(async id => {
+    singles.push(id)
+    return id === 1 ? value : empty
+  }, Date.now, async ids => { batches.push(ids); return null })
+  const stop = cache.watch(1, item => first.push(item))
+  cache.watch(2, item => second.push(item))
+  cache.watch(3, () => {})()
   await flush()
-  assert.deepEqual(batches, [[1]])
-  assert.deepEqual(details, [])
-  assert.deepEqual(updates, [null, row])
-  cache.invalidate(1)
+  assert.deepEqual(batches, [[1, 2]])
+  assert.deepEqual(singles, [1, 2])
+  assert.deepEqual(first, [null, value])
+  assert.deepEqual(second, [null, empty])
+  stop()
+  cache.watch(1, item => first.push(item))
   await flush()
-  assert.deepEqual(batches, [[1], [1]])
-  assert.deepEqual(details, [])
+  assert.equal(first.at(-1), value)
   assert.equal(await cache.get(1), value)
-  assert.deepEqual(details, [1])
-  assert.equal(updates.at(-1), value)
-})
-
-test('an unsupported batch leaves map rows subscribed to cached and clicked results without singles', async t => {
-  const flush = enableFrames(t)
-  const singles = [], batches = [], updates = []
-  const cache = createListReviewCache(async id => { singles.push(id); return value }, Date.now, async ids => {
-    batches.push(ids)
-    return null
-  })
-  cache.watch(1, item => updates.push(item), 'batch-only')
-  cache.watch(2, () => {}, 'batch-only')
-  cache.watch(3, () => {}) // Non-map lists retain their fallback.
-  await flush()
-  cache.watch(4, () => {}, 'batch-only')
-  cache.invalidate(1)
-  await flush()
-  assert.deepEqual(batches, [[1, 2, 3]])
-  assert.deepEqual(singles, [3])
-  assert.deepEqual(updates, [null, null])
-  assert.equal(await cache.get(1), value)
-  assert.equal(updates.at(-1), value)
-  cache.watch(1, item => updates.push(item), 'batch-only')
-  await flush()
-  assert.equal(updates.at(-1), value)
-  assert.deepEqual(singles, [3, 1])
-})
-
-test('leaving only a map subscriber cancels a queued fallback while an explicit click keeps it alive', async t => {
-  const flush = enableFrames(t)
-  const started = [], first = Promise.withResolvers()
-  const cache = createListReviewCache(id => { started.push(id); return first.promise })
-  for (const id of [1, 2, 3]) cache.watch(id, () => {})
-  const stopFourth = cache.watch(4, () => {})
-  const stopFifth = cache.watch(5, () => {})
-  for (const id of [4, 5, 6]) cache.watch(id, () => {}, 'batch-only')
-  await flush()
-  stopFourth()
-  stopFifth()
-  const click = cache.get(5)
-  first.resolve(value)
-  await click
-  assert.deepEqual(started, [1, 2, 3, 5])
+  assert.deepEqual(singles, [1, 2])
 })
 
 test('visible rows share one anonymous batch, cap it at 20 and do not re-request omitted IDs', async t => {

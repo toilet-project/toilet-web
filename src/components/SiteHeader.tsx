@@ -12,6 +12,7 @@ import { LanguageSelector } from './LanguageSelector'
 import { BrandWordmark } from './BrandWordmark'
 import { ProfileMenu } from './ProfileMenu'
 import { PrimaryNavigation } from './PrimaryNavigation'
+import { HeaderLoginPlaceholder } from './HeaderLoginPlaceholder'
 import { HeaderIcon } from './HeaderIcon'
 import { NotificationMenu } from './NotificationMenu'
 import { regionText } from './regions/regionText'
@@ -61,7 +62,7 @@ export function SiteHeader({ path, languagePaths }: { path: string; languagePath
       <PrimaryNavigation className="site-header-links" active={path.startsWith('/regions') ? 'regions' : undefined} />
       <div className="site-header-actions">
         <NotificationMenu owner={profile?.userId ?? null} open={notificationsOpen} onOpenChange={setNotificationsOpen} unread={profile ? unread : 0} onLogin={() => router.push(account)} onCountChange={() => setNotificationVersion(value => value + 1)} onSessionExpired={() => { setProfile(null); setUnread(0) }} onOpenReport={id => router.push(`${account}?view=reports&report=${id}`)} />
-        {ready && (profile ? <ProfileMenu profile={profile} onLogout={() => { void logout().then(() => { setProfile(null); router.push(home) }) }} /> : <Link className="site-header-login" href={account} prefetch={false}><HeaderIcon name="account" /><span>{t('auth.login')}</span></Link>)}
+        {!ready ? <HeaderLoginPlaceholder label={t('auth.login')} /> : profile ? <ProfileMenu profile={profile} onLogout={() => { void logout().then(() => { setProfile(null); router.push(home) }) }} /> : <Link className="site-header-login" href={account} prefetch={false}><HeaderIcon name="account" /><span>{t('auth.login')}</span></Link>}
         {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => {
           const target = languagePaths?.[next] ?? localizedPublicPath(path, next) ?? localizedPublicPath('/', next)!
           // NAVER fixes label language when its SDK loads; switching it in-place leaves this map blank.
