@@ -5,8 +5,8 @@ import { searchPlaces } from './placeSearch'
 import { createPlaceSearchRequest } from './placeSearchRequest'
 import type { PlaceSearchResult } from './placeSearchTypes'
 
-export function usePlaceSearch(locale: Locale, initialQuery: string) {
-  const [placeSearchKeyword, setPlaceSearchKeyword] = useState(initialQuery)
+export function usePlaceSearch(locale: Locale, initialQuery: string, selectedName = '') {
+  const [placeSearchKeyword, setPlaceSearchKeyword] = useState(initialQuery || selectedName)
   const [placeSearchResults, setPlaceSearchResults] = useState<PlaceSearchResult[]>([])
   const [placeSearchMessage, setPlaceSearchMessage] = useState<string | null>(null)
   const [isPlaceSearching, setIsPlaceSearching] = useState(false)
@@ -60,6 +60,7 @@ export function usePlaceSearch(locale: Locale, initialQuery: string) {
         const places = await searchPlaces(keyword, locale, request.signal)
         if (!request.isCurrent()) return
         setPlaceSearchResults(places)
+        setActivePlaceSearchIndex(places.length ? 0 : -1)
         setPlaceSearchMessage(places.length === 0 ? '검색 결과가 없습니다.' : null)
         trackEvent('toilet_search', {
           query_kind: /\d|로|길/.test(keyword) ? 'address' : 'place',

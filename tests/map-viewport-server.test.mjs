@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { POST } from '../src/app/api/map-viewport/route.ts'
+import { mapViewportResponse } from '../src/server/mapViewportHandler.ts'
 import { cellBounds, cellKey } from '../src/lib/mapCells.ts'
 import { MAP_LIST_PAGE_SIZE } from '../src/lib/mapViewport.ts'
 import { initialPageHint, SEOUL_STATION } from '../src/lib/mapListOrder.ts'
@@ -40,6 +41,41 @@ async function publicBucket(markers) {
   bucket.put = async () => { throw new Error('Unexpected write of viewport data') }
   return bucket
 }
+
+test('direct viewport uses only Worker bindings and keeps Next security and privacy headers', async t => {
+  const { default: config } = await import('../next.config.ts')
+  const { headers } = (await config.headers()).find(rule => rule.source === '/:path*')
+  const bindings = { SITE_INDEXABLE: 'true', MAP_FILTERS_ENABLED: 'true', CACHE_RUNTIME: 'workers',
+    MAP_CELL_POINTS_ENABLED: 'true', TOILET_API_ORIGIN: 'https://origin.example' }
+  const calls = []
+  const bucket = await publicBucket([marker(1), marker(2)])
+  const send = async (env, body = { ...query, includeList: false }, extra = {}) => {
+    const response = await mapViewportResponse(new Request('https://preview.geupddong.com/api/map-viewport', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(body),
+    }), env, () => ({ bucket }))
+    for (const { key, value } of headers) assert.equal(response.headers.get(key), value)
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow')
+    return response
+  }
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([new URL(url).origin, new URL(url).pathname, new Headers(options.headers).has('X-Map-Preview-Key')])
+    return Response.json([[1, 37.52, 127.02, 7]], { headers: { 'X-Map-Filter-Schema': '3', 'X-Map-Point-Count': '1' } })
+  })
+  assert.equal((await send({})).status, 404)
+  assert.equal((await send(bindings, query, { Origin: 'https://other.example' })).status, 403)
+  assert.equal((await send(bindings, { ...query, groups: [] })).status, 400)
+  assert.equal(bucket.reads.length, 0)
+  const live = await send(bindings)
+  assert.equal(live.status, 200)
+  assert.equal(live.headers.has('Server-Timing'), false)
+  assert.deepEqual(await live.json(), { points: [point(marker(1))], toilets: [] })
+  const preview = await send({ ...bindings, SITE_INDEXABLE: 'false' }, { ...query, includeList: false, likedIds: [2] })
+  assert.equal(preview.status, 200)
+  assert.equal(preview.headers.has('Server-Timing'), true)
+  assert.deepEqual(await preview.json(), { points: [point(marker(2))], toilets: [] })
+  assert.deepEqual(calls, [['https://origin.example', '/api/v1/toilets/map-cell-points', false]])
+})
 
 test('bounded viewports and group tuples reject malformed, duplicate and out-of-view input', () => {
   const valid = point(marker(1))

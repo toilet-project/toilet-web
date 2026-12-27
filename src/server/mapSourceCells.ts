@@ -11,7 +11,7 @@ export const MAP_SOURCE_PREVIEW_FRESH_MS = 60_000
 
 // Complete live API facts cannot share the preview-enriched filter namespace:
 // an older preview snapshot deliberately excludes new or moved public markers.
-export function mapSourceCellBucket(bucket: R2BucketLike): R2BucketLike {
+export function mapSourceCellBucket(bucket: R2BucketLike, isPreview = process.env.SITE_INDEXABLE === 'false'): R2BucketLike {
   const key = (original: string) => {
     if (!original.startsWith('map-cells/v1/')) throw new Error('Invalid source cell key')
     return original.replace('map-cells/v1/', 'map-source-cells/v1/')
@@ -27,7 +27,7 @@ export function mapSourceCellBucket(bucket: R2BucketLike): R2BucketLike {
         // Preview has its own bucket and may not receive production outbox events.
         // Expire only these complete source bodies, retaining the persisted etag
         // so the existing lease/CAS algorithm still arbitrates concurrent refreshes.
-        if (process.env.SITE_INDEXABLE === 'false' && Number.isSafeInteger(value?.storedAt)
+        if (isPreview && Number.isSafeInteger(value?.storedAt)
           && value.storedAt! + MAP_SOURCE_PREVIEW_FRESH_MS <= Date.now()) {
           if (value.state === 'data') return { ...value, state: 'invalidated', data: undefined } as T
           if (value.state === 'loading') return { ...value, data: undefined } as T
@@ -59,6 +59,7 @@ export function parseMapSourceCellsInput(value: unknown): MapCell[] | null {
 }
 
 export type MapSourceReadOptions = {
+  isPreview?: boolean
   pointsOnly?: boolean
   fetchBatch?: typeof fetchMapCellBatch
   pointCache?: PointCacheOptions
@@ -82,7 +83,7 @@ export async function readMapSourceRecords(bucket: R2BucketLike, cells: MapCell[
   }
   let originReads = 0
   const results = await readThroughMapCells({
-    bucket: mapSourceCellBucket(bucket), cells, validateAfterRead: true,
+    bucket: mapSourceCellBucket(bucket, options.isPreview), cells, validateAfterRead: true,
     canBatch: range => range.length > 1 && canBatchMapCells(range, false),
     fetchRectangle: fetchBatch && cells.length > 1 && cells.length <= 6 ? async range => {
       originReads++

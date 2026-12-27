@@ -100,7 +100,7 @@ test('fast GPS avoids a default read while a pending permission has a bounded wa
 
 test('map resume refreshes GPS without moving the saved camera and cannot await permissions indefinitely', async () => {
   const source = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
-  assert.match(source, /usePlaceSearch\(locale, initialSearch\.keyword\)/)
+  assert.match(source, /usePlaceSearch\(locale, initialSearch\.keyword, initialPlace\?\.name\)/)
   assert.match(source, /!initialSearch\.requested [^\n]*\{\s*centering = moveToCurrentLocation\(true, false, true\)/)
   assert.match(source, /initialSearch\.nearby[\s\S]*url\.searchParams\.delete\('nearby'\)[\s\S]*window\.history\.replaceState[\s\S]*centering = moveToCurrentLocation\(false, false, true\)/)
   assert.doesNotMatch(source, /await navigator\.permissions\.query/)

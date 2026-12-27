@@ -5,6 +5,7 @@ import { reportPreviewResponse } from './report-preview-proxy.mjs'
 import { placeSearchResponse } from './place-search-worker.mjs'
 import { mapProviderConfigResponse } from './map-provider-worker.mjs'
 import { regionMarkersResponse } from './region-markers-worker.ts'
+import { mapViewportResponse } from './src/server/mapViewportHandler.ts'
 import { runScheduledIndexNow } from './indexnow-dispatch.mjs'
 import { withHomeServerTiming } from './home-server-timing.mjs'
 
@@ -13,6 +14,12 @@ export default {
     ctx.waitUntil(runScheduledIndexNow(env, request => handler.fetch(request, env, ctx)))
   },
   async fetch(request, env, ctx) {
+    if (request.method === 'POST' && new URL(request.url).pathname === '/api/map-viewport') {
+      return mapViewportResponse(request, env, () => ({
+        bucket: env.PUBLIC_TOILET_DATA_CACHE_R2,
+        waitUntil: job => ctx.waitUntil(job),
+      }))
+    }
     const reportPreview = await reportPreviewResponse(request, env)
     if (reportPreview) return reportPreview
     const regionMarkers = await regionMarkersResponse(request, env)

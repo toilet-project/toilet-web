@@ -110,8 +110,10 @@ export function sanitizeMapCellOriginResponse(value: unknown, cell: MapCell, poi
   })
 }
 
-export async function fetchMapCellOrigin(cell: MapCell): Promise<ToiletMapItemResponse[]> {
-  const origin = process.env.TOILET_API_ORIGIN ?? 'https://api.geupddong.com'
+export const DEFAULT_MAP_API_ORIGIN = 'https://api.geupddong.com'
+
+export async function fetchMapCellOrigin(cell: MapCell,
+  origin = process.env.TOILET_API_ORIGIN ?? DEFAULT_MAP_API_ORIGIN): Promise<ToiletMapItemResponse[]> {
   const bounds = cellBounds(cell)
   const query = new URLSearchParams({ southLat: String(bounds.south), northLat: String(bounds.north),
     westLng: String(bounds.west), eastLng: String(bounds.east) })

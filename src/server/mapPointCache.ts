@@ -26,13 +26,11 @@ export async function invalidatePointCache(bucket: R2BucketLike) {
   if (!saved) throw new Error('Map point cache invalidation failed')
 }
 
-export async function pointCacheOptions(report: PointCacheOptions['report']): Promise<PointCacheOptions | undefined> {
+export async function pointCacheOptions(report: PointCacheOptions['report'], waitUntil: Schedule | undefined,
+  scope: PointCacheOptions['scope']): Promise<PointCacheOptions | undefined> {
+  if (!waitUntil) return
   const cache = await globalThis.caches?.open?.('public-map-points-v1').catch(() => undefined)
-  if (!cache) return
-  const { getCloudflareContext } = await import('@opennextjs/cloudflare')
-  const { ctx } = await getCloudflareContext({ async: true })
-  if (ctx?.waitUntil) return { cache, waitUntil: job => ctx.waitUntil(job), report,
-    scope: process.env.SITE_INDEXABLE === 'false' ? 'preview' : 'production' }
+  if (cache) return { cache, waitUntil, scope, report }
 }
 
 async function lookup(bucket: R2BucketLike, cells: MapCell[], { cache, scope }: PointCacheOptions) {

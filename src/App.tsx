@@ -9,7 +9,7 @@ import { useMapFilterSelection } from './components/useMapFilterSelection'
 import { mapFilterCopy, mapFilterCountLabel } from './i18n/mapFilterCopy'
 
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fetchToiletDetail, fetchToiletsInBounds, type ToiletDetailResponse } from './api/toilets'
 import { createDetailCache } from './lib/detailCache'
 import { createDetailFallback } from './lib/detailFallback'
@@ -54,6 +54,8 @@ import {
   type MapOverlay,
 } from './lib/mapProvider'
 import { usePlaceSearch } from './lib/usePlaceSearch'
+import { PlaceSearchField } from './components/PlaceSearchField'
+import { clearPlaceSelection, selectedPlace } from './lib/placeSelection'
 import { MobilePage, ToiletReportModal, QuickReportModal, MyReportsPanel, AccountDialog, PublicReviews, PolicyConsentModal, AccountRecoveryDialog } from './components/MapLazyPanels'
 import type { PlaceSearchResult } from './lib/placeSearchTypes'
 import { QUICK_REPORTS_ENABLED } from './api/quickReports'
@@ -171,7 +173,18 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const [testToilet] = useState(() => readReviewTestToilet(testToiletHash, REVIEW_DESIGN_PREVIEW))
   const initialDetail = initialRoute.detail ?? testToilet
   const pendingNavigationPath = useRef<string | null | undefined>(undefined)
+  const [initialPlace] = useState(() => typeof window === 'undefined' || initialDetail
+    ? null : selectedPlace(initialRoute.path, window.location.hash))
+  useEffect(() => {
+    if (!initialPlace) return
+    const url = new URL(window.location.href)
+    if (selectedPlace(url.pathname, url.hash) !== initialPlace) return
+    clearPlaceSelection(url.hash)
+    url.hash = ''
+    window.history.replaceState(null, '', url)
+  }, [initialPlace])
   const [initialSearch] = useState(() => {
+    if (initialPlace) return { requested: true, nearby: false, keyword: '', resume: null }
     if (typeof window === 'undefined') return initialMapSearch(initialRoute.path, '', null)
     let saved = null
     try { if (!testToilet) saved = readMapResume(window.sessionStorage, window.location.pathname) }
@@ -234,7 +247,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const [cardHandleGesture] = useState(createCardHandleGesture)
   const [referenceRequestGate] = useState(createReferenceRequestGate)
   const cardScrollRef = useRef<HTMLDivElement>(null)
-  const placeSearchInputRef = useRef<HTMLInputElement>(null)
   const mapLoadTimerRef = useRef<number | undefined>(undefined)
   const [isLoading, setIsLoading] = useState(true)
   const [areaFailed, setAreaFailed] = useState(false)
@@ -324,11 +336,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     currentLocation: Coordinates | null
   } | null>(null)
   const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia(DESKTOP_LAYOUT_QUERY).matches)
-  const {
-    placeSearchKeyword, placeSearchResults, placeSearchMessage, isPlaceSearching,
-    activePlaceSearchIndex, setActivePlaceSearchIndex, setIsPlaceSearchFocused,
-    handlePlaceSearchChange, handlePlaceSearchFocus, selectPlaceSearch, isPlaceSearchResultsOpen,
-  } = usePlaceSearch(locale, initialSearch.keyword)
+  const search = usePlaceSearch(locale, initialSearch.keyword, initialPlace?.name)
+  const { placeSearchKeyword, setIsPlaceSearchFocused } = search
   const [isMobileAreaListOpen, setIsMobileAreaListOpen] = useState(false)
   const isMobileAreaListVisible = isMobileAreaListOpen && !route.detail
   const mobileListVisibleRef = useRef(false)
@@ -658,7 +667,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     return markerGesture.acceptsClick(event.detail)
   }, [markerGesture])
 
-  const updateReferencePoint = useCallback((coordinates: Coordinates, source: DistanceSource = 'point') => {
+  const updateReferencePoint = useCallback((coordinates: Coordinates, source: DistanceSource = 'point', marker: 'pin' | 'search' = 'pin') => {
     const map = mapRef.current
     if (!map) return
 
@@ -673,8 +682,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     referencePointOverlayRef.current = null
     searchLocationOverlayRef.current?.setMap(null)
     searchLocationOverlayRef.current = null
-    // GPS already has the blue current-location marker; do not stack a red pin on it.
-    if (source === 'current-location') return
+    // GPS and a selected search result each have their own marker.
+    if (source === 'current-location' || marker === 'search') return
     const content = document.createElement('div')
     content.className = 'map-reference-marker'
     content.dataset.mapLabel = 'reference'
@@ -1434,28 +1443,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     }
   }, [moveToCurrentLocation, referenceRequestGate, stopCurrentLocationWatch])
 
-  const moveToSearchPlace = useCallback((place: PlaceSearchResult) => {
-    const map = mapRef.current
-    if (!map) return
-
-    const selectedRank = placeSearchResults.findIndex((candidate) => candidate.id === place.id)
-    trackEvent('search_result_select', {
-      rank_bucket: selectedRank <= 0 ? 'first' : selectedRank <= 2 ? 'top3' : 'other',
-    })
-
-    // A search on the map consumes its query without a route request or an extra Back step.
-    // Closing an open or pending detail still uses the router to cancel its transition.
-    const url = new URL(window.location.href)
-    if (url.pathname === localizedPublicPath('/map', locale) && route.path === url.pathname
-      && !selectedToiletRef.current && !groupRef.current && !pendingNavigationPath.current) {
-      clearMapSelection()
-      if (url.searchParams.has('q')) {
-        url.searchParams.delete('q')
-        window.history.replaceState(null, '', url)
-      }
-    } else closeDetailCard()
+  const showSearchPlace = useCallback((map: MapInstance, place: Pick<PlaceSearchResult, 'name' | 'latitude' | 'longitude'>) => {
     const position = createMapCoordinate(map, place.latitude, place.longitude)
-    updateReferencePoint({ latitude: place.latitude, longitude: place.longitude })
     searchLocationOverlayRef.current?.setMap(null)
     const content = document.createElement('div')
     content.className = 'search-place-marker'
@@ -1472,32 +1461,28 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       zIndex: 4,
     })
     searchLocationOverlayRef.current.setMap(map)
-    focusSearchPlace(map, position, () => { void loadMapArea('search') })
-    selectPlaceSearch(place)
-    placeSearchInputRef.current?.blur()
-  }, [clearMapSelection, closeDetailCard, loadMapArea, locale, route.path, placeSearchResults, selectPlaceSearch, updateReferencePoint])
+    return position
+  }, [])
 
-  const handlePlaceSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'ArrowDown' && placeSearchResults.length > 0) {
-      event.preventDefault()
-      setActivePlaceSearchIndex((index) => Math.min(index + 1, placeSearchResults.length - 1))
-      return
-    }
-    if (event.key === 'ArrowUp' && placeSearchResults.length > 0) {
-      event.preventDefault()
-      setActivePlaceSearchIndex((index) => Math.max(index - 1, 0))
-      return
-    }
-    if (event.key === 'Enter' && activePlaceSearchIndex >= 0) {
-      event.preventDefault()
-      moveToSearchPlace(placeSearchResults[activePlaceSearchIndex])
-      return
-    }
-    if (event.key === 'Escape') {
-      setIsPlaceSearchFocused(false)
-      event.currentTarget.blur()
-    }
-  }
+  const moveToSearchPlace = useCallback((place: PlaceSearchResult) => {
+    const map = mapRef.current
+    if (!map) return
+
+    // A search on the map consumes its query without a route request or an extra Back step.
+    // Closing an open or pending detail still uses the router to cancel its transition.
+    const url = new URL(window.location.href)
+    if (url.pathname === localizedPublicPath('/map', locale) && route.path === url.pathname
+      && !selectedToiletRef.current && !groupRef.current && !pendingNavigationPath.current) {
+      clearMapSelection()
+      if (url.searchParams.has('q')) {
+        url.searchParams.delete('q')
+        window.history.replaceState(null, '', url)
+      }
+    } else closeDetailCard()
+    updateReferencePoint({ latitude: place.latitude, longitude: place.longitude }, 'point', 'search')
+    const position = showSearchPlace(map, place)
+    focusSearchPlace(map, position, () => { void loadMapArea('search') })
+  }, [clearMapSelection, closeDetailCard, loadMapArea, locale, route.path, showSearchPlace, updateReferencePoint])
 
   useEffect(() => {
     let disposed = false
@@ -1512,17 +1497,22 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
 
       try {
         const snapshot = mapSwitchSnapshotRef.current
-        const requestedCenter = snapshot?.center ?? resume?.center ?? toiletCoordinates(initialRouteRef.current.detail) ?? toiletCoordinates(testToilet)
+        const requestedCenter = snapshot?.center ?? initialPlace ?? resume?.center ?? toiletCoordinates(initialRouteRef.current.detail) ?? toiletCoordinates(testToilet)
         const { center, usedFallback } = initialMapLocation(requestedCenter)
-        const level = usedFallback ? 6 : snapshot?.level ?? resume?.level ?? (initialRouteRef.current.detail || testToilet ? 4 : 6)
+        const level = usedFallback ? 6 : snapshot?.level ?? resume?.level ?? (initialPlace || initialRouteRef.current.detail || testToilet ? 4 : 6)
         const mapDone = beginMapTiming('map-create')
         const map = await createMap(container, center, level, mapLocale.current, controller.signal).finally(mapDone)
         if (disposed) return
         mapRef.current = map
         mapSwitchSnapshotRef.current = null
         setMapZoomLevel(map.getLevel())
-        updateReferencePoint(usedFallback ? center : snapshot?.reference ?? resume?.reference ?? center,
-          usedFallback ? 'point' : snapshot?.source ?? resume?.source ?? 'point')
+        if (!snapshot && initialPlace && !usedFallback) {
+          updateReferencePoint(center, 'point', 'search')
+          showSearchPlace(map, initialPlace)
+        } else {
+          updateReferencePoint(usedFallback ? center : snapshot?.reference ?? resume?.reference ?? center,
+            usedFallback ? 'point' : snapshot?.source ?? resume?.source ?? 'point')
+        }
         if (!usedFallback && snapshot?.currentLocation) updateCurrentLocation(snapshot.currentLocation, false)
         if (resume) {
           if (!usedFallback && !snapshot?.currentLocation && resume.currentLocation) updateCurrentLocation(resume.currentLocation, false)
@@ -1657,7 +1647,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       window.clearTimeout(mapLoadTimerRef.current)
       window.clearTimeout(locationMessageTimerRef.current)
     }
-  }, [clearOverlays, closeDetailCard, loadMapArea, moveToCurrentLocation, positionSelectedCard, scheduleMapAreaLoad, updateReferencePoint, resume, initialSearch, updateCurrentLocation, stopCurrentLocationWatch, referenceRequestGate, testToilet, mapRuntimeKey, mapRetryVersion, mapRequests, mapViewportClient, compactClient, cancelGroupRequest])
+  }, [clearOverlays, closeDetailCard, loadMapArea, moveToCurrentLocation, positionSelectedCard, scheduleMapAreaLoad, updateReferencePoint, resume, initialSearch, initialPlace, showSearchPlace, updateCurrentLocation, stopCurrentLocationWatch, referenceRequestGate, testToilet, mapRuntimeKey, mapRetryVersion, mapRequests, mapViewportClient, compactClient, cancelGroupRequest])
 
   const distanceReference = resolveDistanceReference(distanceSource, mapCenter, currentLocation)
   const displaySelectedToilet = selectedToilet ? localizeToiletMapItem(selectedToilet, locale) : null
@@ -1815,42 +1805,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         <div className="topbar-inner">
         {route.path === localizedPublicPath('/map', locale) && <h1 className="sr-only">{t('map.title')}</h1>}
         <a className="brand" href={localizedPublicPath('/', locale)!} aria-label={t('map.home')}><BrandWordmark locale={locale} /></a>
-        <div className="place-search">
-          <label className="sr-only" htmlFor="place-search-input">{t('map.search')}</label>
-          <input
-            ref={placeSearchInputRef}
-            disabled={mapUnavailable}
-            id="place-search-input"
-            className="place-search-input"
-            type="search"
-            value={placeSearchKeyword}
-            placeholder={isDesktop ? t('map.search') : t('map.searchShort')}
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded={isPlaceSearchResultsOpen}
-            aria-controls="place-search-results"
-            aria-activedescendant={activePlaceSearchIndex >= 0 ? `place-search-result-${placeSearchResults[activePlaceSearchIndex]?.id}` : undefined}
-            onChange={(event) => handlePlaceSearchChange(event.target.value)}
-            onKeyDown={handlePlaceSearchKeyDown}
-            onFocus={handlePlaceSearchFocus}
-            onBlur={() => setIsPlaceSearchFocused(false)}
-          />
-          {isPlaceSearchResultsOpen && <div id="place-search-results" className="place-search-results" role="listbox" aria-label={t('map.results')}>
-            {isPlaceSearching && <p className="place-search-status">{t('map.searching')}</p>}
-            {!isPlaceSearching && placeSearchMessage && <p className="place-search-status">{mapSystemNotice(placeSearchMessage, locale)}</p>}
-            {!isPlaceSearching && placeSearchResults.map((place, index) => <button
-              id={`place-search-result-${place.id}`}
-              key={place.id}
-              type="button"
-              disabled={!isMapReady}
-              role="option"
-              aria-selected={activePlaceSearchIndex === index}
-              className={activePlaceSearchIndex === index ? 'is-active' : ''}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => moveToSearchPlace(place)}
-            ><strong>{place.name}</strong><span className="place-search-result-detail"><small>{place.category || t('map.place')}</small><span>{place.address || t('map.noAddress')}</span></span></button>)}
-          </div>}
-        </div>
+        <PlaceSearchField id="place-search-input" placeholder={isDesktop ? t('map.search') : t('map.searchShort')}
+          search={search} ready={isMapReady} disabled={mapUnavailable} onPick={moveToSearchPlace} />
         {isDesktop && <PrimaryNavigation className="desktop-primary-nav" active="map" regionsPrefetch={false} />}
         {!isDesktop && <div className="mobile-header-actions">
           {isAuthLoading ? <HeaderLoginPlaceholder label={t('auth.login')} /> : !authProfile && <button type="button" className="auth-button" onClick={() => setMobileTab('account')}>{t('auth.login')}</button>}

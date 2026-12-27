@@ -16,7 +16,20 @@
 :root { --site-content-width: 1200px; }
 .topbar-inner, .site-topbar-inner { display: flex; align-items: center; gap: 20px; width: 100%; max-width: var(--site-content-width); min-height: 72px; margin: 0 auto; padding: 0; }
 .topbar .brand, .site-header-brand { flex: 0 0 auto; font-size: 32px; }
-.topbar .brand-wordmark.is-korean, .site-header-brand .brand-wordmark.is-korean { display: inline-block; width: 1.65em; white-space: nowrap; }
+/* Centre the wordmark independently of the surrounding line's fallback font. */
+.topbar .brand:lang(ko), .site-header-brand:lang(ko) { display: flex; align-items: center; min-height: 44px; }
+.topbar .brand-wordmark.is-korean, .site-header-brand .brand-wordmark.is-korean { display: block; width: 1.65em; white-space: nowrap; text-box: trim-both cap alphabetic; }
+.place-search { position: relative; }
+.place-search-results { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: 100%; max-height: min(360px, 52svh); overflow-y: auto; border: 1px solid #dbe5dd; border-radius: 10px; background: #fff; box-shadow: 0 8px 22px rgb(31 46 34 / 18%); }
+.place-search-results button { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; width: 100%; gap: 3px; padding: 11px 13px; border: 0; border-bottom: 1px solid #edf1ee; background: #fff; color: #29362e; text-align: left; cursor: pointer; }
+.place-search-results button:last-child { border-bottom: 0; }
+.place-search-results button:hover, .place-search-results button.is-active { background: #f0f8f2; }
+.place-search-results button strong { font-size: 14px; }
+.place-search-results button span, .place-search-status { color: #69766e; font-size: 12px; line-height: 1.4; }
+.place-search-result-detail { display: flex; min-width: 0; align-items: center; gap: 7px; }
+.place-search-result-detail small { flex: 0 0 auto; padding: 2px 6px; border-radius: 999px; background: #eaf5ee; color: #17683a; font-size: 10px; font-weight: 800; line-height: 1.35; }
+.place-search-result-detail span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-search-status { margin: 0; padding: 13px; }
 .topbar .place-search, .site-header-search { flex: 1 1 420px; max-width: 440px; min-width: 0; margin: 0 0 0 14px; }
 .topbar .place-search-input, .site-header-search input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1px solid #e0e8e2; border-radius: 12px; outline: none; background: #f6f8f6; color: #243129; font: inherit; font-size: 14px; }
 .topbar .place-search-input:focus, .site-header-search input:focus { border-color: #73ae8b; box-shadow: 0 0 0 3px #e5f1e9; }
@@ -111,6 +124,8 @@
   .site-topbar-inner, .has-mobile-navigation .topbar-inner { min-height: 44px; gap: 10px; }
   .site-header-brand, .has-mobile-navigation .topbar .brand { font-size: 26px; }
   .site-header-search, .has-mobile-navigation .place-search { flex: 1; min-width: 0; width: auto; margin: 0; }
+  .site-header-search.place-search { position: static; }
+  .site-header-search .place-search-results { top: 100%; left: 12px; right: 12px; width: auto; max-height: min(45svh, 360px); }
   .site-header-search input, .has-mobile-navigation .place-search-input { height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 14px; background: #f2f5f3; font-size: 16px; letter-spacing: -.5px; box-shadow: none; }
   .site-header-search input::placeholder, .has-mobile-navigation .place-search-input::placeholder { color: #7c8780; font-size: 13px; }
   .primary-navigation, .site-header-bell, .site-header-actions .header-notifications, .site-header-actions .profile-menu { display: none; }

@@ -9,6 +9,7 @@ import { join, dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { indexNowReleaseFeature } from '../scripts/worker-release-policy.mjs'
 import { verifyVersionAsset } from '../scripts/worker-version-asset.mjs'
+import { verifyMapDocument, writeMapDocument } from '../scripts/worker-map-document.mjs'
 import { GET } from '../src/app/version.json/route.ts'
 
 const execute = promisify(execFile), digest = value => createHash('sha256').update(value).digest('hex')
@@ -17,6 +18,45 @@ const writer = fileURLToPath(new URL('../scripts/write-worker-release-manifest.m
 const assetHeaders = await readFile(new URL('../public/_headers', import.meta.url), 'utf8')
 const mapHtml = version => `<!DOCTYPE html><html data-dpl-id="${version}"><meta name="robots" content="noindex, nofollow"/><div class="map-startup-status"></div></html>`
 const mapCache = version => JSON.stringify({ type: 'app', meta: { headers: { 'x-nextjs-prerender': '1' } }, html: mapHtml(version) })
+
+test('only direct map HTML hints at the current, unambiguous App import without executing or duplicating assets', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'map-preload-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const version = 'app-preview', assets = join(root, '.open-next/assets')
+  const cache = join(root, '.open-next/cache', version), chunks = join(assets, '_next/static/chunks')
+  await mkdir(cache, { recursive: true })
+  await mkdir(chunks, { recursive: true })
+  await writeFile(join(assets, '_headers'), assetHeaders)
+  const input = JSON.parse(mapCache(version))
+  const tags = '<head><script src="/_next/static/chunks/shell.js?dpl=app-preview"></script>' +
+    '<script src="/_next/static/chunks/old.js?dpl=previous"></script>' +
+    '<link rel="stylesheet" href="/_next/static/chunks/base.css?dpl=app-preview"/></head>'
+  input.html = input.html.replace('<meta', tags + '<meta')
+  await writeFile(join(cache, 'map.cache'), JSON.stringify(input))
+  const group = files => `Promise.all(${JSON.stringify(files.map(file => 'static/chunks/' + file))}.map(e=>load(e)))`
+  const app = group(['app.js', 'app.js', 'map.css', 'base.css'])
+  const shell = join(chunks, 'shell.js')
+  await writeFile(shell, [app, group(['district.js']), group(['../bad.js']), group(['a" onload="bad.js'])].join(';'))
+  await writeFile(join(chunks, 'app.js'), 'throw Error("must not execute");mark("app-mounted");begin("map-create")')
+  await writeFile(join(chunks, 'map.css'), '.map{}')
+  await writeFile(join(chunks, 'district.js'), 'mark("map-create")')
+  const output = join(assets, '_map-shell.txt')
+  await writeMapDocument(root, version)
+  const expected = input.html.replace('</head>',
+    '<link rel="preload" as="script" href="/_next/static/chunks/app.js?dpl=app-preview" fetchpriority="low" data-map-app/>' +
+    '<link rel="preload" as="style" href="/_next/static/chunks/map.css?dpl=app-preview" fetchpriority="low" data-map-app/></head>')
+  assert.equal(await readFile(output, 'utf8'), expected)
+  assert.equal(await readFile(join(cache, 'map.cache'), 'utf8'), JSON.stringify(input))
+  await verifyMapDocument(root, version)
+  await writeFile(output, expected.replace('map.css?dpl=app-preview', 'map.css?dpl=other'))
+  await assert.rejects(verifyMapDocument(root, version), /Map document differs/)
+  for (const source of ['unknownLoader()', app + ';' + group(['app.js', 'district.js'])]) {
+    await writeFile(shell, source)
+    await writeMapDocument(root, version)
+    assert.equal(await readFile(output, 'utf8'), input.html)
+  }
+})
+
 test('extracted artifact verification rejects a missing or altered IndexNow helper and mismatched release plan', async t => {
   const root = await mkdtemp(join(tmpdir(), 'indexnow-release-test-'))
   t.after(async () => {
@@ -36,7 +76,8 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
     [`.open-next/cache/${manifest.appVersion}/map.cache`]: mapCache(manifest.appVersion),
     '.open-next/assets/version.json': JSON.stringify({version:manifest.appVersion,detailCache:'shared-content-v1'}),
     '.next/BUILD_ID': 'test-build', 'indexnow-dispatch.mjs': helper }
-  for (const path of ['custom-worker.mjs', '.open-next/worker.js', 'worker-cache-policy.mjs', 'home-server-timing.mjs', 'region-markers-worker.ts',
+  const mapRuntime = await readFile(new URL('../scripts/worker-map-files.txt', import.meta.url), 'utf8')
+  for (const path of [...mapRuntime.trim().split(/\r?\n/), 'custom-worker.mjs', '.open-next/worker.js', 'worker-cache-policy.mjs', 'home-server-timing.mjs', 'region-markers-worker.ts',
     'src/lib/regionMarkerStore.ts', 'src/lib/regionDisplayItems.ts', 'src/i18n/toiletTranslations.ts', 'data/regions/boundary-assets.json'])
     files[path] = 'fixture'
   for (const [path, content] of Object.entries(files)) {

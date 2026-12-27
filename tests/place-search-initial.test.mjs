@@ -11,7 +11,7 @@ const { outputText } = transpileModule(source, {
 
 // Run each requested effect setup with a controllable browser timer and an SDK
 // that cannot stop in-flight requests when the user edits the query.
-function mount(query) {
+function mount(query, selectedName) {
   const hooks = [], searches = [], timers = new Map()
   let cursor, effect, cleanup
   const mocks = {
@@ -38,7 +38,7 @@ function mount(query) {
   })
   function render(locale = 'ko') {
     cursor = 0
-    return exports.usePlaceSearch(locale, query)
+    return exports.usePlaceSearch(locale, query, selectedName)
   }
   function setup(locale) {
     cleanup?.()
@@ -71,6 +71,15 @@ test('a submitted query skips the typing delay once and discards a stale SDK res
   searches[0].resolve([{ name: 'old' }])
   await initial
   assert.deepEqual(render().placeSearchResults, [{ name: 'current' }])
+  assert.equal(render().activePlaceSearchIndex, 0)
+})
+
+test('a place already selected in the shared header is shown without a second provider request', () => {
+  const { setup, timers } = mount('', '충남대학교')
+  const field = setup()
+  assert.equal(field.placeSearchKeyword, '충남대학교')
+  assert.equal(field.isPlaceSearchResultsOpen, false)
+  assert.equal(timers.size, 0)
 })
 
 test('a plain map waits for a typed query and an early edit cancels the submitted search', async () => {

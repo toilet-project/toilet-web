@@ -1,15 +1,4 @@
 .app-shell { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; background: #f6f8f5; }
-.place-search { position: relative; }
-.place-search-results { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: 100%; max-height: min(360px, 52svh); overflow-y: auto; border: 1px solid #dbe5dd; border-radius: 10px; background: #fff; box-shadow: 0 8px 22px rgb(31 46 34 / 18%); }
-.place-search-results button { display: grid; width: 100%; gap: 3px; padding: 11px 13px; border: 0; border-bottom: 1px solid #edf1ee; background: #fff; color: #29362e; text-align: left; cursor: pointer; }
-.place-search-results button:last-child { border-bottom: 0; }
-.place-search-results button:hover, .place-search-results button.is-active { background: #f0f8f2; }
-.place-search-results button strong { font-size: 14px; }
-.place-search-results button span, .place-search-status { color: #69766e; font-size: 12px; line-height: 1.4; }
-.place-search-result-detail { display: flex; min-width: 0; align-items: center; gap: 7px; }
-.place-search-result-detail small { flex: 0 0 auto; padding: 2px 6px; border-radius: 999px; background: #eaf5ee; color: #17683a; font-size: 10px; font-weight: 800; line-height: 1.35; }
-.place-search-result-detail span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.place-search-status { margin: 0; padding: 13px; }
 .auth-actions { display: flex; margin-left: auto; align-items: center; gap: 8px; }
 .auth-button { min-height: 34px; padding: 0 12px; border: 1px solid #bcd8c3; border-radius: 9px; background: #17683a; color: #fff; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; }
 .auth-button:hover { background: #115d31; }

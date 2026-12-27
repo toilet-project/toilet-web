@@ -22,7 +22,9 @@ test('mobile search has no focus-dependent expansion and clears focus state on b
   const app = await source('../src/App.tsx')
   const css = await source('../src/components/mobile-navigation.css') + await source('../src/components/site-chrome.css')
   assert.doesNotMatch(app + css, /is-mobile-searching|mobile-search-close/)
-  assert.match(app, /onBlur=\{\(\) => setIsPlaceSearchFocused\(false\)\}/)
+  const field = await source('../src/components/PlaceSearchField.tsx')
+  assert.match(app, /<PlaceSearchField /)
+  assert.match(field, /onBlur=\{\(\) => \{ pending.current = null; setIsPlaceSearchFocused\(false\) \}\}/)
   assert.match(css, /place-search-input\s*\{[^}]*font-size: 16px/)
 })
 
@@ -41,6 +43,12 @@ test('home, map startup and interactive map share header dimensions regardless o
   for (const file of ['App', 'components/SiteHeader', 'components/MapStartup']) {
     assert.match(await source('../src/' + file + '.tsx'), /<HeaderLoginPlaceholder label=\{t\('auth.login'\)\}/)
   }
+})
+
+test('Korean header logos centre the lettering and keep the full search-height hit area', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  assert.match(chrome, /\.topbar \.brand:lang\(ko\), \.site-header-brand:lang\(ko\)\s*\{[^}]*display: flex;[^}]*align-items: center;[^}]*min-height: 44px;/)
+  assert.match(chrome, /\.topbar \.brand-wordmark\.is-korean, \.site-header-brand \.brand-wordmark\.is-korean\s*\{[^}]*display: block;[^}]*width: 1\.65em;[^}]*text-box: trim-both cap alphabetic;/)
 })
 
 test('all mobile map sheets reserve the same upper control area', async () => {

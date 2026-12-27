@@ -1,11 +1,11 @@
 import type { fetchToiletsInBounds, ToiletMapItemResponse, ToiletMapSearchResponse } from '../api/toilets'
 import { cellsForBounds, type MapBounds } from './mapCells.ts'
-import type { InitialPageHint } from './mapListOrder.ts'
+import { MAP_LIST_PAGE_SIZE, type InitialPageHint } from './mapListOrder.ts'
 import { createMapRequestPool } from './compactMapRequests.ts'
 import { createCompactSummaries, indexCompactGroups, MAX_COMPACT_SUMMARY_ROWS, type CompactPoint as Point } from './compactMapSummaries.ts'
 import { groupToiletsByCoordinate, type MapPoint } from './toiletGrouping.ts'
 
-export const MAP_LIST_PAGE_SIZE = 20
+export { MAP_LIST_PAGE_SIZE }
 export const MAX_LIST_ZOOM_LEVEL = 6
 const FINEST_CLUSTER_LEVEL = 10
 

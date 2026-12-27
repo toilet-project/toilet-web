@@ -20,10 +20,12 @@ test('search and initial references work without location permission', () => {
 test('GPS mode without a fix has a defined fallback', () => {
   assert.deepEqual(resolveDistanceReference('current-location', searched, null), searched)
 })
-test('GPS hides reference overlay and single-card address lives in details first', async () => {
+test('GPS and search labels replace the reference pin and single-card address lives in details first', async () => {
   const app = await readFile(new URL('../src/App.tsx',import.meta.url),'utf8')
   const details = await readFile(new URL('../src/components/ToiletDetailBody.tsx',import.meta.url),'utf8')
-  assert.match(app, /if \(source === 'current-location'\) return/)
+  assert.match(app, /if \(source === 'current-location' \|\| marker === 'search'\) return/)
+  assert.match(app, /updateReferencePoint\(center, 'point', 'search'\)/)
+  assert.match(app, /updateReferencePoint\(\{ latitude: place\.latitude, longitude: place\.longitude \}, 'point', 'search'\)/)
   assert.match(app, /updateReferencePoint\(coordinates, 'current-location'\)/)
   assert.doesNotMatch(app, /isDesktop \? mapCenter : currentLocation|className="summary-address"/)
   assert.ok(details.indexOf('className="detail-address"') < details.indexOf('model.region.value'))

@@ -63,8 +63,9 @@ export async function createKakaoMap(container: HTMLElement, center: { latitude:
   return new window.kakao.maps.Map(container, { center: new window.kakao.maps.LatLng(center.latitude, center.longitude), level })
 }
 
-export async function searchKakaoPlaces(keyword: string): Promise<PlaceSearchResult[]> {
+export async function searchKakaoPlaces(keyword: string, signal?: AbortSignal): Promise<PlaceSearchResult[]> {
   await loadKakaoSdk()
+  signal?.throwIfAborted()
 
   return new Promise((resolve, reject) => {
     const places = new window.kakao.maps.services.Places()

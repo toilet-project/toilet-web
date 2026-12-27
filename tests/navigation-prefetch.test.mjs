@@ -139,9 +139,13 @@ test('shared header separates the brand from localized map search, notification 
   for (const locale of SUPPORTED_LOCALES) {
     const links = []
     const starts = []
+    const pushes = []
+    let field
     const load = id => {
       if (id === 'next/link') return props => { links.push(props); return null }
-      if (id === 'next/navigation') return { useRouter: () => ({}) }
+      if (id === 'next/navigation') return { useRouter: () => ({ push: path => pushes.push(path) }) }
+      if (id === './PlaceSearchField') return { PlaceSearchField: props => { field = props; return null } }
+      if (id === '../lib/placeSelection') return { placeSelectionHref: (path, place) => path + '#' + place.id }
       if (id === '../i18n/context') return { useLocale: () => locale, useMessages: () => key => key }
       if (id === '../i18n/routes') return { localizedPublicPath }
       if (id === '../lib/mapStartup') return { startMapNavigation: next => starts.push(next) }
@@ -154,8 +158,11 @@ test('shared header separates the brand from localized map search, notification 
     const html = renderToStaticMarkup(createElement(header.SiteHeader, { path: '/regions' }))
     const map = localizedPublicPath('/map', locale)
     assert.equal(links.find(link => link.className?.includes('site-header-brand')).href, localizedPublicPath('/', locale))
-    assert.ok(html.includes(`action="${map}"`))
-    assert.ok(html.includes('name="q"'))
+    assert.doesNotMatch(html, /<form/)
+    assert.equal(field.id, 'region-site-search')
+    assert.equal(field.placeholder, 'Search')
+    field.onPick({ id: 'selected' })
+    assert.deepEqual(pushes, [map + '#selected'])
     for (const href of [map, `${map}?tab=notifications`, `${map}?tab=account`, localizedPublicPath('/regions', locale)]) {
       assert.equal(links.find(link => link.href === href)?.prefetch, false, href)
     }
@@ -163,6 +170,10 @@ test('shared header separates the brand from localized map search, notification 
     links.length = 0
     renderToStaticMarkup(createElement(header.SiteHeader, { path: '/' }))
     assert.deepEqual(starts, [])
+    field.onPick({ id: 'home' })
+    assert.equal(pushes.at(-1), map + '#home')
+    assert.deepEqual(starts, [locale])
+    starts.length = 0
     links.find(link => link.href === map).onNavigate()
     assert.deepEqual(starts, [locale])
   }

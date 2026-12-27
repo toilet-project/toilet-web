@@ -1,7 +1,7 @@
 import type { ToiletMapItemResponse } from '../api/toilets'
 import { cellBounds, cellKey, validMapBounds, type MapBounds, type MapCell } from '../lib/mapCells.ts'
 import { completeFilterMarker, MAP_FILTER_SCHEMA } from '../lib/mapFilters.ts'
-import { sanitizeMapCellOriginResponse } from './mapCellCache.ts'
+import { DEFAULT_MAP_API_ORIGIN, sanitizeMapCellOriginResponse } from './mapCellCache.ts'
 import type { MapPreview } from './mapPreview.ts'
 
 function batchBounds(cells: MapCell[], pointsOnly: boolean): MapBounds | null {
@@ -73,11 +73,12 @@ export function splitMarkers(cells: MapCell[], markers: ToiletMapItemResponse[],
     { meta: { display_type: 'MARKER' }, toilets }, cells[index], pointsOnly))
 }
 
-export async function fetchMapCellBatch(cells: MapCell[], pointsOnly: boolean, preview?: MapPreview): Promise<ToiletMapItemResponse[][]> {
+export async function fetchMapCellBatch(cells: MapCell[], pointsOnly: boolean, preview?: MapPreview,
+  apiOrigin = process.env.TOILET_API_ORIGIN ?? DEFAULT_MAP_API_ORIGIN): Promise<ToiletMapItemResponse[][]> {
   const bounds = batchBounds(cells, pointsOnly)
   if (!bounds) throw new Error('Invalid map cell rectangle')
   if (preview && preview.expiresAt <= Date.now()) throw new Error('Map preview expired')
-  const origin = preview?.origin ?? process.env.TOILET_API_ORIGIN ?? 'https://api.geupddong.com'
+  const origin = preview?.origin ?? apiOrigin
   const query = new URLSearchParams({ southLat: String(bounds.south), northLat: String(bounds.north),
     westLng: String(bounds.west), eastLng: String(bounds.east) })
   if (!pointsOnly) query.set('batch', 'true')

@@ -18,6 +18,9 @@ import { NotificationMenu } from './NotificationMenu'
 import { regionText } from './regions/regionText'
 import { loadedNaverMapLanguage, naverMapLanguageForLocale, naverMapLanguageNeedsReload } from '../lib/mapProviderSelection'
 import { startMapNavigation } from '../lib/mapStartup'
+import { usePlaceSearch } from '../lib/usePlaceSearch'
+import { placeSelectionHref } from '../lib/placeSelection'
+import { PlaceSearchField } from './PlaceSearchField'
 import type { Locale } from '../i18n/locale'
 
 function BottomIcon({ name }: { name: 'map' | 'regions' | 'notifications' | 'account' }) {
@@ -32,7 +35,7 @@ export function SiteHeader({ path, languagePaths }: { path: string; languagePath
   const locale = useLocale(), t = useMessages(), r = regionText(locale), router = useRouter()
   const [profile, setProfile] = useState<AuthProfile | null>(null)
   const [ready, setReady] = useState(false)
-  const [search, setSearch] = useState('')
+  const search = usePlaceSearch(locale, '')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [unread, setUnread] = useState(0), [notificationVersion, setNotificationVersion] = useState(0)
   useEffect(() => { let active = true; void getCurrentUser().then(value => { if (active) setProfile(value) }).catch(() => undefined).finally(() => { if (active) setReady(true) }); return () => { active = false } }, [])
@@ -57,16 +60,11 @@ export function SiteHeader({ path, languagePaths }: { path: string; languagePath
   return <>
     <header className="site-topbar"><div className="site-topbar-inner">
       <Link className="brand site-header-brand" href={home} prefetch={false} aria-label={t('map.home')}><BrandWordmark locale={locale} /></Link>
-      <form className="site-header-search" action={map} method="get" role="search" onSubmit={event => {
-        event.preventDefault()
-        const query = search.trim()
-        if (query.length < 2) return
-        onMapNavigate?.()
-        router.push(`${map}?q=${encodeURIComponent(query)}`)
-      }}>
-        <label className="sr-only" htmlFor="region-site-search">{r.search}</label>
-        <input id="region-site-search" name="q" type="search" required minLength={2} maxLength={100} pattern={String.raw`.*\S.*\S.*`} value={search} onChange={event => setSearch(event.target.value)} placeholder={r.search} />
-      </form>
+      <PlaceSearchField id="region-site-search" className="site-header-search" placeholder={r.search}
+        search={search} onPick={place => {
+          onMapNavigate?.()
+          router.push(placeSelectionHref(map, place))
+        }} />
       <PrimaryNavigation className="site-header-links" active={path.startsWith('/regions') ? 'regions' : undefined} onMapNavigate={onMapNavigate} />
       <div className="site-header-actions">
         <NotificationMenu owner={profile?.userId ?? null} open={notificationsOpen} onOpenChange={setNotificationsOpen} unread={profile ? unread : 0} onLogin={() => router.push(account)} onCountChange={() => setNotificationVersion(value => value + 1)} onSessionExpired={() => { setProfile(null); setUnread(0) }} onOpenReport={id => router.push(`${account}?view=reports&report=${id}`)} />

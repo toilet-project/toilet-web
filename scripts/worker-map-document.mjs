@@ -3,6 +3,45 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { mapDocumentPath } from '../worker-cache-policy.mjs'
 
+// The map is imported on demand so the home and facility pages can render
+// independently. For direct /map visits, let the browser fetch that same
+// group while React starts. No JS is executed and no CSS is applied here.
+async function preloadMapApp(directory, html, version) {
+  const [head] = html.split('</head>', 1)
+  const entries = head.matchAll(/<script src="\/_next\/(static\/chunks\/[\w-]+\.js)\?dpl=([\w-]+)"/g)
+
+  const chunks = new Map()
+  function readChunk(file) {
+    if (!chunks.has(file)) chunks.set(file, readFile(join(directory, 'assets', '_next', file), 'utf8'))
+    return chunks.get(file)
+  }
+  // Turbopack's native import() lists are not in Next's react-loadable
+  // manifest. Read only literal local asset paths, never evaluate a bundle.
+  // A different bundler format or ambiguous match leaves normal loading intact.
+  const groups = []
+  for (const [, entry, token] of entries) {
+    if (token !== version) continue
+    const script = await readChunk(entry)
+    for (const [, paths] of script.matchAll(/Promise\.all\(\[([^\]\n]+)\]\.map\(/g)) {
+      const literals = paths.split(',')
+      if (!literals.every(value => /^"static\/chunks\/[\w-]+\.(?:js|css)"$/.test(value))) continue
+      const files = literals.map(value => value.slice(1, -1))
+      const sources = await Promise.all(files.filter(file => file.endsWith('.js')).map(readChunk))
+      if (sources.some(source => source.includes('"app-mounted"') && source.includes('"map-create"'))) groups.push(files)
+    }
+  }
+  if (groups.length !== 1) return html
+  const hints = []
+  for (const file of new Set(groups[0])) {
+    const href = `/_next/${file}?dpl=${version}`
+    if (head.includes(`"${href}"`)) continue
+    await readChunk(file)
+    const as = file.endsWith('.css') ? 'style' : 'script'
+    hints.push(`<link rel="preload" as="${as}" href="${href}" fetchpriority="low" data-map-app/>`)
+  }
+  return html.replace('</head>', hints.join('') + '</head>')
+}
+
 async function mapShell(root, version) {
   assert.match(version, /^[A-Za-z0-9_-]{1,160}$/)
   const directory = join(root, '.open-next')
@@ -18,7 +57,8 @@ async function mapShell(root, version) {
   const rule = headers.replaceAll('\r\n', '\n').split(/\n(?=\S)/).find(value => value.startsWith(mapDocumentPath + '\n'))
   assert.ok(rule?.includes('X-Map-Document: v1') && rule.includes('X-Robots-Tag: noindex, nofollow')
     && rule.includes('Cache-Control: no-store'), 'Missing map document headers')
-  return { path: join(directory, 'assets', mapDocumentPath), html: cached.html }
+  const html = await preloadMapApp(directory, cached.html, version)
+  return { path: join(directory, 'assets', mapDocumentPath), html }
 }
 
 export async function writeMapDocument(root, version) {
