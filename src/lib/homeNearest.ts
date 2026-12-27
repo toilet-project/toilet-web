@@ -2,59 +2,70 @@ import type { Locale } from '../i18n/locale'
 import { localizeToiletMapItem } from '../i18n/toiletTranslations.ts'
 import { calculateDistanceInMeters } from './mapListOrder.ts'
 import { fetchMapViewport } from './mapViewport.ts'
+import { groupToiletsByCoordinate, representativeToilet } from './toiletGrouping.ts'
 
 type Coordinates = { latitude: number; longitude: number }
-type NearestToilet = Coordinates & { id: number; name: string; distance: number; address?: string }
+type NearbyToilet = { id: number; name: string; distance: number }
+const LIMIT = 10
 
-// At 32–40° N, one degree of longitude spans at least 85 km. Even after
-// rounding by up to 0.005°, each box contains its full search radius.
-// Only expand a sparse area, and never advertise a corner point as nearest.
-const searches = [
-  { radius: 1_000, span: 0.02 },
-  { radius: 5_000, span: 0.07 },
-]
-
-export async function findNearestToilet(coords: Coordinates, locale: Locale, signal: AbortSignal): Promise<NearestToilet | null> {
+export async function findNearestToilets(coords: Coordinates, locale: Locale, signal: AbortSignal): Promise<NearbyToilet[]> {
   signal.throwIfAborted()
   const { latitude, longitude } = coords
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
-    || latitude < 32 || latitude > 40 || longitude < 124 || longitude > 132) return null
+    || latitude < 32 || latitude > 40 || longitude < 124 || longitude > 132) return []
 
   const lat = Math.round(latitude * 100) / 100
   const lng = Math.round(longitude * 100) / 100
   const active = AbortSignal.any([signal, AbortSignal.timeout(5_000)])
-  for (const { radius, span } of searches) {
+
+  async function search(span: number, radius: number, request: AbortSignal) {
     // Keep precise coordinates on the device. The viewport service handles
     // expired preview connections. Don't retry this optional card via a GET.
     const view = await fetchMapViewport({
       southLat: Math.max(32, lat - span), northLat: Math.min(40, lat + span),
       westLng: Math.max(124, lng - span), eastLng: Math.min(132, lng + span),
       zoom: 6, includeList: false,
-    }, active, async () => { throw new Error('Nearby map unavailable') })
-    active.throwIfAborted()
+    }, request, async () => { throw new Error('Nearby map unavailable') })
+    request.throwIfAborted()
 
-    // Public points are ordered by ID, giving stable ties at shared locations.
-    let nearest: typeof view.toilets[number] | undefined
-    let distance = Infinity
-    for (const point of view.toilets) {
-      const meters = calculateDistanceInMeters(coords, point)
-      if (meters <= radius && meters < distance) {
-        nearest = point
-        distance = meters
-      }
-    }
-    if (!nearest) continue
-    const { id, latitude, longitude } = nearest
-    if (view.loadGroups) {
-      const group = view.compactGroups?.find(item => item.latitude === latitude && item.longitude === longitude)
-      if (!group) return null
-      const rows = await view.loadGroups([group], active)
-      active.throwIfAborted()
-      nearest = rows.find(row => row.id === id)
-    }
-    if (!nearest) return null
-    const name = localizeToiletMapItem(nearest, locale).name.trim()
-    return name ? { id, name, latitude, longitude, distance } : null
+    // Count locations, not individual facilities sharing one map marker.
+    const groups = view.compactGroups ?? groupToiletsByCoordinate(view.toilets)
+    const selected = groups.map(group => ({
+      group, id: representativeToilet(group).id, distance: calculateDistanceInMeters(coords, group),
+    })).filter(item => item.distance <= radius)
+      .sort((a, b) => a.distance - b.distance || a.id - b.id).slice(0, LIMIT)
+    return { view, selected }
   }
-  return null
+
+  // The first box covers 1 km even after rounding. If fewer than ten places
+  // fit, reuse its safely covered fringe before paying for another viewport.
+  // At 32–40° N a degree spans at least 85 km east/west and 111 km north/south.
+  const covered = Math.min((0.02 - Math.abs(lng - longitude)) * 85_000,
+    (0.02 - Math.abs(lat - latitude)) * 111_000)
+  let page = await search(0.02, covered, active)
+  if (page.selected.length < LIMIT) {
+    if (!page.selected.length) page = await search(0.07, 5_000, active)
+    else {
+      // A slow or unavailable outer area must not cost us the nearby results.
+      const extra = AbortSignal.any([active, AbortSignal.timeout(750)])
+      try { page = await search(0.07, 5_000, extra) }
+      catch { active.throwIfAborted() }
+    }
+  }
+
+  const { view, selected } = page
+  if (!selected.length) return []
+  const rows = view.loadGroups
+    ? await view.loadGroups(selected.map(item => item.group), active)
+    : view.toilets
+  active.throwIfAborted()
+  const groups = groupToiletsByCoordinate(rows.map(row => localizeToiletMapItem(row, locale)), locale)
+  const names = new Map(groups.map(group => {
+    const item = representativeToilet(group)
+    return [item.id, group.displayGroupName?.trim() || item.name.trim()]
+  }))
+  return selected.flatMap(({ id, distance }) => {
+    const name = names.get(id)
+    return name ? [{ id, name, distance }] : []
+  })
 }

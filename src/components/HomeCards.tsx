@@ -61,35 +61,50 @@ function Notice({ message, retry }: { message: string; retry?: () => void }) {
   </div>
 }
 
+function PlaceRow({ id, index, name, children }: { id: number; index: number; name: string; children: ReactNode }) {
+  const locale = useLocale()
+  return <li>
+    <HomeMapLink href={localizedPublicPath('/toilet/' + id, locale)!} className={styles.place}>
+      <span className={styles.order}>{index + 1}</span>
+      <span title={name} className={styles.name}>{name}</span>
+      {children}
+    </HomeMapLink>
+  </li>
+}
+
 function Nearest({ location }: { location: Location }) {
   const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
   const { coordinates, status, request } = location
   const read = useCallback(async (signal: AbortSignal) => {
-    if (!coordinates) return null
-    const { findNearestToilet } = await import('../lib/homeNearest')
-    return findNearestToilet(coordinates, locale, signal)
+    if (!coordinates) return []
+    const { findNearestToilets } = await import('../lib/homeNearest')
+    return findNearestToilets(coordinates, locale, signal)
   }, [coordinates, locale])
   const { data, error, retry } = useCard(coordinates && read)
-  const waiting = status === 'locating' || (status === 'ready' && !error && data === undefined)
-  const hint = status === 'ready' ? (error ? copy.failed : data === null ? copy.noNearby : t('common.loading')) : copy[status]
+  const waiting = status === 'locating' || (status === 'ready' && !error && !data)
+  const hint = status === 'ready' ? (error ? copy.failed : data ? copy.noNearby : t('common.loading')) : copy[status]
+  const map = localizedPublicPath('/map', locale)!
   return <section id="home-nearest" aria-labelledby="nearest-title" className={styles.nearest}>
     <h2 id="nearest-title"><LocateIcon />{copy.nearest}</h2>
-    <div className={styles.nearBody}>
-      <img src="/home-map.svg" width="560" height="416" alt="" />
-      <div aria-live="polite">
-        {data ? <>
-          <strong>{data.name}</strong>
-          <p className={styles.distance}>{formatDistance(data.distance)} <small>{t('map.straightLine')}</small></p>
-        </> : <p>{hint}</p>}
-      </div>
-    </div>
-    {data ? <HomeMapLink href={localizedPublicPath('/toilet/' + data.id, locale)!} className={styles.cta}>
-      <HeaderIcon name="map" />{copy.detail}
-    </HomeMapLink> : status === 'denied' || status === 'unsupported' || data === null
-      ? <HomeMapLink href={localizedPublicPath('/map', locale)!} className={styles.cta}><HeaderIcon name="regions" />{copy.map}</HomeMapLink>
-      : <button className={styles.cta} type="button" disabled={waiting} onClick={error ? retry : request}>
-        <LocateIcon />{error || status === 'unavailable' ? t('common.retry') : copy.locate}
-      </button>}
+    {data?.length ? <>
+      <p className={styles.nearCaption}>{t('map.nearest')} {t('map.straightLine')}</p>
+      <ol className={styles.nearList} aria-label={t('map.nearest')}>
+        {data.map(({ id, name, distance }, index) =>
+          <PlaceRow key={id} id={id} index={index} name={name}>
+            <b>{formatDistance(distance)}</b>
+          </PlaceRow>)}
+      </ol>
+      <HomeMapLink href={map + '?nearby=1'} className={styles.cta}>
+        <HeaderIcon name="regions" />{copy.detail}
+      </HomeMapLink>
+    </> : <>
+      <Notice message={hint} />
+      {status === 'denied' || status === 'unsupported' || data
+        ? <HomeMapLink href={map} className={styles.cta}><HeaderIcon name="regions" />{copy.map}</HomeMapLink>
+        : <button className={styles.cta} type="button" disabled={waiting} onClick={error ? retry : request}>
+          <LocateIcon />{error || status === 'unavailable' ? t('common.retry') : copy.locate}
+        </button>}
+    </>}
   </section>
 }
 
@@ -126,19 +141,15 @@ function Popular({ location }: { location: Location }) {
       : !data ? <Notice message={data === null ? copy.noDistrict : t('common.loading')} />
         : <>
           <div className={styles.caption}><span>{data.area}</span>{metric === 'views' && <span>{copy.days}</span>}</div>
-          {rows?.length ? <ol aria-label={copy[metric]} className={styles.places}>
+          {rows?.length ? <ol aria-label={copy[metric]}>
             {rows.map((item, index) => {
               const translations = Object.fromEntries(Object.entries(item.translations)
                 .map(([code, name]) => [code, { name, roadAddress: null, jibunAddress: null }]))
               const { name } = toiletDirectoryNames({ name: item.name, translations }, locale)
-              return <li key={item.id}>
-                <HomeMapLink href={localizedPublicPath('/toilet/' + item.id, locale)!} className={styles.place}>
-                  <span className={styles.order}>{index + 1}</span>
-                  <span title={name} className={styles.name}>{name}</span>
-                  {metric === 'reviews' && item.rating != null && <small>★ {item.rating.toFixed(1)}</small>}
-                  <b>{item.count.toLocaleString(locale)}</b>
-                </HomeMapLink>
-              </li>
+              return <PlaceRow key={item.id} id={item.id} index={index} name={name}>
+                {metric === 'reviews' && item.rating != null && <small>★ {item.rating.toFixed(1)}</small>}
+                <b>{item.count.toLocaleString(locale)}</b>
+              </PlaceRow>
             })}
           </ol> : <Notice message={copy.empty} />}
         </>}

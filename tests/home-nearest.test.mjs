@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findNearestToilet } from '../src/lib/homeNearest.ts'
+import { findNearestToilets } from '../src/lib/homeNearest.ts'
 import { calculateDistanceInMeters } from '../src/lib/mapListOrder.ts'
 import { parseMapViewportInput } from '../src/server/mapViewport.ts'
 
@@ -27,51 +27,97 @@ function viewport(t, respond) {
   return calls
 }
 
-test('distance uses the true fix locally while the server sees only rounded bounds and one public target', async t => {
-  const points = [[1, 36.36, 127.34], [2, 36.365, 127.345], [3, 36.365, 127.345]]
-  const calls = viewport(t, ({ groups }) => groups
-    ? { points: [], toilets: [row(points[2]), row(points[1])] } : { points, toilets: [] })
-  const result = await findNearestToilet(here, 'en', signal)
-  const selected = row(points[1])
-  assert.deepEqual(result, { id: 2, name: 'Park restroom', latitude: 36.365, longitude: 127.345,
-    distance: calculateDistanceInMeters(here, selected) })
+test('sorts ten distinct locations by real distance then ID, hydrates only the selected groups once', async t => {
+  const shared = [[1, 36.365, 127.345], [2, 36.365, 127.345]]
+  const others = Array.from({ length: 11 }, (_, index) => [index + 3, 36.36 + index * 0.0003, 127.34])
+  const points = [...shared, ...others]
+  const calls = viewport(t, ({ groups }) => {
+    if (!groups) return { points, toilets: [] }
+    const names = [...shared.map(point => ({
+      ...row(point), displayGroupId: 200, displayGroupName: '공원', displayGroupTranslations: { en: 'Park' },
+    })), ...groups.slice(1).map(row)]
+    return { points: [], toilets: names.reverse() }
+  })
+  const result = await findNearestToilets(here, 'en', signal)
+  assert.deepEqual(result.map(item => item.id), [1, 13, 12, 11, 10, 9, 8, 7, 6, 5])
+  assert.deepEqual(result[0], { id: 1, name: 'Park', distance: calculateDistanceInMeters(here, row(shared[0])) })
+  assert.equal(result[1].name, 'Park restroom')
+  assert.ok(result.every((item, index) => index === 0 || item.distance >= result[index - 1].distance))
   assert.equal(calls.length, 2)
   assert.equal((calls[0].northLat + calls[0].southLat) / 2, 36.36)
   assert.equal((calls[0].westLng + calls[0].eastLng) / 2, 127.34)
-  assert.deepEqual(calls[1].groups, [points[1]])
+  assert.deepEqual(calls[1].groups, [shared[0], ...others.slice(2).reverse()])
 })
 
-test('a corner point cannot hide a closer facility just across the first boundary', async t => {
+test('ten distinct locations within the already loaded fringe do not trigger another viewport', async t => {
+  const points = Array.from({ length: 10 }, (_, i) => [i + 1, 36.375 + i * 0.00005, 127.345])
+  const calls = viewport(t, ({ groups }) => groups
+    ? { points: [], toilets: groups.map(row) } : { points, toilets: [] })
+  const results = await findNearestToilets(here, 'ko', signal)
+  assert.equal(results.length, 10)
+  assert.ok(results.every(entry => entry.distance > 1000))
+  assert.equal(calls.length, 2)
+})
+
+test('a sparse first area expands before hydration and keeps correct ordering across its boundary', async t => {
   const corner = [1, 36.342, 127.322]
   const better = [4, 36.381, 127.344]
+  const near = [5, 36.365, 127.345]
   const calls = viewport(t, ({ groups }, count) => groups
     ? { points: [], toilets: groups.map(row) }
-    : { points: count === 1 ? [corner] : [corner, better], toilets: [] })
-  const result = await findNearestToilet(here, 'ko', signal)
-  assert.equal(result.id, 4)
-  assert.equal(result.name, '공원 화장실')
+    : { points: count === 1 ? [corner, near] : [corner, better, near], toilets: [] })
+  const result = await findNearestToilets(here, 'ko', signal)
+  assert.deepEqual(result.map(item => item.id), [5, 4, 1])
+  assert.equal(result[0].name, '공원 화장실')
   assert.equal(calls.length, 3)
   assert.ok(calls[1].northLat > calls[0].northLat)
-  assert.deepEqual(calls[2].groups, [better])
+  assert.deepEqual(calls[2].groups, [near, better, corner])
+})
+
+test('outer lookup failure preserves nearby results with stable ID ties and localized group labels', async t => {
+  const positions = [[1, 36.36, 127.249], [2, 36.36, 127.249], [3, 36.36, 127.251]]
+  const calls = viewport(t, ({ groups }, count) => {
+    if (count === 2) throw new Error('Outer area temporarily unavailable')
+    if (!groups) return { points: positions, toilets: [] }
+    const names = positions.map(row)
+    Object.assign(names[0], { displayGroupId: 1, displayGroupName: '공원' })
+    return { points: [], toilets: names }
+  })
+  const results = await findNearestToilets({ latitude: 36.36, longitude: 127.25 }, 'ko', signal)
+  assert.equal(results[0].distance, results[1].distance)
+  assert.deepEqual(results.map(item => item.id), [1, 3])
+  assert.equal(results[0].name, '공원 외 1개 장소')
+  assert.equal(calls.length, 3)
+  assert.equal(calls[2].northLat, calls[0].northLat)
+})
+
+test('a cancelled optional expansion cannot hydrate stale nearby results', async t => {
+  const controller = new AbortController()
+  const calls = viewport(t, (_, count) => {
+    if (count === 2) controller.abort()
+    return { points: [[1, 36.365, 127.345]], toilets: [] }
+  })
+  await assert.rejects(findNearestToilets(here, 'ko', controller.signal), { name: 'AbortError' })
+  assert.equal(calls.length, 2)
 })
 
 test('an empty rural search expands once, stays within the viewport budget and ignores points beyond 5 km', async t => {
   const calls = viewport(t, (_, count) => ({ points: count === 1 ? [] : [[9, 36.42, 127.34]], toilets: [] }))
-  assert.equal(await findNearestToilet(here, 'ko', signal), null)
+  assert.deepEqual(await findNearestToilets(here, 'ko', signal), [])
   assert.equal(calls.length, 2)
   assert.ok(parseMapViewportInput(calls[1]).cells.length <= 16)
 })
 
 test('a removed candidate does not leave behind an empty or unrelated card', async t => {
   viewport(t, ({ groups }) => ({ points: groups ? [] : [[1, 36.36, 127.34]], toilets: [] }))
-  assert.equal(await findNearestToilet(here, 'ko', signal), null)
+  assert.deepEqual(await findNearestToilets(here, 'ko', signal), [])
 })
 
 test('invalid positions and pre-aborted requests never start a lookup', async t => {
   const calls = viewport(t, assert.fail)
   for (const coords of [{ latitude: NaN, longitude: 127 }, { latitude: 40.5, longitude: 127 }, { latitude: 36, longitude: 140 }])
-    assert.equal(await findNearestToilet(coords, 'ko', signal), null)
-  await assert.rejects(findNearestToilet(here, 'ko', AbortSignal.abort()), { name: 'AbortError' })
+    assert.deepEqual(await findNearestToilets(coords, 'ko', signal), [])
+  await assert.rejects(findNearestToilets(here, 'ko', AbortSignal.abort()), { name: 'AbortError' })
   assert.equal(calls.length, 0)
 })
 
@@ -83,7 +129,7 @@ test('cancelling during lookup aborts the transport with no follow-up', async t 
     controller.abort()
     return { points: [[1, 36.36, 127.34]], toilets: [] }
   })
-  await assert.rejects(findNearestToilet(here, 'ko', controller.signal), { name: 'AbortError' })
+  await assert.rejects(findNearestToilets(here, 'ko', controller.signal), { name: 'AbortError' })
   assert.ok(transport.aborted)
   assert.equal(calls.length, 1)
 })

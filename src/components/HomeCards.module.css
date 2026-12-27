@@ -22,15 +22,14 @@
 .cards h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 21px; letter-spacing: -.045em; line-height: 1.4; font-weight: 750; }
 .cards h2 svg { color: var(--green); width: 23px; height: 23px; stroke-width: 2; }
 .cards p, .cards ol { margin: 0; padding: 0; list-style: none; }
-.cards section.nearest { background: linear-gradient(155deg,#f3fbf5,#e0f5e8); border-color: #d2ebdc; }
-.nearBody, .notice { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; }
-.nearBody { padding-block: 20px; }
-.nearBody img { width: min(95%, 282px); height: auto; }
-.nearBody strong { display: block; font-size: 22px; line-height: 1.35; letter-spacing: -.05em; text-wrap: balance; }
-.nearBody p, .notice p { max-width: 17em; margin-inline: auto; font-size: 15px; color: #53695e; line-height: 1.6; text-wrap: balance; }
-.nearBody .distance { margin-top: 6px; color: var(--green); font-size: 20px; font-weight: 750; }
-.distance small { font-size: 12px; color: #4a6b58; font-weight: 500; }
-.cards .cta { display: flex; gap: 8px; align-items: center; justify-content: center; min-height: 52px; padding: 8px; border-radius: 14px; background: var(--green); color: white; font-size: 16px; font-weight: 700; text-align: center; }
+.cards section.nearest { background: linear-gradient(155deg,#f6fcf8,#eaf8f0); border-color: #d2ebdc; }
+.nearest .nearCaption { margin: 8px 0 10px; font-size: 13px; color: #4b6959; line-height: 1.5; }
+.nearest .nearList { flex: 1; margin-bottom: 14px; }
+.nearest .place:hover, .nearest .place:focus-visible { background: #fff; color: var(--green); }
+.nearList b { white-space: nowrap; }
+.notice { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; }
+.notice p { max-width: 17em; margin-inline: auto; font-size: 15px; color: #53695e; line-height: 1.6; text-wrap: balance; }
+.cards .cta { display: flex; gap: 8px; align-items: center; justify-content: center; min-height: 46px; padding: 8px; border-radius: 14px; background: var(--green); color: white; font-size: 16px; font-weight: 700; text-align: center; }
 .cards .cta:hover { background: #105334; }
 .tabs { margin-top: 18px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 4px; background: #f2f6f3; border-radius: 12px; }
 .tabs button { font-size: 14px; font-weight: 600; min-height: 35px; padding: 3px; border-radius: 9px; color: #596f62; }
@@ -67,27 +66,22 @@
   .member:lang(en) .tier { display: none; }
   .cards h2 { font-size: 18px; }
 }
+@media (min-width: 641px) and (max-width: 900px) {
+  .nearList { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 24px; }
+}
 @media (max-width: 900px) {
   .cards { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 20px; }
   .cards section { min-height: 0; }
-  .cards section.nearest { grid-column: 1 / -1; display: grid; grid-template-columns: 34% 1fr; grid-template-rows: auto 1fr auto; align-items: center; }
-  .nearBody { display: contents; }
-  .nearBody img { grid-row: 1 / 4; width: 93%; max-height: 190px; object-fit: contain; }
-  .nearBody > div { text-align: left; padding-block: 12px; }
-  .nearBody p { max-width: none; }
+  .cards section.nearest { grid-column: 1 / -1; }
   .notice { min-height: 185px; }
   .member, .place { min-height: 44px; }
 }
 @media (max-width: 640px) {
   .cards { margin-top: 14px; grid-template-columns: minmax(0,1fr); gap: 14px; }
   .cards section { padding: 18px; border-radius: 18px; }
-  .cards section.nearest { grid-template-columns: 1fr 33%; }
   .cards h2 { font-size: 18px; gap: 6px; }
-  .nearBody img { grid-row: 1 / 3; grid-column: 2; width: 108%; }
-  .nearBody strong { font-size: 18px; }
-  .nearBody p { font-size: 14px; }
-  .nearBody .distance { font-size: 17px; }
-  .cards .cta { grid-column: 1 / -1; min-height: 46px; margin-top: 6px; font-size: 15px; }
+  .cards .cta { font-size: 15px; }
+  .nearest .notice { min-height: 90px; padding: 15px 0; }
   .tabs { margin-top: 14px; }
   .tabs button { min-height: 38px; }
   .notice { padding: 22px 0 6px; min-height: 140px; gap: 10px; }
@@ -97,7 +91,6 @@
 }
 @media (max-width: 370px) {
   .cards section { padding: 14px; }
-  .cards section.nearest { grid-template-columns: 1fr 28%; }
   .member { gap: 5px; }
   .member:lang(en) .tier { display: none; }
 }
