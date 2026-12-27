@@ -75,11 +75,14 @@ export function sanitizeMapCellOriginResponse(value: unknown, cell: MapCell, poi
       || Number(marker.longitude) < bounds.west || Number(marker.longitude) > bounds.east) throw new Error('Invalid map cell marker')
     // Coordinates-only requests still validate the marker and apply filters.
     // Don't build names or translations until the list or a group is opened.
-    const point = { id: marker.id as number, latitude: marker.latitude as number, longitude: marker.longitude as number,
-      ...(Number.isInteger(marker.filterFlags) && Number(marker.filterFlags) >= 0 && Number(marker.filterFlags) <= 127
-        ? { filterFlags: Number(marker.filterFlags) } : {}),
-      ...(marker.filterSchema === 3 ? { filterSchema: 3 } : {}) }
-    if (pointsOnly) return { ...point, name: '' }
+    // Keep the same object throughout. Large batches can contain thousands of
+    // markers, most of which will never be selected for a list response.
+    const point: ToiletMapItemResponse = { id: marker.id as number, latitude: marker.latitude as number,
+      longitude: marker.longitude as number, name: pointsOnly ? '' : marker.name }
+    if (Number.isInteger(marker.filterFlags) && Number(marker.filterFlags) >= 0 && Number(marker.filterFlags) <= 127)
+      point.filterFlags = Number(marker.filterFlags)
+    if (marker.filterSchema === 3) point.filterSchema = 3
+    if (pointsOnly) return point
     // Cache only the public marker contract. Unknown API fields cannot enter R2.
     const names: NonNullable<ToiletMapItemResponse['translations']> = {}
     if (marker.translations && typeof marker.translations === 'object' && !Array.isArray(marker.translations)) {
@@ -98,12 +101,12 @@ export function sanitizeMapCellOriginResponse(value: unknown, cell: MapCell, poi
           groupNames[locale] = name.trim()
       }
     }
-    return { ...point, name: marker.name,
-      toiletType: typeof marker.toiletType === 'string' ? marker.toiletType : undefined,
-      displayGroupId: Number.isSafeInteger(marker.displayGroupId) ? marker.displayGroupId as number : null,
-      displayGroupName: typeof marker.displayGroupName === 'string' ? marker.displayGroupName : null,
-      displayGroupTranslations: Object.keys(groupNames).length ? groupNames : undefined,
-      translations: Object.keys(names).length ? names : undefined }
+    point.toiletType = typeof marker.toiletType === 'string' ? marker.toiletType : undefined
+    point.displayGroupId = Number.isSafeInteger(marker.displayGroupId) ? marker.displayGroupId as number : null
+    point.displayGroupName = typeof marker.displayGroupName === 'string' ? marker.displayGroupName : null
+    point.displayGroupTranslations = Object.keys(groupNames).length ? groupNames : undefined
+    point.translations = Object.keys(names).length ? names : undefined
+    return point
   })
 }
 

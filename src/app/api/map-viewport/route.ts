@@ -1,5 +1,6 @@
 import { fetchMapCellBatch } from '../../../server/mapCellBatch.ts'
 import { fetchMapCellOrigin, getMapCellBucket } from '../../../server/mapCellCache.ts'
+import { withMapSourceMemo } from '../../../server/mapSourceMemo.ts'
 import { parseMapViewportInput, readMapViewport } from '../../../server/mapViewport.ts'
 
 export const runtime = 'nodejs'
@@ -64,8 +65,9 @@ export async function POST(request: Request) {
   try { input = parseMapViewportInput(await readBoundedJson(request)) } catch { input = null }
   if (!input) return Response.json({ error: 'Unsupported viewport or groups' }, { status: 400, headers })
   try {
-    const bucket = await getMapCellBucket()
-    if (!bucket) return Response.json({ error: 'Unavailable' }, { status: 503, headers })
+    const binding = await getMapCellBucket()
+    if (!binding) return Response.json({ error: 'Unavailable' }, { status: 503, headers })
+    const bucket = withMapSourceMemo(binding)
     const timing = process.env.SITE_INDEXABLE === 'false' ? previewTimings() : null
     const options = {
       // Activate only once the bounded point endpoint is available. Personal

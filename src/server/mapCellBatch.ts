@@ -78,11 +78,14 @@ export async function fetchMapCellBatch(cells: MapCell[], pointsOnly: boolean): 
   const origin = process.env.TOILET_API_ORIGIN ?? 'https://api.geupddong.com'
   const query = new URLSearchParams({ southLat: String(bounds.south), northLat: String(bounds.north),
     westLng: String(bounds.west), eastLng: String(bounds.east) })
-  if (!pointsOnly) {
+  const compactNames = !pointsOnly && process.env.MAP_CELL_BATCH_NAMES_ENABLED === 'true'
+  if (compactNames) query.set('batch', 'true')
+  else if (!pointsOnly) {
     query.set('zoom', '8')
     query.set('includeList', 'false')
   }
-  const path = pointsOnly ? '/api/v1/toilets/map-cell-points' : '/api/v1/toilets'
+  const path = pointsOnly ? '/api/v1/toilets/map-cell-points'
+    : compactNames ? '/api/v1/toilets/map-cell' : '/api/v1/toilets'
   const response = await fetch(`${origin.replace(/\/$/, '')}${path}?${query}`, {
     cache: 'no-store', signal: AbortSignal.timeout(8_000),
   })

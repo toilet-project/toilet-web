@@ -68,6 +68,26 @@ test('named batches request the live marker API and strip private fields, includ
   assert.deepEqual(results[0][0].translations.en, { name: 'Center', roadAddress: null, jibunAddress: null })
 })
 
+test('the opt-in names batch excludes legacy list options and accepts translation names alone', async t => {
+  const previous = process.env.MAP_CELL_BATCH_NAMES_ENABLED
+  t.after(() => {
+    if (previous === undefined) delete process.env.MAP_CELL_BATCH_NAMES_ENABLED
+    else process.env.MAP_CELL_BATCH_NAMES_ENABLED = previous
+  })
+  process.env.MAP_CELL_BATCH_NAMES_ENABLED = 'true'
+  const request = t.mock.method(globalThis, 'fetch', async url => {
+    const parsed = new URL(url)
+    assert.equal(parsed.pathname, '/api/v1/toilets/map-cell')
+    assert.deepEqual(Object.fromEntries(parsed.searchParams), {
+      southLat: '37.5', northLat: '37.6', westLng: '127', eastLng: '127.15', batch: 'true',
+    })
+    return Response.json(named([{ ...marker, translations: { en: { name: 'Center' } } }]))
+  })
+  const groups = await fetchMapCellBatch(rect(3, 2), false)
+  assert.deepEqual(groups[0][0].translations.en, { name: 'Center', roadAddress: null, jibunAddress: null })
+  assert.equal(request.mock.callCount(), 1)
+})
+
 test('both response types accept only confirmed empty results', async t => {
   const request = t.mock.method(globalThis, 'fetch', async () => pointResponse([]))
   assert.deepEqual(await fetchMapCellBatch([cell], true), [[]])
