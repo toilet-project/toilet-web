@@ -13,6 +13,17 @@ test('resume preserves independently selected map center/reference, zoom and car
   const gps = {...v, source:'current-location', currentLocation:{latitude:36.2,longitude:127.4}}
   assert.deepEqual(parseMapResume(JSON.stringify(gps), gps.path), gps)
 })
+test('a language restart preserves the selected public label only for a recent matching map center', () => {
+  const center = snapshot().center
+  const v = { ...snapshot(), path: '/en/map', center, reference: center, selectedPlaceName: 'Busan Station' }
+  const read = (update, ms = 0) => parseMapResume(JSON.stringify({ ...v, ...update }), update.path ?? v.path, v.savedAt + ms)
+  assert.deepEqual(read({}), v)
+  assert.equal(read({}, 60_001).selectedPlaceName, undefined)
+  for (const update of [{ source: 'current-location' }, { currentLocation: center }, { reference: snapshot().reference },
+    { path: '/toilet/42' }, { selectedPlaceName: 'a'.repeat(201) }, { selectedPlaceName: {} }])
+    assert.equal(read(update).selectedPlaceName, undefined)
+})
+
 test('resume rejects invalid, stale, future, different-path or non-map state', () => {
   const v = snapshot()
   for (const bad of [null, {}, {...v,level:0}, {...v,level:99}, {...v,source:'unknown'}, {...v,reference:{latitude:100,longitude:127}}, {...v,currentLocation:{}}, {...v,savedAt:v.savedAt-RESUME_TTL-1}, {...v,savedAt:v.savedAt+1000}]) {

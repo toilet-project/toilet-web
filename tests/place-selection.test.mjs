@@ -35,7 +35,7 @@ function mount(field) {
   const mocks = {
     react: {
       useRef(initial) { const i = cursor++; return refs[i] ??= { current: i === 0 && field ? field : initial } },
-      useLayoutEffect(fn) { if (field?.takeEarlyEnter) fn() },
+      useLayoutEffect(fn) { if (field?.parentElement?.takeEarlyEnter) fn() },
       useEffectEvent: fn => fn,
       useEffect(fn) { effect = fn },
     },
@@ -55,7 +55,7 @@ function mount(field) {
     Object.assign(state, update)
     const view = exports.PlaceSearchField({ id: 'region-site-search', search: state, onPick: place => picks.push(place), ready })
     effect()
-    const [, input, script, menu] = view.props.children
+    const [script, , input, menu] = view.props.children
     return {
       script: script.props.dangerouslySetInnerHTML.__html,
       key(key, nativeEvent = {}) { input.props.onKeyDown({ key, nativeEvent, currentTarget: { value: state.placeSearchKeyword }, preventDefault() {} }) },
@@ -69,26 +69,26 @@ function mount(field) {
 
 test('a focused input preserves typing and only the latest Enter during hydration', () => {
   for (const lastEvent of ['Enter', 'input', 'blur', 'Escape', 'composition']) {
-    const field = new EventTarget()
-    field.blur = () => field.dispatchEvent(new Event('blur'))
-    field.value = first.name
+    const container = new EventTarget()
+    container.getAttribute = key => key === 'role' ? 'search' : null
     const script = mount().render().script
-    new Function('document', 'HTMLInputElement', script)({ currentScript: { previousElementSibling: field } }, EventTarget)
+    new Function('document', script)({ currentScript: { parentElement: container } })
+    const field = { parentElement: container, value: first.name, blur() {} }
     function press(key, isComposing = false) {
-      field.dispatchEvent(Object.assign(new Event('keydown'), { key, isComposing }))
+      container.dispatchEvent(Object.assign(new Event('keydown'), { key, isComposing }))
     }
     if (lastEvent === 'composition') press('Enter', true)
     else {
       press('Enter')
       if (lastEvent === 'Escape') press('Escape')
-      if (lastEvent === 'input' || lastEvent === 'blur') field.dispatchEvent(new Event(lastEvent))
+      if (lastEvent === 'input' || lastEvent === 'blur') container.dispatchEvent(new Event(lastEvent))
     }
     const { render, picks } = mount(field)
     const restored = []
     render({ placeSearchKeyword: '', isPlaceSearchResultsOpen: false,
       handlePlaceSearchChange: value => restored.push(value) })
     assert.deepEqual(restored, [first.name])
-    assert.equal(field.takeEarlyEnter, undefined)
+    assert.equal(container.takeEarlyEnter, undefined)
     render({ placeSearchKeyword: field.value, placeSearchResults: results, isPlaceSearchResultsOpen: true })
     assert.deepEqual(picks, lastEvent === 'Enter' ? [results[0]] : [])
   }

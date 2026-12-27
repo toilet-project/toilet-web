@@ -8,13 +8,13 @@ import type { usePlaceSearch } from '../lib/usePlaceSearch'
 // The server-rendered header accepts input before the JS bundle arrives. Store
 // only the intent on this node, never a copy of the query or an early redirect.
 const captureEarlyEnter = `(() => {
-  const field = document.currentScript.previousElementSibling
-  if (!(field instanceof HTMLInputElement)) return
+  const field = document.currentScript.parentElement
+  if (field.getAttribute('role') !== 'search') return
   const controller = new AbortController()
   const options = { signal: controller.signal }
   let enter = false
   field.addEventListener('input', () => enter = false, options)
-  field.addEventListener('blur', () => enter = false, options)
+  field.addEventListener('blur', () => enter = false, { ...options, capture: true })
   field.addEventListener('keydown', event => {
     if (event.key === 'Escape') enter = false
     if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
@@ -36,7 +36,7 @@ type Props = {
 
 export function PlaceSearchField({ id, className = '', placeholder, search, ready = true, disabled = false, onPick }: Props) {
   const locale = useLocale(), t = useMessages()
-  const input = useRef<HTMLInputElement & { takeEarlyEnter?: () => boolean }>(null)
+  const input = useRef<HTMLInputElement>(null)
   const pending = useRef<{ keyword: string; locale: string } | null>(null)
   const {
     placeSearchKeyword: keyword, placeSearchResults: results, placeSearchMessage: message,
@@ -51,8 +51,9 @@ export function PlaceSearchField({ id, className = '', placeholder, search, read
   const restoreInput = useEffectEvent(() => {
     const field = input.current
     if (!field || id !== 'region-site-search') return
-    const enter = field.takeEarlyEnter?.()
-    delete field.takeEarlyEnter
+    const container = field.parentElement as HTMLElement & { takeEarlyEnter?: () => boolean }
+    const enter = container.takeEarlyEnter?.()
+    delete container.takeEarlyEnter
     if (disabled) return
     const value = field.value
     if (value !== keyword) handlePlaceSearchChange(value)
@@ -104,6 +105,7 @@ export function PlaceSearchField({ id, className = '', placeholder, search, read
   }
 
   return <div className={('place-search ' + className).trim()} role="search">
+    {id === 'region-site-search' && <script dangerouslySetInnerHTML={{ __html: captureEarlyEnter }} />}
     <label className="sr-only" htmlFor={id}>{t('map.search')}</label>
     <input ref={input} id={id} disabled={disabled} type="search" className="place-search-input"
       placeholder={placeholder} value={keyword} autoComplete="off" enterKeyHint="search" maxLength={100}
@@ -118,7 +120,6 @@ export function PlaceSearchField({ id, className = '', placeholder, search, read
       onKeyDown={handleKeyDown} onFocus={handlePlaceSearchFocus}
       onBlur={() => { pending.current = null; setIsPlaceSearchFocused(false) }}
     />
-    {id === 'region-site-search' && <script dangerouslySetInnerHTML={{ __html: captureEarlyEnter }} />}
     {visible && <div id={listId} className="place-search-results" role="listbox" aria-label={t('map.results')}>
       {loading && <p className="place-search-status">{t('map.searching')}</p>}
       {!loading && message && <p className="place-search-status">{mapSystemNotice(message, locale)}</p>}

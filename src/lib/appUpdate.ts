@@ -6,6 +6,7 @@ type Point = { latitude: number; longitude: number }
 export type MapResume = {
   path: string; center: Point; level: number; reference: Point
   source: 'point' | 'current-location'; currentLocation: Point | null; expanded: boolean; savedAt: number
+  selectedPlaceName?: string
 }
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -29,7 +30,13 @@ export function parseMapResume(raw: string | null, path: string, now = Date.now(
       || (v.currentLocation !== null && !point(v.currentLocation))) return null
     // Explicit allowlist; never restore credentials, account details, or arbitrary state.
     const copy = (p: Point) => ({ latitude: p.latitude, longitude: p.longitude })
+    // Only an SDK language restart needs a public search label. Never attach
+    // one to GPS, a facility detail or a different reference point.
+    const restorePlace = v.source === 'point' && !v.currentLocation && path.endsWith('/map')
+      && now - v.savedAt <= 60_000 && v.center.latitude === v.reference.latitude && v.center.longitude === v.reference.longitude
+      && typeof v.selectedPlaceName === 'string' && v.selectedPlaceName.trim() && v.selectedPlaceName.length <= 200
     return { path, savedAt: v.savedAt, center: copy(v.center), reference: copy(v.reference), level: v.level,
+      ...(restorePlace ? { selectedPlaceName: v.selectedPlaceName } : {}),
       source: v.source, currentLocation: v.currentLocation && copy(v.currentLocation), expanded: v.expanded }
   } catch { return null }
 }

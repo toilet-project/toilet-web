@@ -173,18 +173,19 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const [testToilet] = useState(() => readReviewTestToilet(testToiletHash, REVIEW_DESIGN_PREVIEW))
   const initialDetail = initialRoute.detail ?? testToilet
   const pendingNavigationPath = useRef<string | null | undefined>(undefined)
-  const [initialPlace] = useState(() => typeof window === 'undefined' || initialDetail
+  const [headerPlace] = useState(() => typeof window === 'undefined' || initialDetail
     ? null : selectedPlace(initialRoute.path, window.location.hash))
   useEffect(() => {
-    if (!initialPlace) return
+    if (!headerPlace) return
     const url = new URL(window.location.href)
-    if (selectedPlace(url.pathname, url.hash) !== initialPlace) return
+    if (selectedPlace(url.pathname, url.hash) !== headerPlace) return
     clearPlaceSelection(url.hash)
+    try { window.sessionStorage.removeItem(MAP_RESUME_KEY) } catch { /* Storage may be unavailable. */ }
     url.hash = ''
     window.history.replaceState(null, '', url)
-  }, [initialPlace])
+  }, [headerPlace])
   const [initialSearch] = useState(() => {
-    if (initialPlace) return { requested: true, nearby: false, keyword: '', resume: null }
+    if (headerPlace) return { requested: true, nearby: false, keyword: '', resume: null }
     if (typeof window === 'undefined') return initialMapSearch(initialRoute.path, '', null)
     let saved = null
     try { if (!testToilet) saved = readMapResume(window.sessionStorage, window.location.pathname) }
@@ -192,6 +193,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     return initialMapSearch(initialRoute.path, window.location.search, saved)
   })
   const { resume } = initialSearch
+  const [initialPlace] = useState(() => headerPlace ?? (!initialSearch.requested && !initialSearch.nearby && resume?.selectedPlaceName
+    ? { ...resume.center, name: resume.selectedPlaceName } : null))
   const initialRouteRef = useRef(initialRoute)
   const [detailCache] = useState(() => {
     const cache = createDetailCache<ToiletDetailResponse>()
@@ -1584,14 +1587,20 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         if (caughtError instanceof NaverMapLanguageReloadRequired) {
           const snapshot = mapSwitchSnapshotRef.current
           const live = liveMapStateRef.current
+          const selected = !snapshot && initialPlace && !initialRouteRef.current.detail ? initialPlace : null
           try {
             saveMapResume(window.sessionStorage, {
               path: window.location.pathname,
-              center: snapshot?.center ?? resume?.center ?? live.mapCenter,
-              level: snapshot?.level ?? resume?.level ?? 6,
-              reference: snapshot?.reference ?? resume?.reference ?? live.mapCenter,
-              source: snapshot?.source ?? resume?.source ?? live.distanceSource,
-              currentLocation: snapshot ? snapshot.currentLocation : resume?.currentLocation ?? live.currentLocation,
+              ...(selected ? {
+                center: selected, reference: selected, source: 'point', level: 4,
+                currentLocation: null, selectedPlaceName: selected.name,
+              } : {
+                center: snapshot?.center ?? resume?.center ?? live.mapCenter,
+                level: snapshot?.level ?? resume?.level ?? 6,
+                reference: snapshot?.reference ?? resume?.reference ?? live.mapCenter,
+                source: snapshot?.source ?? resume?.source ?? live.distanceSource,
+                currentLocation: snapshot ? snapshot.currentLocation : resume?.currentLocation ?? live.currentLocation,
+              }),
               expanded: isMobileCardExpandedRef.current,
               savedAt: Date.now(),
             })
