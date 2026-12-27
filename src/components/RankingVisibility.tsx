@@ -20,7 +20,7 @@ type DisclosureProps = {
 
 export function RankingDisclosure({ displayName, version, busy, onAgree, onCancel, onDecline }: DisclosureProps) {
   const locale = useLocale(), t = useMessages(), copy = rankingConsentText(locale)
-  const saved = displayName?.trim() ?? ''
+  const saved = displayName?.replace(/^ +| +$/g, '') ?? ''
   const nickname = isPublicRankingNickname(saved) && saved !== '사용자' ? saved : copy.fallback
   return <section className={styles.disclosure} aria-label={copy.heading} aria-busy={busy}>
     <strong>{copy.heading} · v{version}</strong>

@@ -211,9 +211,17 @@ function Member({ item }: { item: RankItem }) {
 function Ranking() {
   const profile = useContext(Session)
   const [range, select] = useState<RankRange>('1-10')
+  const [limitedPreview, setLimitedPreview] = useState(false)
   const locale = useLocale(), copy = homeCards[locale], t = useMessages()
   const owner = profile?.userId
-  const read = useCallback((signal: AbortSignal) => loadRanking(!!owner, range, signal), [owner, range])
+  const requestedRange = limitedPreview ? '1-10' : range
+  const read = useCallback(async (signal: AbortSignal) => {
+    const result = await loadRanking(!!owner, requestedRange, signal)
+    // The anonymous preview has no lower ranges. Keep the current public rows
+    // mounted across tab changes instead of requesting the same ten again.
+    if (!signal.aborted) setLimitedPreview(result.preview)
+    return result
+  }, [owner, requestedRange])
   const { data, error, retry } = useCard(profile === undefined ? null : read)
   useEffect(() => {
     if (!owner) return
@@ -230,11 +238,12 @@ function Ranking() {
         onClick={() => select(key)}>{key.replace('-', '–')}{copy.rangeSuffix}</button>)}
     </div>
     {error ? <Notice message={copy.failed} retry={retry} /> : !data ? <Notice message={t('common.loading')} />
-      : !data.items.length && !data.me ? <Notice message={data.preview && range !== '1-10' ? copy.publicOnly : copy.empty} />
+      : data.preview && range !== '1-10' ? <Notice message={copy.publicOnly} />
+      : !data.items.length && !data.me ? <Notice message={copy.empty} />
         : <>
-          <ol key={range} className={styles.members} tabIndex={0} aria-labelledby="ranking-title">
+          {data.items.length ? <ol key={range} className={styles.members} tabIndex={0} aria-labelledby="ranking-title">
             {data.items.map((item, index) => <Member key={index} item={item} />)}
-          </ol>
+          </ol> : <Notice message={copy.empty} />}
           {data.me && <ol className={styles.own} aria-label={copy.me}><Member item={data.me} /></ol>}
         </>}
     {profile?.rankingConsentPending && <Suspense fallback={null}>

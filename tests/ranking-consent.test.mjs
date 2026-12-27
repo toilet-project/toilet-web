@@ -89,7 +89,7 @@ test('localized consent displays the public nickname, terms version and a separa
     const html = render('토몽')
     for (const text of [copy.decline, copy.agree, copy.duration, copy.audience, copy.notice, 'v1.0',
       '<bdi>토몽</bdi>', localizedPublicPath(pending.contentPath, locale)]) assert.ok(html.includes(text))
-    for (const name of [null, 'real@example.org', 'unsafe.com', '1234']) {
+    for (const name of [null, 'real@example.org', 'unsafe.com', '1234', '\n제어', '연락처01012345678']) {
       const safe = render(name)
       assert.ok(safe.includes('<bdi>' + copy.fallback + '</bdi>'))
       if (name) assert.ok(!safe.includes(name))

@@ -25,7 +25,5 @@ export async function loadPopular(code: string, signal: AbortSignal) {
 export async function loadRanking(signedIn: boolean, range: RankRange, signal: AbortSignal) {
   const path = '/api/v1/growth/ranking' + (range === '1-10' ? '' : '?range=' + range)
   const { data, preview } = await read('ranking=1', path, signal, signedIn)
-  // The temporary connector only serves the first ten public rows.
-  if (preview && range !== '1-10') return { items: [], me: null, preview }
   return { ...decodeRanking(data, signedIn && !preview, preview ? undefined : range), preview }
 }

@@ -1,10 +1,11 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getRankingConsent, setRankingConsent, type RankingConsent } from '../api/rankingConsent'
 import { useLocale, useMessages } from '../i18n/context'
 import { rankingConsentText } from '../i18n/rankingConsent'
 import { RankingDisclosure } from './RankingVisibility'
+import { useHomeDialog } from './useHomeDialog'
 import styles from './HomeRankingConsent.module.css'
 
 export function HomeRankingConsent({ displayName }: { displayName: string | null }) {
@@ -26,19 +27,11 @@ function RankingDialog({ displayName, onClose, onSaved }: {
   onSaved: (result: RankingConsent) => void
 }) {
   const copy = rankingConsentText(useLocale()), t = useMessages()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useHomeDialog()
   const [version, setVersion] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState<'unavailable' | 'failed' | null>(null)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    const element = dialog.current!
-    const overflow = document.body.style.overflow
-    element.showModal()
-    document.body.style.overflow = 'hidden'
-    return () => { element.close(); document.body.style.overflow = overflow }
-  }, [])
 
   useEffect(() => {
     const abort = new AbortController()

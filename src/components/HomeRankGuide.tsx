@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocale, useMessages } from '../i18n/context'
 import { growthText } from '../i18n/growthText'
@@ -8,6 +8,7 @@ import { homeCards } from '../i18n/homeCards'
 import { localizedPublicPath } from '../i18n/routes'
 import { growthRanks } from '../lib/growth'
 import { RankIcon } from './growth/RankIcon'
+import { useHomeDialog } from './useHomeDialog'
 import styles from './HomeRankGuide.module.css'
 
 export function HomeRankGuide() {
@@ -23,14 +24,7 @@ export function HomeRankGuide() {
 
 function GuideDialog({ dismiss }: { dismiss: () => void }) {
   const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const node = dialog.current!
-    const before = document.body.style.overflow
-    node.showModal()
-    document.body.style.overflow = 'hidden'
-    return () => { node.close(); document.body.style.overflow = before }
-  }, [])
+  const dialog = useHomeDialog()
   return <dialog ref={dialog} className={styles.guide} aria-labelledby="home-guide-title"
     onCancel={event => { event.preventDefault(); dismiss() }}
     onClick={event => { if (event.target === event.currentTarget) dismiss() }}>
