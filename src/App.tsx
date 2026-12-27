@@ -25,8 +25,8 @@ import { cardPlacement } from './lib/cardPlacement'
 import { MapAreaRows } from './components/MapAreaRows'
 import { ProfileMenu } from './components/ProfileMenu'
 import { PrimaryNavigation } from './components/PrimaryNavigation'
-import { HeaderIcon } from './components/HeaderIcon'
-import { HeaderLoginPlaceholder } from './components/HeaderLoginPlaceholder'
+import { HeaderLogin } from './components/HeaderLogin'
+import { LoginDialog, type LoginPurpose } from './components/LoginDialog'
 import { SiteFooter } from './components/SiteFooter'
 import { LanguageSelector } from './components/LanguageSelector'
 import { toiletTypeLabel } from './i18n/facilityLabels'
@@ -41,7 +41,7 @@ import { AppUpdateNotice } from './components/AppUpdateNotice'
 import { readMapResume, saveMapResume, MAP_RESUME_KEY } from './lib/appUpdate'
 import { MAP_NAVIGATION_EVENT, mapNavigationPath } from './lib/navigationCache'
 import { mapSdkIdentity } from './lib/mapProviderSelection'
-import { AuthExpiredError, getCurrentUser, logout, startSocialLogin, type AuthProfile } from './api/auth'
+import { AuthExpiredError, getCurrentUser, logout, type AuthProfile } from './api/auth'
 import {
   addMapEventListener,
   createMap,
@@ -101,7 +101,6 @@ type SelectedCoordinateGroup = { latitude: number; longitude: number; toilets: T
 type CardPosition = { left: number; top: number }
 type Coordinates = { latitude: number; longitude: number }
 type ReportTarget = { toilet: ToiletDetailResponse; latitude: number; longitude: number }
-type LoginPurpose = 'general' | 'report' | 'my-reports' | 'review'
 
 const PLACE_CARD_WIDTH = 360
 const MAP_EDGE_GAP = 18
@@ -362,6 +361,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const filterCopy = mapFilterCopy[locale]
   const [isLoginDialogOpen, setIsLoginDialogOpen] = useState(false)
   const [loginPurpose, setLoginPurpose] = useState<LoginPurpose>('general')
+  const openLogin = () => { setLoginPurpose('general'); setIsLoginDialogOpen(true) }
   const [isMyReportsOpen, setIsMyReportsOpen] = useState(false)
   const [focusedReportId, setFocusedReportId] = useState<number | null>(() =>
     typeof window !== 'undefined' && !window.matchMedia(DESKTOP_LAYOUT_QUERY).matches ? mobileReportFocus(window.location.search) : null)
@@ -611,8 +611,13 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const handleConsentComplete = useCallback(() => {
     const signupUserId = authProfile?.status === 'PENDING_CONSENT' ? authProfile.userId : null
     setAuthProfile((profile) => profile ? { ...profile, status: 'ACTIVE', consentRequired: false } : profile)
-    if (new URLSearchParams(window.location.search).get('returnTo') === 'admin') {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('returnTo') === 'admin') {
       window.location.assign('https://admin.geupddong.com')
+      return
+    }
+    if (params.get('login') === 'success' && params.get('afterConsent') === 'home') {
+      window.location.replace(localizedPublicPath('/', locale)!)
       return
     }
     if (signupUserId) {
@@ -625,7 +630,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     }
     showLocationMessage('약관 동의가 완료되었습니다.')
     resumePendingLoginAction()
-  }, [authProfile, resumePendingLoginAction, showLocationMessage])
+  }, [authProfile, locale, resumePendingLoginAction, showLocationMessage])
 
   const handleWithdrawn = useCallback((message: string) => {
     setIsAccountOpen(false)
@@ -1818,12 +1823,13 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
           search={search} ready={isMapReady} disabled={mapUnavailable} onPick={moveToSearchPlace} />
         {isDesktop && <PrimaryNavigation className="desktop-primary-nav" active="map" regionsPrefetch={false} />}
         {!isDesktop && <div className="mobile-header-actions">
-          {isAuthLoading ? <HeaderLoginPlaceholder label={t('auth.login')} /> : !authProfile && <button type="button" className="auth-button" onClick={() => setMobileTab('account')}>{t('auth.login')}</button>}
+          {!authProfile && <HeaderLogin locale={locale} onClick={isAuthLoading ? undefined : openLogin} />}
           {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => onLocaleChange(next, testToilet ? null : selectedToilet?.id ?? expandedCoordinateToilet?.id ?? null)} />}
         </div>}
         {isDesktop && <div className="desktop-header-actions">
           <NotificationMenu owner={authProfile?.userId ?? null} open={isNotificationsOpen} onOpenChange={setIsNotificationsOpen} unread={unreadNotificationCount} onLogin={() => { setLoginPurpose('general'); setIsLoginDialogOpen(true) }} onCountChange={refreshNotificationCount} onSessionExpired={handleSessionExpired} onOpenReport={showReportHistory} />
-          {isAuthLoading ? <HeaderLoginPlaceholder label={t('auth.login')} /> : authProfile ? <ProfileMenu profile={authProfile} onLogout={handleLogout} /> : <button type="button" className="header-account-button" onClick={() => { setLoginPurpose('general'); setIsLoginDialogOpen(true) }}><HeaderIcon name="account" /><span>{t('auth.login')}</span></button>}
+          {authProfile ? <ProfileMenu profile={authProfile} onLogout={handleLogout} />
+            : <HeaderLogin locale={locale} onClick={isAuthLoading ? undefined : openLogin} />}
           {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => onLocaleChange(next, testToilet ? null : selectedToilet?.id ?? expandedCoordinateToilet?.id ?? null)} />}
         </div>}
         </div>
@@ -2039,23 +2045,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
 }
 
 
-function LoginDialog({ purpose, onClose }: { purpose: LoginPurpose; onClose: () => void }) {
-  const t = useMessages(), locale = useLocale()
-  const title = t('auth.title')
-  const description = t(({ review: 'review.loginRequired', 'my-reports': 'auth.reportsLogin', report: 'auth.reportLogin', general: 'auth.intro' } as const)[purpose])
-  return <div className="login-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <section className="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
-      <button type="button" className="login-modal-close" onClick={onClose} aria-label={t('auth.close')}>×</button>
-      <span className="brand login-brand" aria-label={locale === 'ko' ? '급똥' : 'Geupddong'}><BrandWordmark locale={locale} withSymbol /></span>
-      <h1 id="login-modal-title">{title}</h1>
-      <p>{description}</p>
-      <button type="button" className="social-login google-login" onClick={() => startSocialLogin('google')}>{t('auth.google')}</button>
-      <button type="button" className="social-login kakao-login" onClick={() => startSocialLogin('kakao')}>{t('auth.kakao')}</button>
-      <p className="login-policy-note">{t('auth.ageNote')}</p>
-      <nav className="login-policy-links"><a href={localizedPublicPath('/policies/terms', locale)!} target="_blank" rel="noreferrer">{t('policy.terms')}</a><a href={localizedPublicPath('/policies/privacy', locale)!} target="_blank" rel="noreferrer">{t('policy.privacy')}</a></nav>
-    </section>
-  </div>
-}
 
 function CoordinateGroupInlineDetails({ toilet, isLoading, error, onRetry, onReview, pendingReview, previewSummary, reviewEntry, engagement }: { toilet: ToiletDetailResponse | null; isLoading: boolean; error: string | null; onRetry: () => void; onReview?: () => void; pendingReview?: boolean; previewSummary?: PreviewReviewSummary; reviewEntry?: ReviewEntryState; engagement?: EngagementProps }) {
   const t = useMessages()

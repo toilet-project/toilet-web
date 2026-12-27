@@ -38,7 +38,7 @@ async function assertProviderOrder(surface) {
    const dialog = page.getByRole('dialog', { name: '로그인 · 간편가입', exact: true })
    await dialog.waitFor()
    await assertProviderOrder(dialog)
-   assert.equal(await dialog.locator(':scope > p').first().innerText(), '리뷰는 로그인 후 이용할 수 있어요.')
+   assert.equal(await dialog.locator('#login-modal-description').innerText(), '리뷰는 로그인 후 이용할 수 있어요.')
    assert.equal(await dialog.getByRole('button', { name: 'Google로 계속하기' }).isEnabled(), true)
    assert.equal(await dialog.getByRole('button', { name: 'Kakao로 계속하기' }).isEnabled(), true)
    assert.match(await dialog.locator('.login-policy-note').innerText(), /첫 가입 시 만 14세 이상 확인·필수 약관 동의/)

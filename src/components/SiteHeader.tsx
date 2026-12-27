@@ -12,8 +12,8 @@ import { LanguageSelector } from './LanguageSelector'
 import { BrandWordmark } from './BrandWordmark'
 import { ProfileMenu } from './ProfileMenu'
 import { PrimaryNavigation } from './PrimaryNavigation'
-import { HeaderLoginPlaceholder } from './HeaderLoginPlaceholder'
-import { HeaderIcon } from './HeaderIcon'
+import { HeaderLogin } from './HeaderLogin'
+import { LoginDialog } from './LoginDialog'
 import { NotificationMenu } from './NotificationMenu'
 import { regionText } from './regions/regionText'
 import { loadedNaverMapLanguage, naverMapLanguageForLocale, naverMapLanguageNeedsReload } from '../lib/mapProviderSelection'
@@ -31,10 +31,16 @@ function BottomIcon({ name }: { name: 'map' | 'regions' | 'notifications' | 'acc
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{shape}</svg>
 }
 
-export function SiteHeader({ path, languagePaths }: { path: string; languagePaths?: Partial<Record<Locale, string>> }) {
+export function SiteHeader({ path, languagePaths, onSession }: {
+  path: string
+  languagePaths?: Partial<Record<Locale, string>>
+  onSession?: (signedIn: boolean) => void
+}) {
   const locale = useLocale(), t = useMessages(), r = regionText(locale), router = useRouter()
   const [profile, setProfile] = useState<AuthProfile | null>(null)
   const [ready, setReady] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(false)
+  const openLogin = () => setLoginOpen(true)
   const search = usePlaceSearch(locale, '')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [unread, setUnread] = useState(0), [notificationVersion, setNotificationVersion] = useState(0)
@@ -45,6 +51,9 @@ export function SiteHeader({ path, languagePaths }: { path: string; languagePath
     return () => window.removeEventListener('geupddong-profile-updated', update)
   }, [])
   const notificationOwner = profile?.userId
+  useEffect(() => {
+    if (ready) onSession?.(profile?.status === 'ACTIVE' && !profile.consentRequired)
+  }, [ready, profile, onSession])
   useEffect(() => {
     if (!notificationOwner) return
     let active = true
@@ -67,8 +76,9 @@ export function SiteHeader({ path, languagePaths }: { path: string; languagePath
         }} />
       <PrimaryNavigation className="site-header-links" active={path.startsWith('/regions') ? 'regions' : undefined} onMapNavigate={onMapNavigate} />
       <div className="site-header-actions">
-        <NotificationMenu owner={profile?.userId ?? null} open={notificationsOpen} onOpenChange={setNotificationsOpen} unread={profile ? unread : 0} onLogin={() => router.push(account)} onCountChange={() => setNotificationVersion(value => value + 1)} onSessionExpired={() => { setProfile(null); setUnread(0) }} onOpenReport={id => router.push(`${account}?view=reports&report=${id}`)} />
-        {!ready ? <HeaderLoginPlaceholder label={t('auth.login')} /> : profile ? <ProfileMenu profile={profile} onLogout={() => { void logout().then(() => { setProfile(null); router.push(home) }) }} /> : <Link className="site-header-login" href={account} prefetch={false}><HeaderIcon name="account" /><span>{t('auth.login')}</span></Link>}
+        <NotificationMenu owner={profile?.userId ?? null} open={notificationsOpen} onOpenChange={setNotificationsOpen} unread={profile ? unread : 0} onLogin={openLogin} onCountChange={() => setNotificationVersion(value => value + 1)} onSessionExpired={() => { setProfile(null); setUnread(0) }} onOpenReport={id => router.push(`${account}?view=reports&report=${id}`)} />
+        {ready && profile ? <ProfileMenu profile={profile} onLogout={() => { void logout().then(() => { setProfile(null); router.push(home) }) }} />
+          : <HeaderLogin locale={locale} onClick={ready ? openLogin : undefined} />}
         {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => {
           const target = languagePaths?.[next] ?? localizedPublicPath(path, next) ?? localizedPublicPath('/', next)!
           // NAVER fixes label language when its SDK loads; switching it in-place leaves this map blank.
@@ -78,6 +88,7 @@ export function SiteHeader({ path, languagePaths }: { path: string; languagePath
         }} />}
       </div>
     </div></header>
+    {loginOpen && !profile && path !== '/account' && <LoginDialog purpose="general" returnHome onClose={() => setLoginOpen(false)} />}
     <nav className="mobile-navigation site-mobile-nav" aria-label={t('nav.main')}>
       <Link href={map} prefetch={false} onNavigate={onMapNavigate} aria-current={path === '/map' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="map" /></span><span>{t('nav.map')}</span></Link>
       <Link href={regions} prefetch={false} aria-current={path.startsWith('/regions') ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="regions" /></span><span>{t('nav.community')}</span></Link>

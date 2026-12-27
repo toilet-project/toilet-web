@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { localizedPublicPath, parseLocalizedPublicPath } from './i18n/routes'
 import { legacyMapTarget } from './lib/legacyMapLink'
+import { HOME_LOGIN_COOKIE, homeLoginTarget } from './lib/oauthReturn'
 import { codeFromRegionSegment } from './lib/urlName'
 import type { ToiletDetailResponse } from './api/toilets'
 
@@ -17,6 +18,13 @@ export async function proxy(request: NextRequest) {
   if (!request.nextUrl.pathname.includes('/regions')) {
     if (!request.nextUrl.search) return NextResponse.next()
     const target = legacyMapTarget(request)
+    if (target && request.nextUrl.searchParams.has('login') && request.cookies.has(HOME_LOGIN_COOKIE)) {
+      const destination = homeLoginTarget(new URL(request.url), request.cookies.get(HOME_LOGIN_COOKIE)?.value)
+      const response = NextResponse.redirect(destination ? new URL(destination, request.url) : target,
+        { status: 307, headers: { 'Cache-Control': 'private, no-store' } })
+      response.cookies.delete(HOME_LOGIN_COOKIE)
+      return response
+    }
     return target ? NextResponse.redirect(target, { status: 307, headers: { 'Cache-Control': 'private, no-store' } })
       : NextResponse.next()
   }

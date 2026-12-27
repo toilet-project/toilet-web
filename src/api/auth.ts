@@ -1,6 +1,7 @@
 import { createApiUrl } from '../config/api'
 import { maskEmail } from '../lib/emailPrivacy'
-import { socialLoginPath } from '../lib/oauthReturn'
+import { loginReturnCookie, socialLoginPath } from '../lib/oauthReturn'
+import type { Locale } from '../i18n/locale'
 import { lifecycleErrorMessage, recoveryReceipt, withdrawalReceipt } from '../lib/accountLifecycle'
 import { fetchSessionRead } from './session'
 import { decodePhoto, type PhotoState } from '../lib/profilePhoto'
@@ -56,7 +57,10 @@ export async function getCurrentUser(): Promise<AuthProfile | null> {
   return { ...profile, email: maskEmail(profile.email), profilePhoto: profile.profilePhoto == null ? profile.profilePhoto : decodePhoto(profile.profilePhoto) }
 }
 
-export function startSocialLogin(provider: 'google' | 'kakao') {
+export function startSocialLogin(provider: 'google' | 'kakao', returnHome?: Locale) {
+  // OAuth returns to the root before any page JavaScript can run. Clear old
+  // intent on map logins too, including after a cancelled provider visit.
+  try { document.cookie = loginReturnCookie(returnHome, window.location.protocol === 'https:') } catch { /* Optional routing hint. */ }
   if (ENGLISH_UI_ENABLED) {
     try { saveLanguageLoginReturn(window.sessionStorage, window.location.pathname) } catch { /* Login is still available. */ }
   }

@@ -8,6 +8,7 @@ import { isMapPath, localizedPublicPath, restoredMapPath } from '../src/i18n/rou
 import { parseMapResume, RESUME_TTL } from '../src/lib/appUpdate.ts'
 import { sanitizeAnalyticsPagePath } from '../src/lib/analytics.ts'
 import { legacyMapTarget } from '../src/lib/legacyMapLink.ts'
+import { HOME_LOGIN_COOKIE, loginReturnCookie } from '../src/lib/oauthReturn.ts'
 import { mapNavigationPath } from '../src/lib/navigationCache.ts'
 
 const origin = 'https://preview.geupddong.com'
@@ -119,6 +120,27 @@ test('Next matches old root actions only, and the proxy still canonicalizes exis
   const { config, proxy } = await import('../src/proxy.ts')
   const matches = url => testing.unstable_doesMiddlewareMatch({ config, url })
   const run = (path, init) => proxy(new NextRequest(origin + path, init))
+  for (const [locale, prefix] of Object.entries(languages)) {
+    const cookie = loginReturnCookie(locale, true)
+    assert.match(cookie, /; Path=\/; Max-Age=900; SameSite=Lax; Secure$/)
+    const headers = { Cookie: cookie.split(';')[0] }
+    for (const status of ['success', 'failed']) {
+      const response = await run('/?login=' + status, { headers })
+      assert.equal(response.status, 307)
+      assert.equal(response.headers.get('location'), origin + (prefix || '/'))
+      assert.equal(response.headers.get('cache-control'), 'private, no-store')
+      assert.match(response.headers.get('set-cookie'), /Expires=Thu, 01 Jan 1970/)
+    }
+    const consent = await run('/?login=success&consent=required', { headers })
+    assert.equal(consent.headers.get('location'), origin + prefix + '/map?login=success&consent=required&afterConsent=home')
+    for (const query of ['login=success&consent=required&returnTo=admin', 'recovery=required', 'tab=account', 'q=park'])
+      assert.equal((await run('/?' + query, { headers })).headers.get('location'), origin + '/map?' + query)
+  }
+  assert.match(loginReturnCookie(undefined, true), /Max-Age=0;/)
+  for (const marker of ['//evil.example', 'https://example.org', '/account', 'en%3Ftarget%3Dadmin', 'unknown']) {
+    const response = await run('/?login=success', { headers: { Cookie: HOME_LOGIN_COOKIE + '=' + marker } })
+    assert.equal(response.headers.get('location'), origin + '/map?login=success')
+  }
   for (const prefix of Object.values(languages)) {
     const home = prefix || '/'
     assert.equal(matches(home), false)

@@ -1,0 +1,52 @@
+import type { Locale } from './locale'
+
+const ko = {
+  nearest: '가장 가까운 화장실', popular: '인기 화장실', ranking: '경험치 랭킹',
+  locate: '현재 위치로 찾기', locating: '위치를 확인하고 있어요.', prompt: '위치를 허용하면 가장 가까운 화장실과 거리를 알려드려요.',
+  denied: '브라우저 설정에서 위치 접근을 허용해 주세요.', unavailable: '현재 위치를 확인하지 못했어요.', unsupported: '이 브라우저에서는 위치를 확인할 수 없어요.',
+  noNearby: '5km 안에 등록된 화장실이 없어요.', detail: '지도에서 보기', district: '위치를 허용하면 우리 동네 인기 화장실을 볼 수 있어요.',
+  noDistrict: '현재 위치의 시·군·구를 찾지 못했어요.', views: '조회수', reviews: '리뷰 수', likes: '좋아요', days: '최근 30일',
+  empty: '아직 집계된 기록이 없어요.', failed: '목록을 불러오지 못했어요.', guide: '등급 안내', me: '나', member: '사용자',
+  publicOnly: '프리뷰에서는 공개 순위만 보여드려요.', map: '지도 열기', regions: '지역별 지도',
+}
+type Copy = Record<keyof typeof ko, string>
+const en: Copy = {
+  nearest: 'Nearest restroom', popular: 'Popular restrooms', ranking: 'XP leaderboard',
+  locate: 'Use my location', locating: 'Finding your location…', prompt: 'Allow location access to see the nearest restroom and how far away it is.',
+  denied: 'Allow location access in your browser settings.', unavailable: 'Could not find your location.', unsupported: 'Location is unavailable in this browser.',
+  noNearby: 'No restrooms listed within 5 km.', detail: 'View on map', district: 'Allow location access to see popular restrooms in your district.',
+  noDistrict: 'We couldn’t identify your district.', views: 'Views', reviews: 'Reviews', likes: 'Likes', days: 'Last 30 days',
+  empty: 'No activity yet.', failed: 'Could not load the list.', guide: 'Rank guide', me: 'Me', member: 'Member',
+  publicOnly: 'Preview shows public rankings only.', map: 'Open map', regions: 'Regional map',
+}
+const ja: Copy = {
+  nearest: '一番近いトイレ', popular: '人気のトイレ', ranking: '経験値ランキング',
+  locate: '現在地から探す', locating: '現在地を確認中です。', prompt: '位置情報を許可すると、一番近いトイレと距離がわかります。',
+  denied: 'ブラウザの設定で位置情報を許可してください。', unavailable: '現在地を取得できませんでした。', unsupported: 'このブラウザでは位置情報を利用できません。',
+  noNearby: '5km以内に登録されたトイレはありません。', detail: '地図で見る', district: '位置情報を許可すると、地域で人気のトイレがわかります。',
+  noDistrict: '現在の地域を特定できませんでした。', views: '閲覧数', reviews: 'レビュー数', likes: 'いいね', days: '過去30日間',
+  empty: 'まだ記録がありません。', failed: '一覧を取得できませんでした。', guide: 'ランク案内', me: '自分', member: 'ユーザー',
+  publicOnly: 'プレビューでは公開順位のみ表示します。', map: '地図を開く', regions: '地域別地図',
+}
+const simplified: Copy = {
+  nearest: '最近的卫生间', popular: '热门卫生间', ranking: '经验值排行',
+  locate: '按当前位置查找', locating: '正在获取位置…', prompt: '允许定位后，即可查看最近的卫生间和距离。',
+  denied: '请在浏览器设置中允许定位。', unavailable: '无法获取当前位置。', unsupported: '此浏览器不支持定位。',
+  noNearby: '5公里内没有已登记的卫生间。', detail: '在地图上查看', district: '允许定位后，即可查看本区的热门卫生间。',
+  noDistrict: '无法识别当前地区。', views: '浏览量', reviews: '评论数', likes: '点赞数', days: '最近30天',
+  empty: '暂无记录。', failed: '无法加载列表。', guide: '等级说明', me: '我', member: '用户',
+  publicOnly: '预览版仅显示公开排名。', map: '打开地图', regions: '地区地图',
+}
+const traditional: Copy = {
+  nearest: '最近的洗手間', popular: '熱門洗手間', ranking: '經驗值排行',
+  locate: '按目前位置搜尋', locating: '正在取得位置…', prompt: '允許定位後，即可查看最近的洗手間和距離。',
+  denied: '請在瀏覽器設定中允許定位。', unavailable: '無法取得目前位置。', unsupported: '此瀏覽器不支援定位。',
+  noNearby: '5公里內沒有已登記的洗手間。', detail: '在地圖上查看', district: '允許定位後，即可查看本區的熱門洗手間。',
+  noDistrict: '無法識別目前地區。', views: '瀏覽次數', reviews: '評論數', likes: '讚好數', days: '最近30天',
+  empty: '暫無紀錄。', failed: '無法載入清單。', guide: '等級說明', me: '我', member: '用戶',
+  publicOnly: '預覽版只顯示公開排名。', map: '開啟地圖', regions: '地區地圖',
+}
+
+export const homeCards: Record<Locale, Copy> = {
+  ko, en, ja, 'zh-CN': simplified, 'zh-TW': { ...traditional, likes: '按讚數' }, 'zh-HK': traditional,
+}

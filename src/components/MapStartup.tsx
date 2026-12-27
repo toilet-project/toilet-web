@@ -3,7 +3,7 @@ import { message } from '../i18n/messages'
 import { localizedPublicPath } from '../i18n/routes'
 import { BrandWordmark } from './BrandWordmark'
 import { ENGLISH_UI_ENABLED } from '../i18n/feature'
-import { HeaderLoginPlaceholder } from './HeaderLoginPlaceholder'
+import { HeaderLogin } from './HeaderLogin'
 import { HeaderIcon } from './HeaderIcon'
 import { SiteFooter } from './SiteFooter'
 import { regionText } from './regions/regionText'
@@ -32,7 +32,7 @@ export function MapStartup({ locale }: { locale: Locale }) {
       </nav>
       <div className="site-header-actions map-startup-account" aria-hidden="true">
         <i className="header-notifications" />
-        <HeaderLoginPlaceholder label={t('auth.login')} />
+        <HeaderLogin locale={locale} />
         {ENGLISH_UI_ENABLED && <i />}
       </div>
     </div></header>

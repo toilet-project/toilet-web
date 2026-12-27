@@ -108,6 +108,7 @@ const ko = {
   'nav.main': '하단 내비게이션',
   'auth.account': '내 계정',
   'auth.login': '로그인 / 회원가입',
+  'auth.loginShort': '로그인',
 } as const
 
 export type MessageKey = keyof typeof ko
@@ -213,6 +214,7 @@ const en = {
   'nav.main': 'Main navigation',
   'auth.account': 'My account',
   'auth.login': 'Log in / Sign up',
+  'auth.loginShort': 'Log in',
 } satisfies Dictionary
 
 const ja = { ...ko, ...jaUi, ...jaActivityExtra, ...jaReviewExtra, ...jaAccountExtra } satisfies Dictionary

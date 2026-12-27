@@ -41,7 +41,7 @@ test('home, map startup and interactive map share header dimensions regardless o
   assert.doesNotMatch(map, /\.(?:topbar|topbar-inner|desktop-primary-nav|header-account-button|notification-button)\b/)
   assert.doesNotMatch(mobile, /\.has-mobile-navigation \.topbar(?:-inner)?\s*\{/)
   for (const file of ['App', 'components/SiteHeader', 'components/MapStartup']) {
-    assert.match(await source('../src/' + file + '.tsx'), /<HeaderLoginPlaceholder label=\{t\('auth.login'\)\}/)
+    assert.match(await source('../src/' + file + '.tsx'), /<HeaderLogin locale=\{locale\}/)
   }
 })
 
@@ -71,6 +71,29 @@ test('coordinate group keeps its title visible while only the detail list scroll
   assert.doesNotMatch(css, /\.coordinate-group-distance\s*\{[^}]*position: absolute/)
 })
 
+test('anonymous headers share a compact localized login pill and the same accessible dialog', async () => {
+  const button = await source('../src/components/HeaderLogin.tsx')
+  const site = await source('../src/components/SiteHeader.tsx')
+  const dialog = await source('../src/components/LoginDialog.tsx')
+  const app = await source('../src/App.tsx')
+  const chrome = await source('../src/components/site-chrome.css')
+  for (const [locale, label] of Object.entries({ ko: '로그인', en: 'Log in', ja: 'ログイン', 'zh-CN': '登录', 'zh-TW': '登入', 'zh-HK': '登入' })) {
+    assert.equal(message(locale, 'auth.loginShort'), label)
+    assert.ok(message(locale, 'auth.login').length > label.length)
+  }
+  assert.match(button, /aria-label=\{title\} title=\{title\} aria-haspopup="dialog"/)
+  assert.match(site, /<LoginDialog purpose="general" returnHome/)
+  assert.equal((app.match(/<HeaderLogin locale=/g) ?? []).length, 2)
+  assert.match(app, /<LoginDialog purpose=\{loginPurpose\}/)
+  assert.match(dialog, /element\.showModal\(\)/)
+  assert.match(dialog, /onCancel=\{[^\n]+onClose\(\)/)
+  assert.match(chrome, /\.site-header-login \{[^}]*border-radius: 999px;[^}]*background: #146941; color: #fff;/)
+  assert.match(chrome, /\.site-header-login:hover/)
+  assert.match(chrome, /\.site-header-login:focus-visible/)
+  assert.match(chrome, /\.login-page\[open\] \{[^}]*background: #fff;/)
+  assert.match(chrome, /\.login-page::backdrop \{ background: transparent;/)
+})
+
 test('report login prompt uses brand and concise labels without removing the auth gate', async () => {
   const app = await source('../src/App.tsx')
   const row = await source('../src/components/ToiletCommunityRow.tsx')
@@ -78,8 +101,9 @@ test('report login prompt uses brand and concise labels without removing the aut
   assert.match(row, /aria-label=\{t\('metric.reportHint'\)\} title=\{t\('metric.reportHint'\)\}/)
   assert.equal((app.match(/onReport=\{isDesktop \? undefined :/g) || []).length, 1)
   assert.match(app, /expandedCoordinateToilet && \(!isDesktop \|\| REVIEW_UI_ENABLED\) && <ToiletReportEntry/)
-  assert.match(app, /className="brand login-brand"[^>]*><BrandWordmark locale=\{locale\}/)
-  assert.match(app, /const title = t\('auth.title'\)/)
+  const dialog = await source('../src/components/LoginDialog.tsx')
+  assert.match(dialog, /className="brand login-brand"[^>]*><BrandWordmark locale=\{locale\}/)
+  assert.match(dialog, /const title = t\('auth.title'\)/)
 })
 
 test('English branding and mobile facility rows remain compact without overlapping location actions', async () => {
@@ -100,7 +124,7 @@ test('English branding and mobile facility rows remain compact without overlappi
 })
 
 test('login entry copy is one short purpose sentence and notifications use the shared title', async () => {
-  const app = await source('../src/App.tsx')
+  const app = await source('../src/components/LoginDialog.tsx')
   const mobile = await source('../src/components/MobilePage.tsx')
   assert.match(app, /review: 'review.loginRequired'/)
   assert.match(app, /'my-reports': 'auth.reportsLogin'/)
@@ -117,7 +141,7 @@ test('login entry copy is one short purpose sentence and notifications use the s
 })
 
 test('all login entry surfaces put Google before Kakao with matching provider handlers', async () => {
-  for (const file of ['../src/App.tsx', '../src/components/MobilePage.tsx']) {
+  for (const file of ['../src/components/LoginDialog.tsx', '../src/components/MobilePage.tsx']) {
     const content = await source(file)
     const buttons = [...content.matchAll(/<button\b[^>]*className="social-login ([^"]+)"[^\r\n]+/g)].map(match => match[0])
     assert.equal(buttons.length, 2)

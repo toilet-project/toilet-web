@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import { getCurrentUser, logout, startSocialLogin, type AuthProfile } from '../api/auth'
+import { getCurrentUser, logout, type AuthProfile } from '../api/auth'
+import { LoginDialog } from './LoginDialog'
 import { MyReportsPanel } from './MyReportsPanel'
 import { NotificationPanel } from './NotificationPanel'
 import { AccountDialog } from './AccountDialog'
@@ -59,7 +60,7 @@ export function AccountWorkspace({ view, reportId = null }: { view: AccountView;
   const goHome = () => router.push(base)
   const signOut = () => { void logout().then(() => { setProfile(null); router.push(home) }) }
   if (loading) return <div className="account-workspace-status" role="status">{t('common.loading')}</div>
-  if (!profile) return <div className="account-login"><h1>{t('auth.title')}</h1><p>{t('auth.intro')}</p><button type="button" onClick={() => startSocialLogin('google')}>{t('auth.google')}</button><button type="button" onClick={() => startSocialLogin('kakao')}>{t('auth.kakao')}</button></div>
+  if (!profile) return <LoginDialog purpose="general" returnHome onClose={() => router.replace(home)} />
   const selectedView = view
   const updateProfile = (next: AuthProfile) => { setProfile(next); window.dispatchEvent(new CustomEvent('geupddong-profile-updated', { detail: next })) }
   return <AccountWorkspaceFrame profile={profile} view={selectedView} onLogout={signOut}>

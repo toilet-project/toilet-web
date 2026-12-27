@@ -1,10 +1,5 @@
 .app-shell { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; background: #f6f8f5; }
 .auth-actions { display: flex; margin-left: auto; align-items: center; gap: 8px; }
-.auth-button { min-height: 34px; padding: 0 12px; border: 1px solid #bcd8c3; border-radius: 9px; background: #17683a; color: #fff; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; }
-.auth-button:hover { background: #115d31; }
-.auth-button.is-secondary { border: 1px solid #cfe0d3; background: #fff; color: #17683a; }
-.auth-button.is-secondary:hover { background: #eef8f0; }
-.auth-button.is-logout { background: #fff; color: #356147; }
 .notification-backdrop { position: fixed; z-index: 53; inset: 0; display: flex; justify-content: flex-end; padding: 18px; background: rgb(15 29 19 / 42%); }
 .notification-panel { display: flex; width: min(420px, 100%); min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid rgb(216 231 220 / 90%); border-radius: 22px; background: #fff; box-shadow: 0 24px 70px rgb(12 29 18 / 30%); }
 .notification-panel > header { display: flex; align-items: center; justify-content: space-between; padding: 22px 20px 17px; border-bottom: 1px solid #e7eee9; background: linear-gradient(145deg, #f3faf5, #fff 72%); }
@@ -77,15 +72,6 @@
 .my-report-review-note span { display: block; margin-bottom: 3px; color: #17683a; font-size: 10px; font-weight: 800; }
 .my-report-review-note p { margin: 0; }
 .my-report-review-note.is-pending { background: #fff7e9; color: #765721; }
-.login-modal-backdrop { position: fixed; z-index: 50; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(15 29 19 / 52%); }
-.login-modal { position: relative; width: min(100%, 390px); padding: 32px; border-radius: 20px; background: #fff; box-shadow: 0 24px 60px rgb(12 29 18 / 35%); text-align: center; }
-.login-modal > span { color: #17683a; font-size: 12px; font-weight: 800; }
-.login-modal h1 { margin: 8px 28px 10px; color: #1e2d23; font-size: 22px; letter-spacing: -.7px; }
-.login-modal p { margin: 0 0 22px; color: #66736b; font-size: 14px; line-height: 1.5; }
-.login-modal-close { position: absolute; top: 13px; right: 14px; display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 50%; background: #f2f6f3; color: #526157; font-size: 25px; line-height: 1; cursor: pointer; }
-.social-login { display: flex; width: 100%; min-height: 46px; margin-top: 9px; align-items: center; justify-content: center; border: 0; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; }
-.google-login { background: #17683a; color: #fff; }
-.kakao-login { background: #fee500; color: #3c3115; }
 .map-section { position: relative; min-height: 0; overflow: hidden; }
 .map-stage { position: absolute; inset: 0; }
 .map { width: 100%; height: 100%; min-height: calc(100svh - 112px); }
@@ -416,8 +402,6 @@ footer { padding: 14px 24px; background: #fff; border-top: 1px solid #e3e8e1; co
   .report-modal-content { padding: 8px 16px 22px; }
   .report-map-wrap { height: min(270px, 38svh); margin-right: -5px; margin-left: -5px; }
   .auth-actions { gap: 5px; }
-  .auth-button { min-height: 32px; padding: 0 9px; font-size: 12px; }
-  .login-modal { padding: 28px 22px; }
 }
 
 .site-footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 11px 24px; }
@@ -477,9 +461,6 @@ footer { padding: 14px 24px; background: #fff; border-top: 1px solid #e3e8e1; co
 .consent-submit { width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: #17683a; color: #fff; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .consent-submit:disabled { cursor: not-allowed; opacity: .45; }
 .consent-logout { display: block; margin: 13px auto 0; border: 0; background: transparent; color: #748077; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
-.login-policy-note { margin: 14px 0 0 !important; color: #718077 !important; font-size: 11px !important; line-height: 1.5 !important; }
-.login-policy-links { display: flex; justify-content: center; gap: 12px; margin-top: 9px; }
-.login-policy-links a { color: #496353; font-size: 11px; font-weight: 700; }
 
 .account-dialog { position: relative; }
 .account-dialog dl { display: grid; gap: 8px; margin: 22px 0; }
