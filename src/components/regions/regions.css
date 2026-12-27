@@ -1,5 +1,5 @@
 .region-site-shell.is-region-page { height: 100dvh; min-height: 0; overflow: hidden; }
-.region-main { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 1480px; margin: 0 auto; padding: 14px 24px 18px; font-family: 'Jua', Pretendard, sans-serif; font-weight: 400; }
+.region-main { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: calc(var(--site-content-width) + 48px); margin: 0 auto; padding: 14px 24px 18px; font-family: 'Jua', Pretendard, sans-serif; font-weight: 400; }
 .region-main :is(h1, h2, strong, button) { font-weight: 400; }
 .region-breadcrumbs { display: flex; flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 9px; color: #98a99d; font-size: 11px; }
 .region-breadcrumbs a { color: #71927d; text-decoration: none; }

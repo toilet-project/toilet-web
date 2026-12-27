@@ -13,7 +13,8 @@
 
 /* The map, region explorer and account pages share one header/footer geometry. */
 .topbar, .site-topbar { position: relative; z-index: 30; display: flex; align-items: center; flex-shrink: 0; min-height: 72px; padding: 0 24px; background: #fff; border-bottom: 1px solid #e3ebe5; }
-.topbar-inner, .site-topbar-inner { display: flex; align-items: center; gap: 20px; width: 100%; max-width: 1200px; min-height: 72px; margin: 0 auto; padding: 0; }
+:root { --site-content-width: 1200px; }
+.topbar-inner, .site-topbar-inner { display: flex; align-items: center; gap: 20px; width: 100%; max-width: var(--site-content-width); min-height: 72px; margin: 0 auto; padding: 0; }
 .topbar .brand, .site-header-brand { flex: 0 0 auto; font-size: 32px; }
 .topbar .brand-wordmark.is-korean, .site-header-brand .brand-wordmark.is-korean { display: inline-block; width: 1.65em; white-space: nowrap; }
 .topbar .place-search, .site-header-search { flex: 1 1 420px; max-width: 440px; min-width: 0; margin: 0 0 0 14px; }

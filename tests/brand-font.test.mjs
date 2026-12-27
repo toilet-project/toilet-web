@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import test from 'node:test'
+import { regionText } from '../src/components/regions/regionText.ts'
+import { regionSeoCopy } from '../src/i18n/regionSeoCopy.ts'
+import { provinceMapNames } from '../src/lib/regionAtlasLabels.ts'
+import { provinces, districtsIn } from '../src/lib/regions.ts'
+
+const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+// Use the WOFF2 reader already bundled with Next's local font loader.
+const fontFromBuffer = createRequire(import.meta.url)('next/dist/compiled/@next/font/dist/fontkit').default
+
+function faces(name) {
+  const css = read('src/fonts/' + name)
+  return [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(([, rule]) => {
+    assert.match(rule, /font-family: 'Jua';/)
+    assert.match(rule, /font-display: optional;/)
+    const [, url] = rule.match(/url\('([^']+)'\)/)
+    const inline = url.startsWith('data:font/woff2;base64,')
+    const data = inline ? Buffer.from(url.split(',')[1], 'base64')
+      : readFileSync(new URL('../src/fonts/' + url, import.meta.url))
+    const font = fontFromBuffer(data)
+    assert.equal(font.familyName, 'Jua')
+    const points = new Set()
+    const [, ranges] = rule.match(/unicode-range: ([^;]+);/)
+    for (const [, lower, upper = lower] of ranges.matchAll(/U\+([\dA-F]+)(?:-([\dA-F]+))?/g)) {
+      for (let code = parseInt(lower, 16); code <= parseInt(upper, 16); code++) points.add(code)
+    }
+    assert.deepEqual(points, new Set(font.characterSet.filter(code => font.hasGlyphForCodePoint(code))))
+    return { inline, points, bytes: data.length }
+  })
+}
+
+test('all pages ship the small Jua wordmark with their first CSS, without a client font loader', () => {
+  const root = read('src/app/layout.tsx')
+  assert.match(root, /import '\.\.\/fonts\/wordmark\.css'/)
+  assert.doesNotMatch(root + read('src/index.css'), /BrandFont|fonts\.(googleapis|gstatic)|fonts\/regions/)
+  assert.doesNotMatch(read('src/app/applicationStyles.ts'), /fonts\/regions/)
+  const [brand] = faces('wordmark.css')
+  assert.ok(brand.inline && brand.bytes < 4_096)
+  assert.deepEqual(brand.points, new Set([...'급똥GEUPDDONG'].map(char => char.codePointAt(0))))
+  assert.match(read('public/fonts/Jua-OFL.txt'), /Copyright 2018 The Jua Project Authors/)
+})
+
+test('both atlas layouts ship every Korean title, label and control before dynamic facility names', () => {
+  for (const path of ['src/app/regions/layout.tsx', 'src/app/[language]/regions/layout.tsx']) {
+    assert.match(read(path), /import '[./]+fonts\/regions\.css'/)
+  }
+  const [brand] = faces('wordmark.css')
+  const [atlas, extra] = faces('regions.css')
+  assert.ok(atlas.inline && atlas.bytes < 48 * 1024)
+  assert.equal(extra.inline, false)
+  const first = new Set([...brand.points, ...atlas.points])
+  assert.equal(first.size, brand.points.size + atlas.points.size)
+  assert.equal(new Set([...first, ...extra.points]).size, first.size + extra.points.size)
+  const strings = [...Object.values(regionText('ko')), ...Object.values(provinceMapNames),
+    regionSeoCopy('ko', {}).title, '0123456789,']
+  for (const { name: province, code } of provinces) {
+    strings.push(regionSeoCopy('ko', { province }).title)
+    for (const { name: district } of districtsIn(code)) strings.push(regionSeoCopy('ko', { province, district }).title)
+  }
+  for (const char of new Set(strings.join('').match(/[가-힣A-Za-z0-9, ]/g))) {
+    assert.ok(first.has(char.codePointAt(0)), 'Regenerate Jua subsets for ' + char)
+  }
+})

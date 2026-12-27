@@ -30,6 +30,66 @@ function fixture(t, handler = input => input.groups ? page(input.groups) : { poi
     fetch: (extra = {}, abort = signal, fallback = unexpected) => client.fetch({ ...query, ...extra }, abort, fallback) }
 }
 
+test('public desktop and mobile share one points-only request, then fetch only requested groups', async t => {
+  const { calls, client } = fixture(t)
+  const desktop = { ...query, filterFlags: 1 }
+  const mobile = { ...desktop, includeList: false }
+  const [pc, phone] = await Promise.all([desktop, mobile].map(input => client.fetchMarkers(input, signal, unexpected)))
+  assert.deepEqual(calls.map(call => call.body), [mobile])
+  assert.ok(pc.toilets.every(item => item.name === ''))
+  assert.deepEqual(pc.toilets, phone.toilets)
+  const [list, clicked] = await Promise.all([pc, phone].map(view => view.loadGroups(view.compactGroups.slice(1, 2), signal)))
+  assert.equal(calls.length, 2)
+  assert.deepEqual(ids(list), [2, 3])
+  assert.deepEqual(clicked, list)
+  assert.equal(calls[1].body.groups.length, 1)
+  assert.equal(calls[1].body.filterFlags, 1)
+})
+
+test('personal markers and legacy fallback retain the original list and filter intent', async t => {
+  const { calls, client } = fixture(t, body => body.likedIds
+    ? { points: [points[0]], toilets: [marker(points[0])] } : new Response(null, { status: 503 }))
+  const personal = { ...query, likedIds: [1] }
+  const result = await client.fetchMarkers(personal, signal, unexpected)
+  assert.deepEqual(calls[0].body, personal)
+  assert.equal(result.toilets[0].name, '1')
+  for (const includeList of [true, false]) {
+    const input = { ...query, includeList, filterFlags: 2 }
+    const fallback = await client.fetchMarkers(input, signal, async original => original)
+    assert.deepEqual(fallback, input)
+  }
+})
+
+test('server point lifetime starts at request time and is shared by clipped and concurrent views', async t => {
+  const { calls, fetch, at } = fixture(t, (_, number) => {
+    if (number === 1) at(1_400)
+    return Response.json({ points, toilets: [] }, { headers: { 'X-Map-Point-Ttl-Ms': '500' } })
+  })
+  at(1_000)
+  const pending = fetch()
+  at(1_200)
+  const [first, shared] = await Promise.all([pending, fetch()])
+  assert.equal(first.publicExpiresAt, 1_500)
+  assert.equal(shared.publicExpiresAt, 1_500)
+  at(1_499)
+  assert.equal((await fetch({ southLat: 37.52 })).publicExpiresAt, 1_500)
+  assert.equal(calls.length, 1)
+  at(1_500)
+  assert.equal((await fetch()).publicExpiresAt, 2_000)
+  assert.equal(calls.length, 2)
+})
+
+test('zero or malformed point lifetimes disable reuse and excessive lifetimes are capped', async t => {
+  const values = ['0', '-1', '1.5', 'bad', '99999']
+  const { calls, fetch, at } = fixture(t, (_, number) => Response.json({ points, toilets: [] },
+    { headers: { 'X-Map-Point-Ttl-Ms': values[number - 1] } }))
+  at(100)
+  for (const ttl of [0, 0, 0, 0, 15_000, 15_000]) {
+    assert.equal((await fetch()).publicExpiresAt, 100 + ttl)
+  }
+  assert.equal(calls.length, values.length)
+})
+
 test('identical and contained views reuse public points and summaries until exactly 15s, without extending expiry', async t => {
   const { calls, fetch, at } = fixture(t)
   const first = await fetch()

@@ -51,9 +51,10 @@ export function RegionAtlasCanvas({ areas, width, height, assetHref, label, coun
       context.font = `400 ${labelSize}px ${getComputedStyle(root.current).fontFamily}`
       setNameWidths(Object.fromEntries(areas.map(area => [area.code, Math.ceil(context.measureText(area.mapName).width) + 8])))
     }
+    // Atlas glyphs ship with the layout. Unrelated facility or SDK fonts
+    // must not repeatedly recompute the positions of every label.
     void document.fonts.ready.then(measure)
-    document.fonts.addEventListener('loadingdone', measure)
-    return () => { cancelled = true; document.fonts.removeEventListener('loadingdone', measure) }
+    return () => { cancelled = true }
   }, [areas, labelSize])
   const fit = Math.min(size.width / width, size.height / height) || 1
   const offset = { x: (size.width - width * fit) / 2, y: (size.height - height * fit) / 2 }

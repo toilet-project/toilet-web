@@ -18,7 +18,12 @@ export type MapViewport = ToiletMapSearchResponse & {
   loadGroups?: (groups: MapPoint[], signal: AbortSignal) => Promise<ToiletMapItemResponse[]>
 }
 
-async function requestViewport(query: Query, signal: AbortSignal, groups?: Point[]): Promise<Payload> {
+function pointTtlMs(value: string | null) {
+  if (value === null) return TTL_MS
+  return /^\d+$/.test(value) ? Math.min(Number(value), TTL_MS) : 0
+}
+
+async function requestViewport(query: Query, signal: AbortSignal, groups?: Point[]) {
   const response = await fetch('/api/map-viewport', {
     method: 'POST', credentials: 'omit', cache: 'no-store',
     signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
@@ -28,7 +33,7 @@ async function requestViewport(query: Query, signal: AbortSignal, groups?: Point
   if (!response.ok) throw new Error(`Map viewport request failed (${response.status})`)
   const value = await response.json() as Payload
   if (!Array.isArray(value?.points) || !Array.isArray(value.toilets)) throw new Error('Invalid map viewport')
-  return value
+  return { points: value.points, toilets: value.toilets, ttl: pointTtlMs(response.headers.get('X-Map-Point-Ttl-Ms')) }
 }
 
 // Only a complete, public response can cover another view. A partially overlapping
@@ -110,7 +115,8 @@ function createPublicScope(now: () => number) {
     const [result] = await request([key], signal, async (_, transport) => {
       const payload = await requestViewport(query, transport)
       checkPayload(payload, bounds, query.firstPage !== undefined)
-      return { bounds, payload, mask, expires: time + TTL_MS }
+      // Network and decoding time count against the original point lifetime.
+      return { bounds, payload, mask, expires: time + payload.ttl }
     })
     signal.throwIfAborted()
     if (snapshots.includes(result) || result.expires <= now()
@@ -195,7 +201,15 @@ export function createCompactViewportClient({ now = Date.now }: { now?: () => nu
     }
   }
 
-  return { fetch, clear() { scope.lifetime.abort(); scope = createPublicScope(now) } }
+  function fetchMarkers(input: Parameters<typeof fetchToiletsInBounds>[0], signal: AbortSignal, fallback: typeof fetchToiletsInBounds) {
+    if (input.likedIds !== undefined) return fetch(input, signal, fallback)
+    // Desktop and mobile share public points. Legacy responses have no
+    // loadGroups reader, so keep the caller's list intent on that path.
+    return fetch({ ...input, includeList: false }, signal,
+      (query, active) => fallback({ ...query, includeList: input.includeList }, active))
+  }
+
+  return { fetch, fetchMarkers, clear() { scope.lifetime.abort(); scope = createPublicScope(now) } }
 }
 
 export function fetchMapViewport(query: Query, signal: AbortSignal, fallback: typeof fetchToiletsInBounds) {

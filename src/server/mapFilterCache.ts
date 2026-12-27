@@ -4,6 +4,7 @@ import { sanitizeMapFilterPoints, completeFilterMarker, type MapFilterPoint } fr
 import type { ScopedToiletCacheEvent } from './cacheRevalidation'
 import { getMapCellBucket, invalidateMapCells, readThroughMapCell, readThroughMapCells } from './mapCellCache.ts'
 import { mapSourceCellBucket, readMapSourceCells } from './mapSourceCells.ts'
+import { invalidatePointCache } from './mapPointCache.ts'
 import type { R2BucketLike, R2ObjectBodyLike } from './sharedToiletCache'
 
 // Isolate gender-aware facts: old combined flags cannot imply a missing male/female stall.
@@ -205,6 +206,8 @@ export async function invalidateMapFilterCaches(bucket: R2BucketLike, events: Sc
   // Full source cells always use live public API facts, including in preview.
   // Keep the older preview snapshot/filter invalidation policy isolated.
   const [range] = await Promise.all([invalidateMapCells(mapSourceCellBucket(bucket), scope, Date.now, collect),
+    ...(process.env.MAP_CELL_POINTS_ENABLED === 'true' || process.env.SITE_INDEXABLE === 'false'
+      ? [invalidatePointCache(bucket)] : []),
     ...(!preview ? [invalidateMapCells(mapFilterCellBucket(bucket), scope), invalidateMapFilterSource(bucket)] : [])])
   return range === 'scoped' ? cached : []
 }

@@ -51,7 +51,7 @@ function namedMarkers(value: unknown): ToiletMapItemResponse[] {
   return rows
 }
 
-function splitMarkers(cells: MapCell[], markers: ToiletMapItemResponse[], pointsOnly: boolean) {
+export function splitMarkers(cells: MapCell[], markers: ToiletMapItemResponse[], pointsOnly: boolean) {
   const parts = cells.map(cell => ({ bounds: cellBounds(cell), toilets: [] as ToiletMapItemResponse[] }))
   const ids = new Set<number>()
   for (const marker of markers) {

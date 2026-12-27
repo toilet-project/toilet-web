@@ -16,8 +16,8 @@ import { createDetailFallback } from './lib/detailFallback'
 import { createMapRequestCoalescer } from './lib/mapRequestCoalescer'
 import { createMapAccountScope } from './lib/mapAccountScope'
 import { createMapViewportClient } from './lib/mapViewportSourceCache'
-import { createCompactViewportClient, MAP_LIST_PAGE_SIZE, MAX_LIST_ZOOM_LEVEL, type MapViewport } from './lib/mapViewport'
-import { nextMapListWindow, type MapListWindow } from './lib/mapListWindow'
+import { createCompactViewportClient, MAX_LIST_ZOOM_LEVEL, type MapViewport } from './lib/mapViewport'
+import { afterMarkerPaint, nextMapListWindow, type MapListWindow } from './lib/mapListWindow'
 import { createMapMarkerLayer, type MarkerBinding } from './lib/mapMarkerLayer'
 import { fetchMapSourceCells } from './api/mapSourceCells'
 import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, focusSearchPlace, relayoutPreservingCenter } from './lib/mapInteraction'
@@ -79,7 +79,7 @@ import { DESKTOP_LAYOUT_QUERY } from './lib/responsiveLayout'
 import { clusterScreenPoints } from './lib/mapScreenClusters'
 import { mobileReportFocus } from './lib/accountNavigation'
 import { resolveDistanceReference, type DistanceSource } from './lib/distanceReference'
-import { calculateDistanceInMeters, formatDistance, initialPageHint, orderMapListByDistance } from './lib/mapListOrder'
+import { calculateDistanceInMeters, formatDistance, orderMapListByDistance } from './lib/mapListOrder'
 import { initialMapLocation, initialMapSearch, isKoreanMapLocation, SEOUL_STATION } from './lib/mapStart'
 import { TRANSIENT_NOTICE_MS } from './lib/uiTiming'
 import { BrowserLocationError, requestBrowserLocation, settleInitialLocation } from './lib/browserLocation'
@@ -207,8 +207,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const requestSequenceRef = useRef(0)
   const [mapRequests] = useState(createMapRequestCoalescer)
   const [compactClient] = useState(() => createCompactViewportClient())
-  const firstPageRequest = useRef<AbortController | null>(null)
-  const initialMapRead = useRef(true)
   const [mapViewportClient] = useState(() => createMapViewportClient({
     fetchFallback: fetchToiletsInBounds, fetchCells: fetchMapSourceCells,
   }))
@@ -219,9 +217,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     groupRequest.current = null
   }, [])
   const invalidateMapSources = useCallback(() => {
-    firstPageRequest.current?.abort()
     compactClient.clear()
-    initialMapRead.current = true
     cancelGroupRequest()
     requestSequenceRef.current++
     mapRequests.cancel()
@@ -1161,41 +1157,20 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     // first response is pending. Share it instead of cancelling and starting over.
     // The filter object is a request scope: logout/likes revisions replace it.
     return mapRequests.run([map, filters, params.southLat, params.northLat, params.westLng, params.eastLng,
-      params.zoom, params.includeList], async signal => {
+      params.zoom, (!MAP_FILTERS_ENABLED || params.likedIds !== undefined) && params.includeList], async signal => {
       const requestSequence = ++requestSequenceRef.current
-      firstPageRequest.current?.abort()
       cancelGroupRequest()
       mobileListAbortRef.current?.abort()
       setIsMobileAreaListLoading(false)
       setIsLoading(true)
       const dataDone = beginMapTiming('map-data')
       try {
-        const start = liveMapStateRef.current
-        const publicList = params.includeList && params.likedIds === undefined
-        // Reuse the public bounds already sent for markers. The browser still
-        // orders by the exact local reference and loads any missing groups.
-        const firstPage = (initialMapRead.current || reason === 'search') && publicList
-          ? initialPageHint(start.mapCenter, params) : undefined
         const response: MapViewport = await (MAP_FILTERS_ENABLED
-          ? compactClient.fetch({ ...params, firstPage }, signal, mapViewportClient.fetch)
+          ? compactClient.fetchMarkers(params, signal, mapViewportClient.fetch)
           : fetchToiletsInBounds(params, signal))
         dataDone()
 
         if (signal.aborted || requestSequence !== requestSequenceRef.current) return
-        initialMapRead.current = false
-        if (publicList && response.loadGroups && response.compactGroups?.length) {
-          // Start before DOM work. Visible rows and marker clicks subscribe to
-          // the same requests, retaining their own cancellation and retry paths.
-          const live = liveMapStateRef.current
-          const reference = resolveDistanceReference(live.distanceSource, live.mapCenter, live.currentLocation)
-          const page = orderMapListByDistance(response.compactGroups, reference)
-            .slice(0, MAP_LIST_PAGE_SIZE).map(entry => entry.group)
-          const controller = new AbortController()
-          firstPageRequest.current = controller
-          void response.loadGroups(page, controller.signal).catch(() => {}).finally(() => {
-            if (firstPageRequest.current === controller) firstPageRequest.current = null
-          })
-        }
         setResult(previous => ({ ...response,
           listWindow: nextMapListWindow(previous?.listWindow, params, requestSequence) }))
         setAreaFailed(false)
@@ -1221,11 +1196,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   useLayoutEffect(() => {
     if (!mapTimingEnabled() || !result || isLoading) return
     markMapTiming('result-committed')
-    let secondFrame = 0
-    const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => markMapTiming('result-frame'))
-    })
-    return () => { cancelAnimationFrame(firstFrame); cancelAnimationFrame(secondFrame) }
+    return afterMarkerPaint(() => markMapTiming('result-frame'))
   }, [result, isLoading])
 
   const [mapAccountScope] = useState(() => createMapAccountScope({ owner: activeFilterOwner, authLoading: isAuthLoading }))
@@ -1294,7 +1265,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     }
     // Change the query, not the SDK: keep its camera and event listeners intact.
     // Remove the previous result before paint so unfiltered/private rows never masquerade as the new filter.
-    firstPageRequest.current?.abort()
     cancelGroupRequest()
     requestSequenceRef.current++
     mapRequests.cancel()
@@ -1650,9 +1620,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       disposed = true
       controller.abort()
       mapRequests.cancel()
-      firstPageRequest.current?.abort()
       compactClient.clear()
-      initialMapRead.current = true
       cancelGroupRequest()
       mapViewportClient.clear()
       mobileListAbortRef.current?.abort()

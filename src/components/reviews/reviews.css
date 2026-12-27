@@ -34,7 +34,9 @@
 .review-card-report::before, .toilet-card-header .close-button::before { position: absolute; inset: -6px; content: ''; }
 .toilet-card-header .close-button svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .review-card-report svg { stroke-width: 1.8; }
-.review-card-report:hover:enabled { color: #a83230; }
+@media (hover: hover) and (pointer: fine) {
+  .review-card-report:enabled:hover { background-color: #fce8e6; color: #a83230; }
+}
 .review-card-report:focus-visible { outline: 3px solid #d7756c; outline-offset: 2px; }
 .review-card-report:disabled { opacity: .5; cursor: default; }
 .place-card.is-review-list-open .toilet-card-header .review-card-report { display: none; }

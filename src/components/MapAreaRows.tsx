@@ -3,6 +3,7 @@ import { useLocale, useMessages } from '../i18n/context'
 import { mapSystemNotice } from '../i18n/mapLabels'
 import { localizeToiletMapItem } from '../i18n/toiletTranslations'
 import { formatDistance } from '../lib/mapListOrder'
+import { afterMarkerPaint } from '../lib/mapListWindow'
 import { MAP_LIST_PAGE_SIZE } from '../lib/mapViewport'
 import { groupToiletsByCoordinate, representativeToilet, type MapPoint, type ToiletMapItem } from '../lib/toiletGrouping'
 import { ToiletListItem } from './ToiletListItem'
@@ -67,6 +68,7 @@ export function MapAreaRows({ entries, loadGroups, activeId, activeGroup, onSele
   const missing = loadGroups ? visible.filter(({ group }, index) => !pages.current.has(coordinate(group)) && !deferred(group, index))
     .slice(0, MAP_LIST_PAGE_SIZE).map(({ group }) => group) : []
   const batch = missing.map(coordinate).sort().join('|')
+  const firstPage = pages.current.size === 0
   const failed = Boolean(batch && pages.failed === batch)
   const canAdvance = !paused && !batch && limit < entries.length
 
@@ -91,10 +93,11 @@ export function MapAreaRows({ entries, loadGroups, activeId, activeGroup, onSele
   useEffect(() => {
     if (paused || !batch || failed) return
     const controller = new AbortController()
-    // Skip an effect that was cleaned up immediately, including Strict Mode's initial replay.
-    queueMicrotask(() => void requestPage(controller.signal))
-    return () => controller.abort()
-  }, [batch, failed, loadGroups, paused])
+    const start = () => void requestPage(controller.signal)
+    const cancel = firstPage && typeof requestAnimationFrame === 'function'
+      ? afterMarkerPaint(start) : queueMicrotask(start)
+    return () => { cancel?.(); controller.abort() }
+  }, [batch, failed, firstPage, loadGroups, paused])
 
   useEffect(() => {
     const button = more.current

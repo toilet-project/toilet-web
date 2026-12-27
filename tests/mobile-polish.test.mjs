@@ -5,6 +5,19 @@ import { message } from '../src/i18n/messages.ts'
 
 const source = async path => readFile(new URL(path, import.meta.url), 'utf8')
 
+test('detail controls highlight on mouse hover without changing the layout or enabling disabled actions', async () => {
+  const css = await source('../src/App.css')
+  const review = await source('../src/components/reviews/reviews.css')
+  const detail = css.match(/@media \(hover: hover\) and \(pointer: fine\) \{[^@]*?\n\}/)?.[0] ?? ''
+  for (const selector of ['.close-button', '.copy-address-button', '.toilet-share-trigger', '.report-icon-button',
+    '.facility-row-expandable summary', '.public-review-section-heading button', '.public-review-back', '.public-review-more']) {
+    assert.ok(detail.includes(selector), selector)
+  }
+  assert.match(detail, /:not\(:disabled\):not\(\[aria-disabled="true"\]\):hover\s*\{[^}]*background-color:/)
+  assert.doesNotMatch(detail, /\b(?:padding|margin|width|height|border-width|transform):/)
+  assert.match(review, /@media \(hover: hover\) and \(pointer: fine\) \{\s*\.review-card-report:enabled:hover\s*\{[^}]*background-color:/)
+})
+
 test('mobile search has no focus-dependent expansion and clears focus state on blur', async () => {
   const app = await source('../src/App.tsx')
   const css = await source('../src/components/mobile-navigation.css') + await source('../src/components/site-chrome.css')
@@ -17,7 +30,11 @@ test('home, map startup and interactive map share header dimensions regardless o
   const chrome = await source('../src/components/site-chrome.css')
   const map = await source('../src/App.css')
   const mobile = await source('../src/components/mobile-navigation.css')
-  assert.match(chrome, /\.topbar-inner, \.site-topbar-inner\s*\{[^}]*max-width: 1200px;[^}]*min-height: 72px;/)
+  assert.match(chrome, /--site-content-width: 1200px;/)
+  assert.match(chrome, /\.topbar-inner, \.site-topbar-inner\s*\{[^}]*max-width: var\(--site-content-width\);[^}]*min-height: 72px;/)
+  const regions = await source('../src/components/regions/regions.css')
+  assert.match(regions, /\.region-main\s*\{[^}]*max-width: calc\(var\(--site-content-width\) \+ 48px\);[^}]*padding: 14px 24px 18px;/)
+  assert.match(regions, /\.region-main\s*\{ padding: 12px 12px 14px; \}/)
   assert.match(chrome, /\.site-topbar, \.has-mobile-navigation \.topbar\s*\{[^}]*height: 60px;/)
   assert.doesNotMatch(map, /\.(?:topbar|topbar-inner|desktop-primary-nav|header-account-button|notification-button)\b/)
   assert.doesNotMatch(mobile, /\.has-mobile-navigation \.topbar(?:-inner)?\s*\{/)

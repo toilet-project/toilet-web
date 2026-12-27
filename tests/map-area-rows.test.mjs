@@ -97,6 +97,41 @@ test('the same public view keeps its scroll container, but distance, zoom, filte
   assert.ok(!('likedIds' in personal))
 })
 
+test('the first 20 groups wait for a marker paint, cancel obsolete views and paginate without another delay', async t => {
+  const frames = new Map()
+  let id = 0
+  globalThis.requestAnimationFrame = run => { frames.set(++id, run); return id }
+  globalThis.cancelAnimationFrame = key => frames.delete(key)
+  t.after(() => { delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame })
+  const tick = () => {
+    const callbacks = [...frames.values()]
+    frames.clear()
+    callbacks.forEach(run => run())
+  }
+  for (const parent of ['desktop', 'mobile']) {
+    const { render, unmount } = mount({ parent })
+    const calls = []
+    const props = { entries, loadGroups: async groups => { calls.push(groups.length); return groups.map(summary) } }
+    render(props)
+    await setImmediate()
+    tick()
+    assert.deepEqual(calls, [])
+    render({ ...props, paused: true })
+    assert.equal(frames.size, 0)
+    render(props)
+    tick()
+    assert.deepEqual(calls, [])
+    tick()
+    await setImmediate()
+    assert.deepEqual(calls, [20])
+    render(props).footer.props.onClick()
+    render(props)
+    await setImmediate()
+    assert.deepEqual(calls, [20, 20])
+    unmount()
+  }
+})
+
 test('desktop and mobile retain the loaded pages and rating keys without enabling stale selections', async () => {
   for (const parent of ['desktop', 'mobile']) {
     const { render, unmount } = mount({ parent })

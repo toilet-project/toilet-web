@@ -2,6 +2,7 @@ import type { ToiletMapItemResponse } from '../api/toilets'
 import { cellBounds, cellKey, MAX_VIEWPORT_CELLS, validMapBounds, type MapCell } from '../lib/mapCells.ts'
 import { completeFilterMarker, MAP_FILTER_SCHEMA } from '../lib/mapFilters.ts'
 import { canBatchMapCells, fetchMapCellBatch } from './mapCellBatch.ts'
+import { readPublicPoints, type PointCacheOptions } from './mapPointCache.ts'
 import { fetchMapCellOrigin, readThroughMapCells, sanitizeMapCellOriginResponse, type CellReadResult } from './mapCellCache.ts'
 import type { R2BucketLike } from './sharedToiletCache'
 
@@ -60,6 +61,7 @@ export function parseMapSourceCellsInput(value: unknown): MapCell[] | null {
 export type MapSourceReadOptions = {
   pointsOnly?: boolean
   fetchBatch?: typeof fetchMapCellBatch
+  pointCache?: PointCacheOptions
 }
 
 // Internal records are never a client payload. The viewport strips fields only
@@ -70,10 +72,13 @@ export async function readMapSourceRecords(bucket: R2BucketLike, cells: MapCell[
   if (pointsOnly && fetchBatch && canBatchMapCells(cells, true)) {
     // A live coordinate-only response must never replace a full cell or carry
     // private IDs. Group details continue to use the normal public cache.
-    const groups = await fetchBatch(cells, true)
+    const load = () => fetchBatch(cells, true)
+    const { groups, originReads } = options.pointCache
+      ? await readPublicPoints(bucket, cells, load, options.pointCache)
+      : { groups: await load(), originReads: 1 }
     if (groups.length !== cells.length) throw new Error('Incomplete map point batch')
     const results: CellReadResult[] = groups.map(toilets => ({ toilets, source: 'miss' }))
-    return { results, originReads: 1, source: 'points' }
+    return { results, originReads, source: 'points' }
   }
   let originReads = 0
   const results = await readThroughMapCells({

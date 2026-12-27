@@ -141,7 +141,19 @@
 .close-button { position: absolute; right: 10px; top: 8px; border: 0; background: transparent; color: #556158; font-size: 24px; cursor: pointer; }
 .detail-error { margin: 14px 0 0; color: #b42318; font-size: 14px; line-height: 1.5; }
 .report-entry-button { width: 100%; margin-top: 14px; min-height: 40px; border: 1px solid #bcd8c3; border-radius: 10px; background: #f2faf4; color: #17683a; font-size: 13px; font-weight: 800; cursor: pointer; }
-.report-entry-button:hover { background: #e7f5ea; }
+@media (hover: hover) and (pointer: fine) {
+  .report-entry-button:enabled:hover { background: #e7f5ea; }
+  .detail-region-link a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  :is(.place-card, .coordinate-group-card) :is(
+    .close-button, .copy-address-button, .detail-retry, .facility-row-expandable summary,
+    .toilet-share-trigger, .report-icon-button, .coordinate-group-item-toggle,
+    .public-review-section-heading button, .public-review-error button, .public-review-back, .public-review-more
+  ):not(:disabled):not([aria-disabled="true"]):hover {
+    background-color: #e5f3e9;
+    border-color: #8fbba0;
+    color: #115c31;
+  }
+}
 .report-modal-backdrop { position: fixed; z-index: 30; top: var(--report-viewport-top, 0px); right: 0; bottom: auto; left: 0; width: 100%; max-width: none; height: var(--report-viewport-height, 100dvh); max-height: none; margin: 0; border: 0; display: grid; place-items: center; padding: 20px; background: transparent; color: inherit; overscroll-behavior: none; }
 .report-modal-backdrop:not([open]) { display: none; }
 .report-modal-backdrop::backdrop { background: rgb(15 29 19 / 52%); }
@@ -288,7 +300,6 @@
 .coordinate-group-item { min-width: 0; overflow: hidden; scroll-margin-top: 8px; border: 1px solid #e0e9e2; border-radius: 10px; background: #f8fbf8; }
 .coordinate-group-item.is-expanded { border-color: #9bc7a8; background: #fff; }
 .coordinate-group-item-toggle { display: grid; width: 100%; min-height: 48px; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 12px; border: 0; background: transparent; color: #233127; font-family: inherit; font-size: 13px; font-weight: 400; line-height: 1.4; text-align: left; cursor: pointer; }
-.coordinate-group-item-toggle:hover { background: #eff8f1; }
 .coordinate-group-index { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: #e3f1e7; color: #17683a; font-size: 12px; font-weight: 800; }
 .coordinate-group-name { display: block; min-width: 0; color: #233127; font-size: 13px; font-weight: 700; line-height: 1.4; }
 .coordinate-group-toggle-label { display: block; color: #27804a; font-size: 11px; font-weight: 700; line-height: 1.4; white-space: nowrap; }
@@ -599,7 +610,6 @@ footer { padding: 14px 24px; background: #fff; border-top: 1px solid #e3e8e1; co
 .detail-loading-fields .coordinate-facility > .detail-loading-bar { width: 44px; }
 
 .detail-region-link a { color: #187145; font-weight: 700; text-decoration: none; }
-.detail-region-link a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .detail-region-link a span { margin-left: 6px; font-size: 11px; }
 @media (min-width: 641px) and (pointer: fine), (min-width: 641px) and (pointer: none), (min-width: 641px) and (min-height: 501px), (min-width: 1025px) {
   .app-shell { height: 100svh; min-height: 0; }

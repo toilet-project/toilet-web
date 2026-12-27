@@ -2,6 +2,7 @@ import { canBatchMapCells, fetchMapCellBatch } from '../../../server/mapCellBatc
 import { fetchMapCellOrigin, getMapCellBucket } from '../../../server/mapCellCache.ts'
 import { withMapSourceMemo } from '../../../server/mapSourceMemo.ts'
 import { getMapPreview } from '../../../server/mapPreview.ts'
+import { pointCacheOptions } from '../../../server/mapPointCache.ts'
 import { parseMapViewportInput, readMapViewport } from '../../../server/mapViewport.ts'
 
 export const runtime = 'nodejs'
@@ -79,8 +80,14 @@ export async function POST(request: Request) {
       && !input.groups && input.likedIds === undefined && canBatchMapCells(input.cells, true)
     const allowBatch = preview !== null || pointsOnly || process.env.MAP_CELL_BATCH_NAMES_ENABLED === 'true'
     let batchMode = 'none'
+    let pointState = 'off'
+    let remaining: number | undefined
     const options = {
       pointsOnly,
+      pointCache: pointsOnly ? await pointCacheOptions((state, ttl) => {
+        pointState = state
+        remaining = ttl
+      }) : undefined,
       fetchBatch: !allowBatch ? undefined : timing
         ? (cells: typeof input.cells, points: boolean) => {
             batchMode = points ? 'points' : 'names'
@@ -105,7 +112,8 @@ export async function POST(request: Request) {
     }
     return Response.json(result.response, { headers: { ...headers,
       ...timing?.headers(),
-      ...(timing ? { 'X-Map-Batch': batchMode } : {}),
+      ...(timing ? { 'X-Map-Batch': batchMode, 'X-Map-Point-Cache': pointState } : {}),
+      ...(remaining !== undefined && batchMode !== 'fallback' ? { 'X-Map-Point-Ttl-Ms': String(remaining) } : {}),
       'X-Map-Cells': String(input.cells.length), 'X-Map-Filter-Cache': result.source,
       'X-Map-Origin-Reads': String(result.originReads) } })
   } catch {

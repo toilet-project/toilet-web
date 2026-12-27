@@ -1,6 +1,13 @@
 type Bounds = { southLat: number; northLat: number; westLng: number; eastLng: number; zoom: number }
 export type MapListWindow = Bounds & { key: number; filterFlags?: number; personal: boolean }
 
+// Frame callbacks run before paint. Allow the SDK's newly attached overlays
+// one frame on screen before starting list work for this viewport.
+export function afterMarkerPaint(run: () => void) {
+  let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(run) })
+  return () => cancelAnimationFrame(frame)
+}
+
 // Anchor the scroll window to its original view. Small adjustments may keep
 // matching rows, but a series of pans must eventually start at the first page.
 export function nextMapListWindow(previous: MapListWindow | undefined,
