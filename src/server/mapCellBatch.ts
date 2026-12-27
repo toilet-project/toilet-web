@@ -2,6 +2,7 @@ import type { ToiletMapItemResponse } from '../api/toilets'
 import { cellBounds, cellKey, validMapBounds, type MapBounds, type MapCell } from '../lib/mapCells.ts'
 import { completeFilterMarker, MAP_FILTER_SCHEMA } from '../lib/mapFilters.ts'
 import { sanitizeMapCellOriginResponse } from './mapCellCache.ts'
+import type { MapPreview } from './mapPreview.ts'
 
 function batchBounds(cells: MapCell[], pointsOnly: boolean): MapBounds | null {
   if (!Array.isArray(cells) || !cells.length || cells.length > (pointsOnly ? 16 : 6)) return null
@@ -72,16 +73,18 @@ function splitMarkers(cells: MapCell[], markers: ToiletMapItemResponse[], points
     { meta: { display_type: 'MARKER' }, toilets }, cells[index], pointsOnly))
 }
 
-export async function fetchMapCellBatch(cells: MapCell[], pointsOnly: boolean): Promise<ToiletMapItemResponse[][]> {
+export async function fetchMapCellBatch(cells: MapCell[], pointsOnly: boolean, preview?: MapPreview): Promise<ToiletMapItemResponse[][]> {
   const bounds = batchBounds(cells, pointsOnly)
   if (!bounds) throw new Error('Invalid map cell rectangle')
-  const origin = process.env.TOILET_API_ORIGIN ?? 'https://api.geupddong.com'
+  if (preview && preview.expiresAt <= Date.now()) throw new Error('Map preview expired')
+  const origin = preview?.origin ?? process.env.TOILET_API_ORIGIN ?? 'https://api.geupddong.com'
   const query = new URLSearchParams({ southLat: String(bounds.south), northLat: String(bounds.north),
     westLng: String(bounds.west), eastLng: String(bounds.east) })
   if (!pointsOnly) query.set('batch', 'true')
   const path = pointsOnly ? '/api/v1/toilets/map-cell-points' : '/api/v1/toilets/map-cell'
   const response = await fetch(`${origin.replace(/\/$/, '')}${path}?${query}`, {
-    cache: 'no-store', signal: AbortSignal.timeout(8_000),
+    cache: 'no-store', redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(preview ? 4_000 : 8_000),
+    headers: preview ? { 'X-Map-Preview-Key': preview.token } : undefined,
   })
   if (response.status !== 200) throw new Error(`Map batch origin HTTP ${response.status}`)
   const value: unknown = await response.json()

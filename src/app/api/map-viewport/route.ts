@@ -1,6 +1,7 @@
 import { canBatchMapCells, fetchMapCellBatch } from '../../../server/mapCellBatch.ts'
 import { fetchMapCellOrigin, getMapCellBucket } from '../../../server/mapCellCache.ts'
 import { withMapSourceMemo } from '../../../server/mapSourceMemo.ts'
+import { getMapPreview } from '../../../server/mapPreview.ts'
 import { parseMapViewportInput, readMapViewport } from '../../../server/mapViewport.ts'
 
 export const runtime = 'nodejs'
@@ -73,21 +74,38 @@ export async function POST(request: Request) {
     const bucket = withMapSourceMemo(binding, Date.now, timing?.reused)
     // The general list API returns translated addresses. Keep compact single
     // cells until each smaller batch endpoint is available independently.
-    const pointsOnly = process.env.MAP_CELL_POINTS_ENABLED === 'true' && !input.includeList
+    const preview = input.likedIds === undefined ? getMapPreview(request) : null
+    const pointsOnly = (preview !== null || process.env.MAP_CELL_POINTS_ENABLED === 'true') && !input.includeList
       && !input.groups && input.likedIds === undefined && canBatchMapCells(input.cells, true)
-    const allowBatch = pointsOnly || process.env.MAP_CELL_BATCH_NAMES_ENABLED === 'true'
+    const allowBatch = preview !== null || pointsOnly || process.env.MAP_CELL_BATCH_NAMES_ENABLED === 'true'
+    let batchMode = 'none'
     const options = {
       pointsOnly,
       fetchBatch: !allowBatch ? undefined : timing
-        ? (...args: Parameters<typeof fetchMapCellBatch>) => timing.measure('origin', () => fetchMapCellBatch(...args))
+        ? (cells: typeof input.cells, points: boolean) => {
+            batchMode = points ? 'points' : 'names'
+            return timing.measure('origin', () => fetchMapCellBatch(cells, points, preview ?? undefined))
+          }
         : fetchMapCellBatch,
     }
-    const result = timing ? await readMapViewport({
-      get: key => timing.measure('read', () => bucket.get(key)),
-      put: (key, value, options) => timing.measure('write', () => bucket.put(key, value, options)),
-    }, input, cell => timing.measure('origin', () => fetchMapCellOrigin(cell)), options) : await readMapViewport(bucket, input, undefined, options)
+    const measured = timing ? {
+      get: (key: string) => timing.measure('read', () => bucket.get(key)),
+      put: (...args: Parameters<typeof bucket.put>) => timing.measure('write', () => bucket.put(...args)),
+    } : bucket
+    const single = timing ? (cell: typeof input.cells[number]) => timing.measure('origin', () => fetchMapCellOrigin(cell)) : undefined
+    let result
+    try {
+      result = await readMapViewport(measured, input, single, options)
+    } catch (error) {
+      if (!preview || batchMode === 'none') throw error
+      // A short-lived origin may go away before the binding expires. Leases
+      // are released by the cell reader before retrying the existing path.
+      batchMode = 'fallback'
+      result = await readMapViewport(measured, input, single)
+    }
     return Response.json(result.response, { headers: { ...headers,
       ...timing?.headers(),
+      ...(timing ? { 'X-Map-Batch': batchMode } : {}),
       'X-Map-Cells': String(input.cells.length), 'X-Map-Filter-Cache': result.source,
       'X-Map-Origin-Reads': String(result.originReads) } })
   } catch {

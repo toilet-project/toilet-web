@@ -227,3 +227,64 @@ test('new endpoints require independent switches and a list never uses the coord
   process.env.MAP_CELL_BATCH_NAMES_ENABLED = 'true'
   assert.deepEqual(await request(true), ['map-cell?batch=true'])
 })
+
+test('only anonymous preview requests use the short-lived batch service and recover when it goes offline', async t => {
+  const symbol = Symbol.for('__cloudflare-context__')
+  const previous = globalThis[symbol]
+  const connection = { origin: 'https://public-map-test.trycloudflare.com', token: 'a'.repeat(64),
+    expiresAt: new Date(Date.now() + 60000).toISOString() }
+  const env = { MAP_FILTERS_ENABLED: 'true', CACHE_RUNTIME: 'workers', SITE_INDEXABLE: 'false',
+    MAP_CELL_POINTS_ENABLED: 'false', MAP_CELL_BATCH_NAMES_ENABLED: 'false',
+    MAP_PREVIEW_CONNECTION: JSON.stringify(connection) }
+  const original = { ...process.env }
+  t.after(() => {
+    if (previous === undefined) delete globalThis[symbol]; else globalThis[symbol] = previous
+    for (const name of Object.keys(env)) {
+      if (original[name] === undefined) delete process.env[name]; else process.env[name] = original[name]
+    }
+  })
+  Object.assign(process.env, env)
+  let requests = 0, offline = false
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const target = new URL(url)
+    if (target.origin === connection.origin) {
+      requests++
+      assert.equal(options.redirect, 'manual')
+      assert.equal(options.credentials, 'omit')
+      assert.deepEqual(options.headers, { 'X-Map-Preview-Key': connection.token })
+      assert.equal(target.searchParams.has('likedIds'), false)
+      assert.equal(target.searchParams.get('southLat'), '37.5')
+      if (offline) return new Response(null, { status: 503 })
+      if (target.pathname.endsWith('/map-cell-points')) return Response.json([], { headers: {
+        'X-Map-Filter-Schema': '3', 'X-Map-Point-Count': '0',
+      } })
+      assert.equal(target.searchParams.get('batch'), 'true')
+    } else {
+      assert.equal(options.headers, undefined)
+      assert.equal(target.pathname, '/api/v1/toilets/map-cell')
+    }
+    return Response.json({ meta: { display_type: 'MARKER', map_level: 8, total_count: 0, result_count: 0 } })
+  })
+  async function read(includeList, extra = {}) {
+    globalThis[symbol] = { env: { PUBLIC_TOILET_DATA_CACHE_R2: fixture().bucket } }
+    const res = await POST(new Request('https://preview.geupddong.com/api/map-viewport', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: 'ignored', Authorization: 'ignored' },
+      body: JSON.stringify({ southLat: 37.51, northLat: 37.54, westLng: 127.01, eastLng: 127.09, zoom: 4, includeList, ...extra }),
+    }))
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { points: [], toilets: [] })
+    return res.headers.get('X-Map-Batch')
+  }
+  assert.equal(await read(false), 'points')
+  assert.equal(await read(true), 'names')
+  assert.equal(await read(false, { likedIds: [1] }), 'none')
+  offline = true
+  assert.equal(await read(false), 'fallback')
+  assert.equal(await read(true), 'fallback')
+  for (const config of [{ origin: 'https://foreign.example' }, { origin: connection.origin + '/path' },
+    { expiresAt: new Date(Date.now() + 7800000).toISOString() }, { token: 'malformed' }]) {
+    process.env.MAP_PREVIEW_CONNECTION = JSON.stringify({ ...connection, ...config })
+    assert.equal(await read(true), 'none')
+  }
+  assert.equal(requests, 4)
+})
