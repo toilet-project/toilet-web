@@ -2,6 +2,7 @@ import type { ListReviewSummary, ReviewSummary } from './reviewApi'
 
 type Row = ListReviewSummary | null
 type Listener = (value: Row) => void
+export type ReviewRowPolicy = 'standard' | 'batch-only'
 type Batch = (ids: number[]) => Promise<Map<number, ListReviewSummary> | null>
 type Single = { onlyRows: boolean; promise: Promise<ReviewSummary> }
 export const REVIEW_SUMMARY_BATCH_SIZE = 20
@@ -13,12 +14,17 @@ function isFullSummary(value: Row | undefined): value is ReviewSummary {
 /** Only anonymous aggregates are shared. An omitted row is distinct from a zero rating. */
 export function createListReviewCache(load: (id: number) => Promise<ReviewSummary>, now = Date.now, batch?: Batch) {
   const cache = new Map<number, { value: Row | ReviewSummary; expires: number }>()
-  const listeners = new Map<number, Set<Listener>>()
+  const listeners = new Map<number, Map<Listener, ReviewRowPolicy>>()
   const pending = new Map<number, Single>()
   const queue: (() => void)[] = []
   const waiting = new Set<number>()
   const fetching = new Set<number>()
   let running = 0, scheduled = false
+
+  function hasPolicy(id: number, policy: ReviewRowPolicy) {
+    const rows = listeners.get(id)
+    return rows && [...rows.values()].includes(policy)
+  }
 
   function read(id: number) {
     const entry = cache.get(id)
@@ -31,7 +37,7 @@ export function createListReviewCache(load: (id: number) => Promise<ReviewSummar
     cache.delete(id)
     cache.set(id, { value, expires: now() + 60_000 })
     while (cache.size > 128) cache.delete(cache.keys().next().value!)
-    listeners.get(id)?.forEach(listener => listener(value))
+    listeners.get(id)?.forEach((_, listener) => listener(value))
   }
 
   function pump() {
@@ -53,7 +59,7 @@ export function createListReviewCache(load: (id: number) => Promise<ReviewSummar
     const promise = new Promise<ReviewSummary>((resolve, reject) => {
       const run = () => {
         const job = pending.get(id)
-        if (!job || job.promise !== promise || job.onlyRows && !listeners.has(id)) {
+        if (!job || job.promise !== promise || job.onlyRows && !hasPolicy(id, 'standard')) {
           if (job?.promise === promise) pending.delete(id)
           reject(new DOMException('Review summary no longer needed', 'AbortError'))
           return
@@ -78,14 +84,17 @@ export function createListReviewCache(load: (id: number) => Promise<ReviewSummar
   }
 
   function loadRow(id: number) {
-    if (listeners.has(id)) void get(id, true).catch(() => undefined)
+    if (hasPolicy(id, 'standard')) void get(id, true).catch(() => undefined)
   }
 
   async function flush() {
     try {
       const ids = [...waiting].slice(0, REVIEW_SUMMARY_BATCH_SIZE)
       for (const id of ids) waiting.delete(id)
-      if (!batch || ids.length < 2) {
+      // A single map row still uses the small batch response. If the API
+      // is unavailable, only other lists may fall back to full summaries.
+      if (!ids.length) return
+      if (!batch || (ids.length === 1 && !hasPolicy(ids[0], 'batch-only'))) {
         ids.forEach(loadRow)
         return
       }
@@ -114,13 +123,13 @@ export function createListReviewCache(load: (id: number) => Promise<ReviewSummar
     setTimeout(() => void flush(), 16)
   }
 
-  function watch(id: number, listener: Listener) {
-    const subscribers = listeners.get(id) ?? new Set<Listener>()
+  function watch(id: number, listener: Listener, policy: ReviewRowPolicy = 'standard') {
+    const subscribers = listeners.get(id) ?? new Map<Listener, ReviewRowPolicy>()
     listeners.set(id, subscribers)
-    subscribers.add(listener)
+    subscribers.set(listener, policy)
     const value = read(id)
     listener(value ?? null)
-    if (value === undefined && !pending.has(id) && !fetching.has(id)) {
+    if (value === undefined && (batch || policy === 'standard') && !pending.has(id) && !fetching.has(id)) {
       waiting.add(id)
       schedule()
     }
@@ -138,8 +147,12 @@ export function createListReviewCache(load: (id: number) => Promise<ReviewSummar
     pending.delete(id)
     waiting.delete(id)
     fetching.delete(id)
-    listeners.get(id)?.forEach(listener => listener(null))
-    loadRow(id)
+    listeners.get(id)?.forEach((_, listener) => listener(null))
+    if (hasPolicy(id, 'standard')) loadRow(id)
+    else if (batch && listeners.has(id)) {
+      waiting.add(id)
+      schedule()
+    }
   }
 
   return { get: (id: number) => get(id), watch, invalidate }

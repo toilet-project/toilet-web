@@ -76,6 +76,7 @@ test('mobile and desktop load only the next 20 sorted coordinates, once per inte
     await setImmediate()
     const first = render(props)
     assert.deepEqual(first.rows.map(item => item.id), entries.slice(0, 20).map(item => item.group.id))
+    assert.ok(first.rows.every(item => item.reviewPolicy === 'batch-only'))
     assert.equal(first.rows[0].distance, '—')
     assert.equal(first.rows[10].distance, '1.1km')
     observers[0].notify(false)

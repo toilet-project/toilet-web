@@ -57,10 +57,10 @@ export function parseMapSourceCellsInput(value: unknown): MapCell[] | null {
 }
 
 export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[],
-  select?: (item: ToiletMapItemResponse) => boolean): Promise<{
+  select?: (item: ToiletMapItemResponse) => boolean, pointsOnly = false): Promise<{
   response: MapSourceCellsResponse; originReads: number; source: string
 }> {
-  const results = await readThroughMapCells({ bucket: mapSourceCellBucket(bucket), cells,
+  const results = await readThroughMapCells({ bucket: mapSourceCellBucket(bucket), cells, validateAfterRead: true,
     fetchOrigin: async cell => {
       // fetchMapCellOrigin has already applied the public field whitelist.
       const markers = await fetchMapCellOrigin(cell)
@@ -77,7 +77,7 @@ export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[],
         const visible = select ? toilets.filter(select) : toilets
         // Warm and stale bodies came from storage. Never trust cached extra fields.
         return { cell, toilets: source === 'miss' ? visible
-          : sanitizeMapCellOriginResponse({ meta: { display_type: 'MARKER' }, toilets: visible }, cell) }
+          : sanitizeMapCellOriginResponse({ meta: { display_type: 'MARKER' }, toilets: visible }, cell, pointsOnly) }
       }) },
     originReads, source: originReads ? 'miss' : 'hit',
   }

@@ -38,6 +38,7 @@ test('identical and contained views reuse public points and summaries until exac
   first.toilets[1].latitude = 39
   at(14_999)
   const second = await fetch({ southLat: 37.52, northLat: 37.52, zoom: 4 })
+  assert.equal(second.publicExpiresAt, 15_000)
   assert.equal(second.meta.map_level, 4)
   assert.equal(second.meta.total_count, 2)
   assert.deepEqual(ids(second.toilets), [2, 3])
@@ -48,6 +49,7 @@ test('identical and contained views reuse public points and summaries until exac
   assert.equal(calls.length, 2)
   at(15_000)
   const fresh = await fetch()
+  assert.equal(fresh.publicExpiresAt, 30_000)
   await fresh.loadGroups(fresh.compactGroups, signal)
   assert.equal(calls.length, 4)
 })
@@ -96,6 +98,7 @@ test('filters are isolated, and personal selections cannot read, populate or sha
   await same.loadGroups(same.compactGroups, signal)
   assert.equal(calls.length, 8)
   const personal = await fetch({ likedIds: [1, 2, 3, 4] })
+  assert.equal(personal.publicExpiresAt, undefined)
   await personal.loadGroups(personal.compactGroups, signal)
   await personal.loadGroups(personal.compactGroups, signal)
   assert.equal(calls.length, 11)
@@ -217,4 +220,63 @@ test('snapshot and group retention remain bounded as the map moves through unrel
   for (let i = 1; i <= 4; i++) await fetch({ westLng: 127 + i, eastLng: 127.08 + i })
   await fetch()
   assert.equal(calls.length, 21)
+})
+
+test('panning back reuses unchanged public points but prefers the newer complete summary group', async t => {
+  const outside = [5, 37.54, 127.015]
+  const added = [6, 37.55, 127.095]
+  const { fetch, calls, at } = fixture(t, input => {
+    const moved = input.westLng === pan.westLng
+    const visible = [...points, moved ? added : outside]
+    if (input.groups) return page(input.groups, visible)
+    const toilets = points.slice(1, 3).map(point => ({ ...marker(point), name: moved ? 'new' : 'old' }))
+    return { points: visible, toilets }
+  })
+  const hint = { firstPage: 'viewport-center' }
+  await fetch(hint)
+  at(7_000)
+  const next = await fetch({ ...pan, ...hint })
+  assert.deepEqual(ids(next.toilets), [1, 2, 3, 4, 6])
+  at(14_000)
+  const back = await fetch()
+  assert.deepEqual(ids(back.toilets), [1, 2, 3, 4, 5])
+  assert.equal(back.publicExpiresAt, 15_000)
+  const rows = await back.loadGroups([back.compactGroups[1]], signal)
+  assert.deepEqual(rows.map(item => item.name), ['new', 'new'])
+  assert.equal(calls.length, 2)
+  at(15_000)
+  await fetch(hint)
+  assert.equal(calls.length, 3)
+})
+
+test('an overlap with moved, missing or additional members invalidates the previous view', async t => {
+  const old = [...points, [5, 37.54, 127.015]]
+  const changes = [
+    points.slice(1), // Member on the shared inclusive edge is missing.
+    [...points, [6, 37.52, 127.03]], // Coincident group expanded.
+    [points[0], [2, 37.53, 127.03], points[2], points[3]], // Member moved within the overlap.
+    [...points, [5, 37.54, 127.095]], // Same ID moved between outer edges.
+  ]
+  let changed
+  const { fetch, calls, client } = fixture(t, input => ({
+    points: input.westLng === pan.westLng ? changed : old, toilets: [],
+  }))
+  for (changed of changes) {
+    client.clear()
+    const start = calls.length
+    await fetch({ includeList: false })
+    await fetch({ ...pan, includeList: false })
+    await fetch({ includeList: false })
+    assert.equal(calls.length - start, 3)
+  }
+})
+
+test('a complete named list is refreshed when returning from a partially overlapping view', async t => {
+  const { fetch, calls } = fixture(t, (_, number) => ({
+    points, toilets: points.map(point => ({ ...marker(point), name: String(number) })),
+  }))
+  await fetch()
+  await fetch(pan)
+  assert.equal((await fetch()).toilets[0].name, '3')
+  assert.equal(calls.length, 3)
 })

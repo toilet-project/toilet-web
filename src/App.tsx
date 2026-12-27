@@ -763,6 +763,17 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     onNavigate(null)
   }, [onNavigate, clearMapSelection])
 
+  // Long-lived marker listeners must read the current route without rebuilding
+  // the map on each selection. Only a settled map can open a local panel in place.
+  const mapIndexPath = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    mapIndexPath.current = mobileTab === 'map' && !route.detail && activeDetailId === null
+      && route.path === localizedPublicPath('/map', locale) ? route.path : null
+  }, [mobileTab, route, activeDetailId, locale])
+  const canStayOnMap = useCallback(() =>
+    mapIndexPath.current === window.location.pathname && !window.location.search && !window.location.hash
+    && pendingNavigationPath.current === undefined && !selectedToiletRef.current, [])
+
   useLayoutEffect(() => { pendingNavigationPath.current = undefined }, [route.path])
 
   useEffect(() => {
@@ -914,11 +925,12 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const openCoordinateGroup = useCallback((point: MapPoint) => {
     if (!point.toilets) return
     setIsMobileAreaListOpen(false)
+    const returnToMap = !canStayOnMap()
     resetDetailCard()
-    preserveGroupOnMapRef.current = true
-    onNavigate(null)
+    preserveGroupOnMapRef.current = returnToMap
+    if (returnToMap) onNavigate(null)
     setSelectedCoordinateGroup({ latitude: point.latitude, longitude: point.longitude, toilets: sortCoordinateGroupToilets(point.toilets), displayGroupName: point.displayGroupName })
-  }, [onNavigate, resetDetailCard])
+  }, [canStayOnMap, onNavigate, resetDetailCard])
 
   const toggleCoordinateToiletDetail = useCallback((toilet: ToiletMapItem) => {
     if (expandedCoordinateToilet?.id === toilet.id) {
@@ -1201,7 +1213,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         setLastSuccessfulMapUpdate(new Date())
         setMobileAreaToilets(null)
         renderResult(map, response)
-        return params.likedIds === undefined
+        if (params.likedIds === undefined) return { publicExpiresAt: response.publicExpiresAt }
       } catch {
         if (!signal.aborted && requestSequence === requestSequenceRef.current) {
           setAreaFailed(true)
@@ -1210,7 +1222,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         dataDone()
         if (!signal.aborted && requestSequence === requestSequenceRef.current) setIsLoading(false)
       }
-    }, reason !== 'refresh')
+    }, reason === 'idle')
   }, [cancelGroupRequest, compactClient, mapRequests, mapViewportClient, renderResult])
 
   useLayoutEffect(() => {
@@ -1731,7 +1743,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     const map = mapRef.current
     if (!map || !result) return
 
-    closeDetailCard()
+    if (canStayOnMap()) clearMapSelection()
+    else closeDetailCard()
     if (map.getLevel() > MAX_LIST_ZOOM_LEVEL) {
       showMobileZoomGuide()
       return
@@ -1769,7 +1782,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     } finally {
       if (mobileListAbortRef.current === controller) { mobileListAbortRef.current = null; setIsMobileAreaListLoading(false) }
     }
-  }, [closeDetailCard, isMobileAreaListVisible, mapViewportClient, result, showMobileZoomGuide])
+  }, [canStayOnMap, clearMapSelection, closeDetailCard, isMobileAreaListVisible, mapViewportClient, result, showMobileZoomGuide])
 
   const selectAreaGroup = useCallback((group: MapPoint) => {
     const map = mapRef.current

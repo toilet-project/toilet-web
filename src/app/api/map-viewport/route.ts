@@ -38,8 +38,13 @@ export async function POST(request: Request) {
   try {
     const bucket = await getMapCellBucket()
     if (!bucket) return Response.json({ error: 'Unavailable' }, { status: 503, headers })
-    const result = await readMapViewport(bucket, input)
+    let reads = 0
+    const result = await readMapViewport({
+      get(key) { reads++; return bucket.get(key) },
+      put: (key, value, options) => bucket.put(key, value, options),
+    }, input)
     return Response.json(result.response, { headers: { ...headers,
+      ...(process.env.SITE_INDEXABLE === 'false' ? { 'X-Map-Storage-Reads': String(reads) } : {}),
       'X-Map-Cells': String(input.cells.length), 'X-Map-Filter-Cache': result.source,
       'X-Map-Origin-Reads': String(result.originReads) } })
   } catch {

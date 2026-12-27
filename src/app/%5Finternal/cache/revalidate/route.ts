@@ -89,6 +89,12 @@ export async function POST(request: Request) {
       await Promise.all([scheduleIndexNowNotification(authenticated.events, previousDetails),
         scheduleIndexNowRegionNotification(previousDistricts)])
     }
+    // Schedule only after every invalidation and durable release succeeded.
+    // Origin reads run under waitUntil and never delay the sender's ACK.
+    if (districtCodes !== null) {
+      const scheduleRefresh = await persistence.mapFilters
+      await scheduleRefresh?.()
+    }
     const acknowledgement = authenticated.protocol === 'v1'
       ? { ok: true, acceptedIds: ids }
       : { ok: true, acceptedEvents: authenticated.events.map(({ toiletId, revision }) => ({ toiletId, revision })) }

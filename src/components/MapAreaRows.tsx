@@ -82,7 +82,7 @@ export function MapAreaRows({ entries, loadGroups, activeId, activeGroup, onSele
       const group = loadGroups ? groups.get(key) : point
       if (!group) return null
       const representative = representativeToilet(group)
-      return <ToiletListItem key={key} id={representative.id} name={group.displayGroupName || representative.name}
+      return <ToiletListItem key={key} id={representative.id} name={group.displayGroupName || representative.name} reviewPolicy="batch-only"
         type={representative.toiletType} count={group.count} distance={distanceInMeters === null ? '—' : formatDistance(distanceInMeters)}
         active={activeId === representative.id || activeGroup?.latitude === group.latitude && activeGroup.longitude === group.longitude}
         onSelect={() => onSelect(group)} />

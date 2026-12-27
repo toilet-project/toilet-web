@@ -55,7 +55,7 @@ async function put(bucket: R2BucketLike, key: string, value: unknown, current: L
   return bucket.put(key, JSON.stringify(value), { onlyIf: condition(current),
     httpMetadata: { contentType: 'application/json' } })
 }
-export function sanitizeMapCellOriginResponse(value: unknown, cell: MapCell): ToiletMapItemResponse[] {
+export function sanitizeMapCellOriginResponse(value: unknown, cell: MapCell, pointsOnly = false): ToiletMapItemResponse[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid map cell origin response')
   const response = value as Record<string, unknown>
   const meta = response.meta as Record<string, unknown> | undefined
@@ -71,6 +71,13 @@ export function sanitizeMapCellOriginResponse(value: unknown, cell: MapCell): To
       || !Number.isFinite(marker.latitude) || !Number.isFinite(marker.longitude)
       || Number(marker.latitude) < bounds.south || Number(marker.latitude) > bounds.north
       || Number(marker.longitude) < bounds.west || Number(marker.longitude) > bounds.east) throw new Error('Invalid map cell marker')
+    // Coordinates-only requests still validate the marker and apply filters.
+    // Don't build names or translations until the list or a group is opened.
+    const point = { id: marker.id as number, latitude: marker.latitude as number, longitude: marker.longitude as number,
+      ...(Number.isInteger(marker.filterFlags) && Number(marker.filterFlags) >= 0 && Number(marker.filterFlags) <= 127
+        ? { filterFlags: Number(marker.filterFlags) } : {}),
+      ...(marker.filterSchema === 3 ? { filterSchema: 3 } : {}) }
+    if (pointsOnly) return { ...point, name: '' }
     // Cache only the public marker contract. Unknown API fields cannot enter R2.
     const names: NonNullable<ToiletMapItemResponse['translations']> = {}
     if (marker.translations && typeof marker.translations === 'object' && !Array.isArray(marker.translations)) {
@@ -89,15 +96,11 @@ export function sanitizeMapCellOriginResponse(value: unknown, cell: MapCell): To
           groupNames[locale] = name.trim()
       }
     }
-    return { id: marker.id as number, name: marker.name,
+    return { ...point, name: marker.name,
       toiletType: typeof marker.toiletType === 'string' ? marker.toiletType : undefined,
-      latitude: marker.latitude as number, longitude: marker.longitude as number,
       displayGroupId: Number.isSafeInteger(marker.displayGroupId) ? marker.displayGroupId as number : null,
       displayGroupName: typeof marker.displayGroupName === 'string' ? marker.displayGroupName : null,
       displayGroupTranslations: Object.keys(groupNames).length ? groupNames : undefined,
-      ...(Number.isInteger(marker.filterFlags) && Number(marker.filterFlags) >= 0 && Number(marker.filterFlags) <= 127
-        ? { filterFlags: Number(marker.filterFlags) } : {}),
-      ...(marker.filterSchema === 3 ? { filterSchema: 3 } : {}),
       translations: Object.keys(names).length ? names : undefined }
   })
 }
@@ -133,15 +136,22 @@ export async function readThroughMapCell({ cell, ...options }: CellReadOptions):
   return result
 }
 
+function freshCell(record: CellRecord | null | undefined, revision: number, now: number): CellReadResult | null {
+  return record?.state === 'data' && record.globalRevision === revision && record.storedAt + FRESH_MS > now
+    ? { toilets: record.data!, source: 'hit' } : null
+}
+
 // A cell owns its conditional writes. Only readThroughMapCells may publish the
 // results, after checking that the whole viewport still has the same generation.
-async function readCell(options: CellReadOptions, generation: Promise<Loaded<GlobalRecord>>): Promise<CellReadResult> {
+async function readCell(options: CellReadOptions, generation: Promise<Loaded<GlobalRecord>>,
+  initial?: Loaded<CellRecord>): Promise<CellReadResult> {
   const { bucket, cell } = options
   const now = options.now ?? Date.now
   const fetchOrigin = options.fetchOrigin ?? (() => fetchMapCellOrigin(cell))
   const pause = options.pause ?? (milliseconds => new Promise<void>(resolve => setTimeout(resolve, milliseconds)))
   for (let attempt = 0; attempt < 90; attempt++) {
-    const [global, current] = await Promise.all([attempt === 0 ? generation : loadGlobal(bucket), loadCell(bucket, cell)])
+    const [global, current] = await Promise.all([attempt === 0 ? generation : loadGlobal(bucket),
+      attempt === 0 && initial !== undefined ? initial : loadCell(bucket, cell)])
     let globalRevision = global?.record?.revision ?? 0
     const record = current?.record
     // The parallel global read may predate a new writer. Confirm once after
@@ -150,10 +160,9 @@ async function readCell(options: CellReadOptions, generation: Promise<Loaded<Glo
       globalRevision = (await loadGlobal(bucket))?.record?.revision ?? 0
       if (record.globalRevision > globalRevision) throw new Error('Inconsistent map cell generation')
     }
+    const hit = freshCell(record, globalRevision, now())
+    if (hit) return hit
     const sameGeneration = record?.globalRevision === globalRevision
-    if (record?.state === 'data' && sameGeneration && record.storedAt + FRESH_MS > now()) {
-      return { toilets: record.data!, source: 'hit' }
-    }
     if (record?.state === 'loading' && sameGeneration && record.leaseUntil! > now()) {
       // One isolate owns the cold miss. Waiters must not stampede the mini PC.
       if (record.data && record.storedAt + STALE_MS > now())
@@ -200,18 +209,27 @@ async function readCellsConcurrently<T>(cells: MapCell[], read: (cell: MapCell, 
 
 export async function readThroughMapCells(options: Omit<CellReadOptions, 'cell' | 'fetchOrigin'> & {
   cells: MapCell[]; fetchOrigin?: (cell: MapCell) => Promise<ToiletMapItemResponse[]>
+  validateAfterRead?: boolean
 }): Promise<CellReadResult[]> {
   const { bucket, cells, fetchOrigin } = options
   if (!cells.length) return []
   for (let attempt = 0; attempt < 90; attempt++) {
-    // All cells belong to this request only. Read their bodies alongside the
-    // initial generation, then check the generation after every read completes.
-    // No generation or private viewport result survives into another request.
-    // A single cell uses this same parallel start and final generation check.
+    // A public viewport can validate all stored bodies against one revision
+    // read AFTER those bodies. Keep the original etags for any conditional
+    // writes. A miss, contention or refresh still requires a post-write check.
+    const initial = options.validateAfterRead
+      ? await readCellsConcurrently(cells, cell => loadCell(bucket, cell)) : undefined
     const generation = loadGlobal(bucket)
-    const results = await readCellsConcurrently(cells, cell => readCell({
+    if (initial) {
+      const global = await generation
+      if (global && !global.record) throw new Error('Invalid map cell generation')
+      const now = (options.now ?? Date.now)()
+      const hits = initial.map(cell => freshCell(cell?.record, global?.record?.revision ?? 0, now))
+      if (hits.every(hit => hit !== null)) return hits
+    }
+    const results = await readCellsConcurrently(cells, (cell, index) => readCell({
       ...options, cell, fetchOrigin: fetchOrigin ? () => fetchOrigin(cell) : undefined,
-    }, generation))
+    }, generation, initial?.[index]))
     const globalRevision = (await generation)?.record?.revision ?? 0
     if (((await loadGlobal(bucket))?.record?.revision ?? 0) === globalRevision) return results
     // A global edit raced the viewport, including any warm cells. Retry all of
@@ -226,7 +244,7 @@ async function invalidateCell(bucket: R2BucketLike, cell: MapCell, now: () => nu
     const record = current?.record
     const next: CellRecord = { schema: SCHEMA, cell: cellKey(cell), revision: (record?.revision ?? 0) + 1,
       globalRevision: record?.globalRevision ?? 0, state: 'invalidated', storedAt: now() }
-    if (await put(bucket, mapCellObjectKey(cell), next, current)) return
+    if (await put(bucket, mapCellObjectKey(cell), next, current)) return record?.state === 'data'
   }
   throw new Error('Map cell invalidation contention')
 }
@@ -240,7 +258,8 @@ async function advanceGlobal(bucket: R2BucketLike) {
   throw new Error('Map cell global invalidation contention')
 }
 
-export async function invalidateMapCells(bucket: R2BucketLike, events: ScopedToiletCacheEvent[], now = Date.now) {
+export async function invalidateMapCells(bucket: R2BucketLike, events: ScopedToiletCacheEvent[], now = Date.now,
+  onCachedCell?: (cell: MapCell) => void) {
   const cells = new Map<string, MapCell>()
   for (const event of events) {
     if (!event.regionScopeComplete) { await advanceGlobal(bucket); return 'global' as const }
@@ -252,7 +271,10 @@ export async function invalidateMapCells(bucket: R2BucketLike, events: ScopedToi
   const pending = [...cells.values()]
   let cursor = 0
   await Promise.all(Array.from({ length: Math.min(4, pending.length) }, async () => {
-    while (cursor < pending.length) await invalidateCell(bucket, pending[cursor++], now)
+    while (cursor < pending.length) {
+      const cell = pending[cursor++]
+      if (await invalidateCell(bucket, cell, now)) onCachedCell?.(cell)
+    }
   }))
   return 'scoped' as const
 }

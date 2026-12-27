@@ -10,6 +10,8 @@ export const MAP_LIST_PAGE_SIZE = 20
 type Query = Parameters<typeof fetchToiletsInBounds>[0] & { firstPage?: InitialPageHint }
 type Payload = { points: Point[]; toilets: ToiletMapItemResponse[] }
 export type MapViewport = ToiletMapSearchResponse & {
+  /** Absolute expiry of the public points, including reused or clipped snapshots. */
+  publicExpiresAt?: number
   compactGroups?: MapPoint[]
   loadGroups?: (groups: MapPoint[], signal: AbortSignal) => Promise<ToiletMapItemResponse[]>
 }
@@ -46,6 +48,26 @@ function intersects(left: MapBounds, right: MapBounds) {
   return left.west <= right.east && left.east >= right.west && left.south <= right.north && left.north >= right.south
 }
 
+// Both sets are validated in ascending ID order. An ID on only one side
+// must be outside the other view. A shared ID must not have moved, even
+// between the two non-overlapping edges of the views.
+function consistentOverlap(previous: Snapshot, next: Snapshot) {
+  const left = previous.payload.points, right = next.payload.points
+  let i = 0, j = 0
+  while (i < left.length || j < right.length) {
+    if (j === right.length || (i < left.length && left[i][0] < right[j][0])) {
+      if (inside(left[i++], next.bounds)) return false
+    } else if (i === left.length || right[j][0] < left[i][0]) {
+      if (inside(right[j++], previous.bounds)) return false
+    } else {
+      if (left[i][1] !== right[j][1] || left[i][2] !== right[j][2]) return false
+      i++
+      j++
+    }
+  }
+  return true
+}
+
 function checkPayload({ points, toilets }: Payload, bounds: MapBounds, firstPage = false) {
   let last = 0
   for (const point of points) {
@@ -71,13 +93,16 @@ function createPublicScope(now: () => number) {
   const request = createMapRequestPool<Snapshot>()
   const summaries = createCompactSummaries(now, TTL_MS, true)
 
-  async function read(query: Query, bounds: MapBounds, signal: AbortSignal): Promise<Payload> {
+  async function read(query: Query, bounds: MapBounds, signal: AbortSignal): Promise<Snapshot> {
     const mask = query.filterFlags ?? 0
     const time = now()
     const match = snapshots.find(entry => entry.expires > time && entry.mask === mask && contains(entry.bounds, bounds))
     if (match) return {
-      points: match.payload.points.filter(point => inside(point, bounds)),
-      toilets: query.includeList ? match.payload.toilets.filter(item => inside([item.id, item.latitude, item.longitude], bounds)) : [],
+      bounds, mask, expires: match.expires,
+      payload: {
+        points: match.payload.points.filter(point => inside(point, bounds)),
+        toilets: query.includeList ? match.payload.toilets.filter(item => inside([item.id, item.latitude, item.longitude], bounds)) : [],
+      },
     }
     const key = JSON.stringify([bounds, mask, Boolean(query.includeList), query.firstPage])
     const [result] = await request([key], signal, async (_, transport) => {
@@ -88,20 +113,26 @@ function createPublicScope(now: () => number) {
     signal.throwIfAborted()
     if (snapshots.includes(result) || result.expires <= now()
       || snapshots.some(entry => entry.mask === mask && entry.expires > result.expires && intersects(entry.bounds, bounds)))
-      return result.payload
+      return result
+    const cacheable = result.payload.points.length <= MAX_POINTS && result.payload.toilets.length <= MAX_COMPACT_SUMMARY_ROWS
     for (let i = snapshots.length - 1; i >= 0; i--) {
-      // An overlapping fresh response supersedes the older view; avoid resurrecting
-      // a moved member when panning back. Never concatenate clipped viewports.
       const other = snapshots[i]
-      if (other.expires <= now() || (other.mask === mask && intersects(other.bounds, bounds))) snapshots.splice(i, 1)
+      if (other.expires <= now()) { snapshots.splice(i, 1); continue }
+      if (other.mask !== mask || !intersects(other.bounds, bounds)) continue
+      // Keep compact points for a pan back, never stitch views or renew expiry.
+      // Discard inline rows so the shared group cache supplies newer summaries.
+      // Full named lists retain their existing refresh behavior.
+      if (cacheable && other.payload.toilets.length < other.payload.points.length && consistentOverlap(other, result)) {
+        snapshots[i] = { ...other, payload: { points: other.payload.points, toilets: [] } }
+      } else snapshots.splice(i, 1)
     }
-    if (result.payload.points.length <= MAX_POINTS && result.payload.toilets.length <= MAX_COMPACT_SUMMARY_ROWS) {
+    if (cacheable) {
       snapshots.unshift(result)
       while (snapshots.length > MAX_SNAPSHOTS || snapshots.reduce((sum, item) => sum + item.payload.points.length, 0) > MAX_POINTS)
         snapshots.pop()
       if (result.payload.toilets.length) summaries.seed(result.payload.points, result.payload.toilets, mask, result.expires)
     }
-    return result.payload
+    return result
   }
   return { lifetime, summaries, read }
 }
@@ -120,8 +151,8 @@ export function createCompactViewportClient({ now = Date.now }: { now?: () => nu
     const query = { ...input, likedIds: input.likedIds?.slice() }
     const personal = query.likedIds !== undefined
     try {
-      const payload = personal ? await requestViewport(query, active)
-        : await read({ ...query, firstPage: query.includeList ? firstPage : undefined }, bounds, active)
+      const snapshot = personal ? undefined : await read({ ...query, firstPage: query.includeList ? firstPage : undefined }, bounds, active)
+      const payload = snapshot ? snapshot.payload : await requestViewport(query, active)
       active.throwIfAborted()
       if (personal) {
         checkPayload(payload, bounds)
@@ -130,7 +161,8 @@ export function createCompactViewportClient({ now = Date.now }: { now?: () => nu
       }
       const { points, toilets } = payload
       const meta = { map_level: zoom, display_type: 'MARKER' as const, total_count: points.length, result_count: points.length }
-      if (toilets.length === points.length) return { meta, toilets: structuredClone(toilets), clusters: [] }
+      const publicExpiresAt = snapshot?.expires
+      if (toilets.length === points.length) return { meta, publicExpiresAt, toilets: structuredClone(toilets), clusters: [] }
       const markers = points.map(([id, latitude, longitude]) => ({ id, latitude, longitude, name: '' }))
       const groups = indexCompactGroups(points, query.filterFlags ?? 0)
       // A private result can coalesce an in-flight prefetch and click on that
@@ -141,7 +173,7 @@ export function createCompactViewportClient({ now = Date.now }: { now?: () => nu
         if (page.points.length) throw new Error('Invalid map page')
         return page.toilets
       }, lifetime.signal)
-      return { meta, toilets: markers, clusters: [], compactGroups: groupToiletsByCoordinate(markers),
+      return { meta, publicExpiresAt, toilets: markers, clusters: [], compactGroups: groupToiletsByCoordinate(markers),
         loadGroups: (selected, signal) => {
           if (!selected.length || selected.length > MAP_LIST_PAGE_SIZE) return Promise.reject(new Error('Invalid page size'))
           return load(selected, signal)

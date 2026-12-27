@@ -100,6 +100,18 @@ test('administrator groups use the ordinary toilet pin and keep the existing gro
   assert.match(groupedMarker, /if \(isCoordinateGroup\) \{\s*openCoordinateGroup\(point\)/)
   assert.match(groupedMarker, /yAnchor: isNamedCoordinateGroup \? 1 : 0\.5/)
 })
+test('opening mobile lists and coordinate groups stays local only on the settled map index', async () => {
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const guard = app.slice(app.indexOf('const mapIndexPath ='), app.indexOf('useLayoutEffect(() => { pendingNavigationPath.current'))
+  assert.match(guard, /mobileTab === 'map' && !route\.detail && activeDetailId === null/)
+  assert.match(guard, /route\.path === localizedPublicPath\('\/map', locale\)/)
+  assert.match(guard, /mapIndexPath\.current === window\.location\.pathname && !window\.location\.search && !window\.location\.hash/)
+  assert.match(guard, /pendingNavigationPath\.current === undefined && !selectedToiletRef\.current/)
+  const group = app.slice(app.indexOf('const openCoordinateGroup ='), app.indexOf('const toggleCoordinateToiletDetail ='))
+  assert.match(group, /const returnToMap = !canStayOnMap\(\)\s+resetDetailCard\(\)\s+preserveGroupOnMapRef\.current = returnToMap\s+if \(returnToMap\) onNavigate\(null\)/)
+  const list = app.slice(app.indexOf('const toggleMobileAreaList ='), app.indexOf('const selectAreaGroup ='))
+  assert.match(list, /if \(canStayOnMap\(\)\) clearMapSelection\(\)\s+else closeDetailCard\(\)/)
+})
 const pointer = (x, y, pointerId = 1) => ({ clientX: x, clientY: y, pointerId })
 test('marker taps and keyboard activation work; a drag returning to its start never selects', () => {
   const gesture = createMarkerTapGesture()

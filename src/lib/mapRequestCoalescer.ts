@@ -7,7 +7,7 @@ export function createMapRequestCoalescer(now = Date.now) {
     return left.length === right.length && left.every((value, i) => Object.is(value, right[i]))
   }
   return {
-    run(key: readonly unknown[], operation: (signal: AbortSignal) => Promise<boolean | void>, automatic = false): Promise<void> {
+    run(key: readonly unknown[], operation: (signal: AbortSignal) => Promise<{ publicExpiresAt?: number } | void>, automatic = false): Promise<void> {
       if (active && !active.controller.signal.aborted && same(key, active.key)) return active.promise
       if (automatic && rendered && now() < rendered.until && same(key, rendered.key)) return Promise.resolve()
       rendered = undefined
@@ -17,8 +17,10 @@ export function createMapRequestCoalescer(now = Date.now) {
       active = entry
       entry.promise = Promise.resolve().then(async () => {
         if (controller.signal.aborted) return
-        const success = await operation(controller.signal)
-        if (success && active === entry) rendered = { key: entry.key, until: now() + 1_000 }
+        const result = await operation(controller.signal)
+        // Reusing a clipped snapshot must not start a new freshness window.
+        // Public fallback responses without one only suppress immediate echoes.
+        if (result && active === entry) rendered = { key: entry.key, until: result.publicExpiresAt ?? now() + 1_000 }
       }).finally(() => { if (active === entry) active = null })
       return entry.promise
     },

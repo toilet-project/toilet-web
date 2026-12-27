@@ -99,7 +99,7 @@ export async function readMapViewport(bucket: R2BucketLike, input: ViewportInput
   if (input.likedIds?.length === 0) return { response: { points: [], toilets: [] }, source: 'empty', originReads: 0 }
   const { response, source, originReads } = await readMapSourceCells(bucket, input.cells, marker =>
     input.groups ? input.groups.has(coordinateKey(marker.latitude, marker.longitude))
-      : contains(input.bounds, marker.latitude, marker.longitude))
+      : contains(input.bounds, marker.latitude, marker.longitude), !input.includeList && !input.groups)
   const markers = filterMapMarkers(response.cells.flatMap(cell => cell.toilets), input).toilets
   if (input.groups)
     return { response: { points: [], toilets: selectGroups(markers, input.groups) }, source, originReads }
