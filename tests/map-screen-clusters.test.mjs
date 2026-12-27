@@ -70,4 +70,6 @@ test('an anonymous server cell with count one uses the zoom button instead of a 
   const branch = app.slice(start, app.indexOf('return { overlay }', start))
   assert.match(branch, /if \(isCoordinateGroup\) \{\s*openCoordinateGroup\(point\)/)
   assert.match(branch, /map\.setLevel\(Math\.max\(1, map\.getLevel\(\) - 2\)/)
+  assert.match(branch, /map\.setCenter\(position\)/)
+  assert.doesNotMatch(branch, /map\.panTo\(/)
 })

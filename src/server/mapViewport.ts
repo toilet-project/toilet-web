@@ -4,6 +4,7 @@ import { filterMapMarkers, parseMapFilterInput, type MapFilterInput } from '../l
 import { MAP_LIST_PAGE_SIZE } from '../lib/mapViewport.ts'
 import { orderMapListByDistance, SEOUL_STATION, type InitialPageHint } from '../lib/mapListOrder.ts'
 import { readMapSourceCells } from './mapSourceCells.ts'
+import type { fetchMapCellOrigin } from './mapCellCache.ts'
 import type { R2BucketLike } from './sharedToiletCache'
 
 type ViewportPoint = [id: number, latitude: number, longitude: number]
@@ -93,13 +94,13 @@ function selectGroups(markers: ToiletMapItemResponse[], groups: Map<string, numb
   })
 }
 
-export async function readMapViewport(bucket: R2BucketLike, input: ViewportInput): Promise<{
+export async function readMapViewport(bucket: R2BucketLike, input: ViewportInput, readOrigin?: typeof fetchMapCellOrigin): Promise<{
   response: ViewportResponse; source: string; originReads: number
 }> {
   if (input.likedIds?.length === 0) return { response: { points: [], toilets: [] }, source: 'empty', originReads: 0 }
   const { response, source, originReads } = await readMapSourceCells(bucket, input.cells, marker =>
     input.groups ? input.groups.has(coordinateKey(marker.latitude, marker.longitude))
-      : contains(input.bounds, marker.latitude, marker.longitude), !input.includeList && !input.groups)
+      : contains(input.bounds, marker.latitude, marker.longitude), !input.includeList && !input.groups, readOrigin)
   const markers = filterMapMarkers(response.cells.flatMap(cell => cell.toilets), input).toilets
   if (input.groups)
     return { response: { points: [], toilets: selectGroups(markers, input.groups) }, source, originReads }

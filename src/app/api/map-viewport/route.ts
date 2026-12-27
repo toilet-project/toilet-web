@@ -1,9 +1,36 @@
-import { getMapCellBucket } from '../../../server/mapCellCache.ts'
+import { fetchMapCellOrigin, getMapCellBucket } from '../../../server/mapCellCache.ts'
 import { parseMapViewportInput, readMapViewport } from '../../../server/mapViewport.ts'
 
 export const runtime = 'nodejs'
 const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' }
 const MAX_BODY_BYTES = 100_000
+
+// Overlapping operations: report maxima, never a sum or a location-specific label.
+function previewTimings() {
+  const started = performance.now()
+  const peaks = { read: 0, write: 0, origin: 0 }
+  let reads = 0, writes = 0
+  return {
+    async measure<T>(kind: keyof typeof peaks, action: () => Promise<T>) {
+      if (kind === 'read') reads++
+      if (kind === 'write') writes++
+      const start = performance.now()
+      const value = await action()
+      peaks[kind] = Math.max(peaks[kind], Math.round(performance.now() - start))
+      return value
+    },
+    headers() {
+      return {
+        'X-Map-Storage-Reads': String(reads),
+        'X-Map-Storage-Writes': String(writes),
+        'Server-Timing': [
+          `viewport;dur=${Math.round(performance.now() - started)}`,
+          `read-max;dur=${peaks.read}`, `write-max;dur=${peaks.write}`, `origin-max;dur=${peaks.origin}`,
+        ].join(', '),
+      }
+    },
+  }
+}
 
 async function readBoundedJson(request: Request): Promise<unknown> {
   const reader = request.body?.getReader()
@@ -38,17 +65,13 @@ export async function POST(request: Request) {
   try {
     const bucket = await getMapCellBucket()
     if (!bucket) return Response.json({ error: 'Unavailable' }, { status: 503, headers })
-    let reads = 0
-    const started = performance.now()
-    const result = await readMapViewport({
-      get(key) { reads++; return bucket.get(key) },
-      put: (key, value, options) => bucket.put(key, value, options),
-    }, input)
+    const timing = process.env.SITE_INDEXABLE === 'false' ? previewTimings() : null
+    const result = timing ? await readMapViewport({
+      get: key => timing.measure('read', () => bucket.get(key)),
+      put: (key, value, options) => timing.measure('write', () => bucket.put(key, value, options)),
+    }, input, cell => timing.measure('origin', () => fetchMapCellOrigin(cell))) : await readMapViewport(bucket, input)
     return Response.json(result.response, { headers: { ...headers,
-      ...(process.env.SITE_INDEXABLE === 'false' ? {
-        'X-Map-Storage-Reads': String(reads),
-        'Server-Timing': `viewport;dur=${Math.round(performance.now() - started)}`,
-      } : {}),
+      ...timing?.headers(),
       'X-Map-Cells': String(input.cells.length), 'X-Map-Filter-Cache': result.source,
       'X-Map-Origin-Reads': String(result.originReads) } })
   } catch {

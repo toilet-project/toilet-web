@@ -1065,8 +1065,10 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
             return
           }
           const position = createMapCoordinate(map, point.latitude, point.longitude)
-          map.setLevel(Math.max(1, map.getLevel() - 2), { anchor: position })
-          map.panTo(position)
+          // Settle both camera changes before idle. An animated pan also
+          // requested the old center at the new zoom on mobile.
+          map.setLevel(Math.max(1, map.getLevel() - 2))
+          map.setCenter(position)
         })
 
         const overlay = createMapOverlay(map, {

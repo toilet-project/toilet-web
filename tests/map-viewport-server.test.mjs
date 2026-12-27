@@ -141,10 +141,10 @@ test('group reads use covering cells only and match the current lowest filtered 
 test('POST enforces private responses, activation, origin, body limits and safe errors', async t => {
   const symbol = Symbol.for('__cloudflare-context__')
   const previous = globalThis[symbol]
-  const { MAP_FILTERS_ENABLED, CACHE_RUNTIME } = process.env
+  const { MAP_FILTERS_ENABLED, CACHE_RUNTIME, SITE_INDEXABLE } = process.env
   t.after(() => {
     if (previous === undefined) delete globalThis[symbol]; else globalThis[symbol] = previous
-    for (const [key, value] of Object.entries({ MAP_FILTERS_ENABLED, CACHE_RUNTIME })) {
+    for (const [key, value] of Object.entries({ MAP_FILTERS_ENABLED, CACHE_RUNTIME, SITE_INDEXABLE })) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value
     }
   })
@@ -155,6 +155,15 @@ test('POST enforces private responses, activation, origin, body limits and safe 
     assert.equal(response.status, status)
     assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
     assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow')
+    if (status === 200 && process.env.SITE_INDEXABLE === 'false') {
+      assert.match(response.headers.get('Server-Timing'), /^viewport;dur=\d+, read-max;dur=\d+, write-max;dur=\d+, origin-max;dur=\d+$/)
+      assert.equal(response.headers.get('X-Map-Storage-Reads'), '5')
+      assert.equal(response.headers.get('X-Map-Storage-Writes'), '0')
+    } else {
+      assert.equal(response.headers.has('Server-Timing'), false)
+      assert.equal(response.headers.has('X-Map-Storage-Reads'), false)
+      assert.equal(response.headers.has('X-Map-Storage-Writes'), false)
+    }
     return response.json()
   }
   process.env.MAP_FILTERS_ENABLED = 'false'
@@ -173,6 +182,9 @@ test('POST enforces private responses, activation, origin, body limits and safe 
   const bucket = await publicBucket([marker(1), marker(2)])
   globalThis[symbol] = { env: { PUBLIC_TOILET_DATA_CACHE_R2: bucket } }
   const body = JSON.stringify({ ...query, includeList: false, likedIds: [2, 987654] })
+  process.env.SITE_INDEXABLE = 'true'
+  await send(200, body)
+  process.env.SITE_INDEXABLE = 'false'
   assert.deepEqual(await send(200, body, { Origin: 'https://preview.geupddong.com', Cookie: 'session=ignored' }),
     { points: [point(marker(2))], toilets: [] })
   const logs = []

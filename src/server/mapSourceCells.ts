@@ -57,13 +57,14 @@ export function parseMapSourceCellsInput(value: unknown): MapCell[] | null {
 }
 
 export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[],
-  select?: (item: ToiletMapItemResponse) => boolean, pointsOnly = false): Promise<{
+  select?: (item: ToiletMapItemResponse) => boolean, pointsOnly = false,
+  readOrigin: typeof fetchMapCellOrigin = fetchMapCellOrigin): Promise<{
   response: MapSourceCellsResponse; originReads: number; source: string
 }> {
   const results = await readThroughMapCells({ bucket: mapSourceCellBucket(bucket), cells, validateAfterRead: true,
     fetchOrigin: async cell => {
       // fetchMapCellOrigin has already applied the public field whitelist.
-      const markers = await fetchMapCellOrigin(cell)
+      const markers = await readOrigin(cell)
       if (markers.some(marker => !completeFilterMarker(marker))) throw new Error('Map source attributes not ready')
       return markers
     } })
