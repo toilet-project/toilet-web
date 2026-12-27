@@ -15,6 +15,8 @@ const execute = promisify(execFile), digest = value => createHash('sha256').upda
 const verifier = fileURLToPath(new URL('../scripts/verify-worker-release.mjs', import.meta.url))
 const writer = fileURLToPath(new URL('../scripts/write-worker-release-manifest.mjs', import.meta.url))
 const assetHeaders = await readFile(new URL('../public/_headers', import.meta.url), 'utf8')
+const mapHtml = version => `<!DOCTYPE html><html data-dpl-id="${version}"><meta name="robots" content="noindex, nofollow"/><div class="map-startup-status"></div></html>`
+const mapCache = version => JSON.stringify({ type: 'app', meta: { headers: { 'x-nextjs-prerender': '1' } }, html: mapHtml(version) })
 test('extracted artifact verification rejects a missing or altered IndexNow helper and mismatched release plan', async t => {
   const root = await mkdtemp(join(tmpdir(), 'indexnow-release-test-'))
   t.after(async () => {
@@ -30,6 +32,8 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
     runtime: { indexNowDispatchSha256: digest(helper) } }
   const files = { 'wrangler.production.jsonc': raw, 'worker-release-manifest.json': JSON.stringify(manifest),
     '.open-next/assets/_headers': assetHeaders,
+    '.open-next/assets/_map-shell.txt': mapHtml(manifest.appVersion),
+    [`.open-next/cache/${manifest.appVersion}/map.cache`]: mapCache(manifest.appVersion),
     '.open-next/assets/version.json': JSON.stringify({version:manifest.appVersion,detailCache:'shared-content-v1'}),
     '.next/BUILD_ID': 'test-build', 'indexnow-dispatch.mjs': helper }
   for (const path of ['custom-worker.mjs', '.open-next/worker.js', 'worker-cache-policy.mjs', 'home-server-timing.mjs', 'region-markers-worker.ts',
@@ -46,6 +50,10 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
   await writeFile(asset, JSON.stringify({version:'stale',detailCache:'shared-content-v1'}))
   await assert.rejects(run(), /Static version asset differs/)
   await writeFile(asset, files['.open-next/assets/version.json'])
+  const document = join(root, '.open-next/assets/_map-shell.txt')
+  await writeFile(document, mapHtml('previous'))
+  await assert.rejects(run(), /Map document differs/)
+  await writeFile(document, mapHtml(manifest.appVersion))
   await writeFile(join(root, 'indexnow-dispatch.mjs'), helper + '// changed')
   await assert.rejects(run(), /IndexNow runtime changed/)
   await rm(join(root, 'indexnow-dispatch.mjs'))
@@ -69,6 +77,9 @@ for (const target of ['preview', 'production-candidate']) {
     const commit = 'a'.repeat(40), version = commit + '-123-1-' + target
     const assets = join(root, '.open-next/assets')
     await mkdir(assets, {recursive:true})
+    const cache = join(root, '.open-next/cache', version)
+    await mkdir(cache, {recursive:true})
+    await writeFile(join(cache, 'map.cache'), mapCache(version))
     await mkdir(join(root, '.next'))
     await writeFile(join(root, configName), JSON.stringify(config))
     await writeFile(join(root, '.next/BUILD_ID'), 'build-id')
@@ -89,6 +100,7 @@ for (const target of ['preview', 'production-candidate']) {
     await build(version)
     const manifest = JSON.parse(await readFile(join(root, 'worker-release-manifest.json'), 'utf8'))
     assert.equal(manifest.appVersion, version)
+    assert.equal(await readFile(join(assets, '_map-shell.txt'), 'utf8'), mapHtml(version))
     await verifyVersionAsset(root, config, manifest)
     const asset = JSON.parse(await readFile(join(assets, 'version.json'), 'utf8'))
     const fallback = GET()

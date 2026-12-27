@@ -4,6 +4,7 @@ import {resolve, join} from 'node:path'
 import {createHash} from 'node:crypto'
 import {validateWorkerConfig, validateReleaseManifest, validateGrowthRelease, validateIndexNowRelease} from './worker-release-policy.mjs'
 import {verifyVersionAsset} from './worker-version-asset.mjs'
+import {verifyMapDocument} from './worker-map-document.mjs'
 const [directory, target, commit, ...extra] = process.argv.slice(2)
 if (!directory || !['preview','production-candidate'].includes(target) || extra.length > 1 || extra.length && !/^--expect-member-growth=(true|false)$/.test(extra[0])) throw new Error('Usage: verify-worker-release.mjs DIRECTORY TARGET FULL_COMMIT [--expect-member-growth=true|false]')
 const root = resolve(directory)
@@ -27,5 +28,6 @@ validateIndexNowRelease(manifest, config, target, createHash('sha256').update(in
 if (extra.length) validateGrowthRelease(manifest, extra[0].endsWith('=true'))
 validateWorkerConfig(config,target,{deploy:true,stage:target==='production-candidate'})
 await verifyVersionAsset(root, config, manifest)
+await verifyMapDocument(root, manifest.appVersion)
 console.log(JSON.stringify({verified:true,target,commit,buildId,publicRoutes:config.routes.length,memberGrowth:manifest.features?.memberGrowth ?? null,
   indexNow:manifest.features.indexNow, deploymentApproved:false}))
