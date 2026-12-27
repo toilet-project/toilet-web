@@ -1,7 +1,7 @@
 'use client'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import Link from 'next/link'
-import { getCurrentUser, type AuthProfile } from '../../api/auth'
+import { useSessionProfile } from '../../lib/useSessionProfile'
 import { useLocale } from '../../i18n/context'
 import { growthText } from '../../i18n/growthText'
 import { growthMobileText } from '../../i18n/growthMobileText'
@@ -18,14 +18,13 @@ function GuideLabel({ full, compact }: { full: string; compact: string }) { retu
 
 export function GrowthGuide({ page }: { page: 'ranks' | 'levels' }) {
   const locale = useLocale(), t = growthText(locale), mobile = growthMobileText(locale)
-  const [profile, setProfile] = useState<AuthProfile | null>(null), [profileLoading, setProfileLoading] = useState(GROWTH_ENABLED)
-  useEffect(() => { if (!GROWTH_ENABLED) return; let active = true; void getCurrentUser().then(value => { if (active) setProfile(value) }).catch(() => undefined).finally(() => { if (active) setProfileLoading(false) }); return () => { active = false } }, [])
+  const profile = useSessionProfile()
   const state = useGrowth(profile?.status === 'ACTIVE' && !profile.consentRequired ? profile.userId : null)
   const url = (path: string) => localizedPublicPath(path, locale)!
   return <main className="growth-guide" aria-labelledby="growth-page-title"><div className="guide-shell"><h1 id="growth-page-title" className="sr-only">{page === 'ranks' ? t.rankGuide : t.levelGuide}</h1>
     <div className="guide-nav"><Link className="guide-back" href={url('/map?tab=account')} prefetch={false}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>{mobile.backAccount}</Link><nav className="breadcrumb" aria-label={t.growthGuide}><Link href={url('/')}>급똥</Link><span aria-hidden="true">/</span><span>{t.growthGuide}</span></nav><nav className="guide-tabs" aria-label={t.growthGuide}><Link href={url('/growth/ranks')} aria-current={page === 'ranks' ? 'page' : undefined}><GuideLabel full={t.rankGuide} compact={mobile.ranksTab} /></Link><Link href={url('/growth/levels')} aria-current={page === 'levels' ? 'page' : undefined}><GuideLabel full={t.levelGuide} compact={mobile.levelsTab} /></Link></nav></div>
     {page === 'ranks' ? <RankCollection /> : <div className="level-dashboard"><EarningMethods /><section className="planning-column" aria-labelledby="growth-goal-title"><div className="section-heading"><h2 id="growth-goal-title"><GuideLabel full={t.goalTitle} compact={mobile.goalTitle} /></h2></div>
-      {state.summary || !GROWTH_ENABLED || (!profileLoading && !profile) ? <GoalCalculator summary={state.summary} /> : <div className="goal-card growth-unavailable"><GrowthStatus state={state} retry={state.refresh} /></div>}
+      {state.summary || !GROWTH_ENABLED || profile === null ? <GoalCalculator summary={state.summary} /> : <div className="goal-card growth-unavailable"><GrowthStatus state={state} retry={state.refresh} /></div>}
       {state.summary && state.checkInError && <GrowthStatus state={state} retry={state.refresh} />}
       <RankRanges summary={state.summary} />
     </section></div>}
@@ -51,7 +50,7 @@ function EarningMethods() {
   return <section className="earning-column" aria-labelledby="growth-earning-title"><div className="section-heading"><h2 id="growth-earning-title">{t.methodTitle}</h2><p>{t.methodNote}</p></div><div className="earning-stack">
     <article className="earn-card earn-review">{symbol('review')}<div className="earn-copy"><span className="earn-frequency">{t.reviewOnce}</span><h3><GuideLabel full={t.reviewTitle} compact={mobile.reviewTitle} /></h3><p>{t.reviewDescription}</p><span className="earn-small">{t.reviewNote}</span></div><div className="earn-amount"><strong>+10</strong><span>XP</span></div></article>
     <article className="earn-card earn-visit">{symbol('daily')}<div className="earn-copy"><span className="earn-frequency"><GuideLabel full={t.daily} compact={mobile.dailyCondition} /></span><h3><GuideLabel full={t.visitTitle} compact={mobile.visitTitle} /></h3><p>{t.visitDescription}</p></div><div className="earn-amount"><strong>+2</strong><span>XP</span></div></article>
-    <article className="earn-badges"><div className="earn-badge-heading">{symbol('badge')}<div className="earn-copy"><span className="earn-frequency">{t.badgeOnce}</span><h3><GuideLabel full={t.badgeTitle} compact={mobile.badgeTitle} /></h3><p>{t.badgeDescription}</p></div></div><div className="earn-badge-grid">{rewards.map(([name, xp, tier]) => <div key={tier}><span><i className={`reward-dot ${tier}`} />{name}</span><strong>+{xp} <small>XP</small></strong></div>)}</div><p className="earn-small">{t.badgeNote}</p></article>
+    <article id="achievements" className="earn-badges"><div className="earn-badge-heading">{symbol('badge')}<div className="earn-copy"><span className="earn-frequency">{t.badgeOnce}</span><h3><GuideLabel full={t.badgeTitle} compact={mobile.badgeTitle} /></h3><p>{t.badgeDescription}</p></div></div><div className="earn-badge-grid">{rewards.map(([name, xp, tier]) => <div key={tier}><span><i className={`reward-dot ${tier}`} />{name}</span><strong>+{xp} <small>XP</small></strong></div>)}</div><p className="earn-small">{t.badgeNote}</p></article>
   </div></section>
 }
 

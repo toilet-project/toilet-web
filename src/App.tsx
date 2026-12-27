@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { MapLoadingState } from './components/MapStartup'
 import { PublicReviewsLoading } from './components/reviews/PublicReviewsLoading'
 import { ToiletEngagement, type EngagementProps } from './components/ToiletEngagement'
@@ -9,7 +10,7 @@ import { useMapFilterSelection } from './components/useMapFilterSelection'
 import { mapFilterCopy, mapFilterCountLabel } from './i18n/mapFilterCopy'
 
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fetchToiletDetail, fetchToiletsInBounds, type ToiletDetailResponse } from './api/toilets'
 import { createDetailCache } from './lib/detailCache'
 import { createDetailFallback } from './lib/detailFallback'
@@ -41,7 +42,9 @@ import { AppUpdateNotice } from './components/AppUpdateNotice'
 import { readMapResume, saveMapResume, MAP_RESUME_KEY } from './lib/appUpdate'
 import { MAP_NAVIGATION_EVENT, mapNavigationPath } from './lib/navigationCache'
 import { mapSdkIdentity } from './lib/mapProviderSelection'
-import { AuthExpiredError, getCurrentUser, logout, type AuthProfile } from './api/auth'
+import { clearSession, getCurrentUser, logout, updateProfile } from './api/auth'
+import { browserSession } from './lib/browserSession'
+import { useHeaderNotifications, useSessionProfile } from './lib/useSessionProfile'
 import {
   addMapEventListener,
   createMap,
@@ -60,7 +63,6 @@ import { MobilePage, ToiletReportModal, QuickReportModal, MyReportsPanel, Accoun
 import type { PlaceSearchResult } from './lib/placeSearchTypes'
 import { QUICK_REPORTS_ENABLED } from './api/quickReports'
 import { NotificationMenu } from './components/NotificationMenu'
-import { fetchUnreadNotificationCount } from './api/notifications'
 import { getDisplayAddress } from './lib/address'
 import { ToiletDetailContents, DetailRow } from './components/ToiletDetailContents'
 import { ToiletShareLink } from './components/ToiletShareLink'
@@ -350,9 +352,10 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const [mobileZoomGuideKey, setMobileZoomGuideKey] = useState<number | null>(null)
   const mobileZoomGuideTimerRef = useRef<number | undefined>(undefined)
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
-  const [authProfile, setAuthProfile] = useState<AuthProfile | null>(null)
+  const sessionProfile = useSessionProfile()
+  const authProfile = sessionProfile ?? null
   const currentUserRef = useRef<string | null>(null)
-  const [isAuthLoading, setIsAuthLoading] = useState(true)
+  const isAuthLoading = sessionProfile === undefined
   const activeFilterOwner = !isAuthLoading && authProfile?.status === 'ACTIVE' && !authProfile.consentRequired ? authProfile.userId : null
   const { flags: mapFilterFlags, setFlags: setMapFilterFlags, mine: isMyMapFilter, ready: mapFilterSelectionReady, setMine: setMyMapFilter } = useMapFilterSelection(MAP_FILTERS_ENABLED, activeFilterOwner, isAuthLoading)
   const mapFilterLikes = useMapFilterLikes(isMyMapFilter ? activeFilterOwner : null)
@@ -366,7 +369,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const [focusedReportId, setFocusedReportId] = useState<number | null>(() =>
     typeof window !== 'undefined' && !window.matchMedia(DESKTOP_LAYOUT_QUERY).matches ? mobileReportFocus(window.location.search) : null)
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
-  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
   const [isAccountOpen, setIsAccountOpen] = useState(false)
   const [incomingMobileView] = useState(() => {
     if (typeof window === 'undefined' || window.matchMedia(DESKTOP_LAYOUT_QUERY).matches) return null
@@ -439,7 +441,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     verifySession: async (isCurrent) => {
       const profile = await getCurrentUser()
       if (!isCurrent() || currentUserRef.current !== authProfile?.userId) return false
-      setAuthProfile(profile)
       if (!profile) { setLoginPurpose('review'); setIsLoginDialogOpen(true) }
       else if (profile.userId !== authProfile?.userId) showLocationMessage('로그인 계정이 변경됐어요. 리뷰를 다시 눌러 주세요.')
       return Boolean(profile && profile.userId === authProfile?.userId && profile.status === 'ACTIVE' && !profile.consentRequired)
@@ -507,29 +508,21 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     }
   }, [isDesktop, showReportHistory])
 
+  const finishLogin = useEffectEvent(() => {
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('login') === 'success' && authProfile && !authProfile.consentRequired) {
+      return resumePendingLoginAction()
+    }
+    if (url.searchParams.get('login') === 'failed') {
+      trackEvent('login_result', { provider: 'unknown', success: false })
+      url.searchParams.delete('login')
+      window.history.replaceState(window.history.state, '', url)
+      showLocationMessage('로그인이 취소되었거나 완료되지 않았습니다. 다시 시도해 주세요.')
+    }
+  })
   useEffect(() => {
-    let active = true
-    void getCurrentUser()
-      .then((profile) => {
-        if (!active) return
-        warmOwnPhoto(profile?.profilePhoto)
-        setAuthProfile(profile)
-        if (profile && !profile.consentRequired) resumePendingLoginAction()
-      })
-      .catch(() => { if (active) setAuthProfile(null) })
-      .finally(() => {
-        if (!active) return
-        setIsAuthLoading(false)
-        const url = new URL(window.location.href)
-        if (url.searchParams.get('login') === 'failed') {
-          trackEvent('login_result', { provider: 'unknown', success: false })
-          url.searchParams.delete('login')
-          window.history.replaceState(window.history.state, '', url)
-          showLocationMessage('로그인이 취소되었거나 완료되지 않았습니다. 다시 시도해 주세요.')
-        }
-      })
-    return () => { active = false }
-  }, [resumePendingLoginAction, showLocationMessage])
+    if (!isAuthLoading) finishLogin()
+  }, [isAuthLoading, authProfile?.userId, authProfile?.consentRequired])
 
   const openReport = useCallback((target: ReportTarget) => {
     if (target.toilet.id < 0) return // Browser fixtures cannot enter the real report/auth-resume flow.
@@ -573,27 +566,15 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       if (isNotificationsOpen) window.sessionStorage.setItem(PENDING_INBOX_KEY, 'true')
       else if (isMyReportsOpen || mobileAccountView === 'reports') window.sessionStorage.setItem(PENDING_MY_REPORTS_KEY, 'true')
     } catch { /* Login remains available when storage is disabled. */ }
-    setAuthProfile(null); setUnreadNotificationCount(0); setFocusedReportId(null); setMobileAccountView('home')
+    clearSession(); setFocusedReportId(null); setMobileAccountView('home')
     setIsMyReportsOpen(false); setIsNotificationsOpen(false); setIsAccountOpen(false); setReportTarget(null)
     showLocationMessage('로그인이 만료되었어요. 다시 로그인해 주세요.')
     if (isDesktop) { setLoginPurpose('general'); setIsLoginDialogOpen(true) }
     else if (mobileTab === 'map') setMobileTab('notifications')
   }, [isDesktop, mobileTab, mobileAccountView, isNotificationsOpen, isMyReportsOpen, showLocationMessage])
 
-  const refreshNotificationCount = useCallback(() => {
-    if (!authProfile) return
-    const owner = authProfile.userId
-    void fetchUnreadNotificationCount()
-      .then(count => { if (currentUserRef.current === owner) setUnreadNotificationCount(count) })
-      .catch(reason => { if (currentUserRef.current === owner && reason instanceof AuthExpiredError) handleSessionExpired() })
-  }, [authProfile, handleSessionExpired])
-
-  useEffect(() => {
-    if (!authProfile) return
-    refreshNotificationCount()
-    const interval = window.setInterval(refreshNotificationCount, 60_000)
-    return () => window.clearInterval(interval)
-  }, [authProfile, refreshNotificationCount])
+  const { unread: unreadNotificationCount, refresh: refreshNotificationCount } =
+    useHeaderNotifications(authProfile?.userId, handleSessionExpired)
 
   const closeLoginDialog = useCallback(() => {
     try { window.sessionStorage.removeItem(PENDING_REPORT_TARGET_KEY) } catch { /* 저장소 사용 불가 환경 */ }
@@ -604,13 +585,14 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
 
   const handleLogout = useCallback(() => {
     void logout()
-      .then(() => { setAuthProfile(null); setUnreadNotificationCount(0); setIsNotificationsOpen(false); setIsAccountOpen(false); setIsMyReportsOpen(false); setFocusedReportId(null) })
+      .then(() => { setIsNotificationsOpen(false); setIsAccountOpen(false); setIsMyReportsOpen(false); setFocusedReportId(null) })
       .catch((logoutError: unknown) => showLocationMessage(logoutError instanceof Error ? logoutError.message : '로그아웃하지 못했습니다.'))
   }, [showLocationMessage])
 
   const handleConsentComplete = useCallback(() => {
     const signupUserId = authProfile?.status === 'PENDING_CONSENT' ? authProfile.userId : null
-    setAuthProfile((profile) => profile ? { ...profile, status: 'ACTIVE', consentRequired: false } : profile)
+    if (!authProfile || browserSession.profile()?.userId !== authProfile.userId) return
+    browserSession.set({ ...authProfile, status: 'ACTIVE', consentRequired: false })
     const params = new URLSearchParams(window.location.search)
     if (params.get('returnTo') === 'admin') {
       window.location.assign('https://admin.geupddong.com')
@@ -624,7 +606,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       void refreshSignupPhoto(getCurrentUser, (profile) => {
         if (currentUserRef.current !== signupUserId || profile.userId !== signupUserId) return false
         warmOwnPhoto(profile.profilePhoto)
-        setAuthProfile(profile)
         return true
       })
     }
@@ -634,8 +615,6 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
 
   const handleWithdrawn = useCallback((message: string) => {
     setIsAccountOpen(false)
-    setAuthProfile(null)
-    setUnreadNotificationCount(0)
     setIsMyReportsOpen(false)
     setIsNotificationsOpen(false)
     setWithdrawalNotice(message)
@@ -1818,7 +1797,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       <header className="topbar">
         <div className="topbar-inner">
         {route.path === localizedPublicPath('/map', locale) && <h1 className="sr-only">{t('map.title')}</h1>}
-        <a className="brand" href={localizedPublicPath('/', locale)!} aria-label={t('map.home')}><BrandWordmark locale={locale} /></a>
+        <Link className="brand" href={localizedPublicPath('/', locale)!} prefetch={false} aria-label={t('map.home')}><BrandWordmark locale={locale} /></Link>
         <PlaceSearchField id="place-search-input" placeholder={isDesktop ? t('map.search') : t('map.searchShort')}
           search={search} ready={isMapReady} disabled={mapUnavailable} onPick={moveToSearchPlace} />
         {isDesktop && <PrimaryNavigation className="desktop-primary-nav" active="map" regionsPrefetch={false} />}
@@ -1828,7 +1807,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         </div>}
         {isDesktop && <div className="desktop-header-actions">
           <NotificationMenu owner={authProfile?.userId ?? null} open={isNotificationsOpen} onOpenChange={setIsNotificationsOpen} unread={unreadNotificationCount} onLogin={openLogin} onCountChange={refreshNotificationCount} onSessionExpired={handleSessionExpired} onOpenReport={showReportHistory} />
-          {authProfile ? <ProfileMenu profile={authProfile} onLogout={handleLogout} />
+          {authProfile ? <ProfileMenu key={authProfile.userId} profile={authProfile} onLogout={handleLogout} />
             : <HeaderLogin locale={locale} onClick={isAuthLoading ? undefined : openLogin} />}
           {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => onLocaleChange(next, testToilet ? null : selectedToilet?.id ?? expandedCoordinateToilet?.id ?? null)} />}
         </div>}
@@ -2020,7 +1999,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
           onAchievements={() => setMobileAccountView('achievements')}
           onExperience={() => setMobileAccountView('experience')}
           onOpenLikedToilet={openLikedToilet}
-          onProfile={setAuthProfile} onReports={openMyReports} onAccount={() => setMobileAccountView('settings')} onWithdrawn={handleWithdrawn} onLogout={handleLogout} onCountChange={refreshNotificationCount} onOpenReport={showReportHistory}
+          onProfile={updateProfile} onReports={openMyReports} onAccount={() => setMobileAccountView('settings')} onWithdrawn={handleWithdrawn} onLogout={handleLogout} onCountChange={refreshNotificationCount} onOpenReport={showReportHistory}
           beforeLogin={tab => { try { window.sessionStorage.setItem(PENDING_MOBILE_TAB_KEY, tab) } catch { /* 로그인은 계속 제공 */ } }} />}
         {reportTarget && (QUICK_REPORTS_ENABLED
           ? <QuickReportModal toilet={reportTarget.toilet} latitude={reportTarget.latitude} longitude={reportTarget.longitude} identity={isAuthLoading ? 'loading' : authProfile ? 'member' : 'guest'} onClose={() => { invalidateMapSources(); setReportTarget(null); void loadMapArea() }} />

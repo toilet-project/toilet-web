@@ -1,4 +1,6 @@
-import { HomeCards, HomeSession } from './HomeCards'
+import Link from 'next/link'
+import { HomeCards } from './HomeCards'
+import { SiteHeader } from './SiteHeader'
 import type { Locale } from '../i18n/locale'
 import { message } from '../i18n/messages'
 import { homeCopy, homeStructuredData } from '../i18n/pageSeo'
@@ -34,39 +36,38 @@ export function HomePage({ locale }: { locale: Locale }) {
   const path = (route: string) => localizedPublicPath(route, locale)!
   const map = path('/map')
   return <div className="region-site-shell">
-    <HomeSession>
-      <HomePreferences locale={locale} mapPath={map} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(homeStructuredData(locale)) }} />
-      <div className={styles.home}>
-        <main>
-          <h1 className="sr-only">{copy.heading}</h1>
-          <HomeCards />
-          <section className={styles.directory}>
-            <div className={styles.sectionTitle}>
-              <h2><HeaderIcon name="regions" />{copy.regions}</h2>
-              <a href={path('/regions')}>{actions[locale].regions}<Chevron /></a>
-            </div>
-            <ul>
-              {provinces.map(province => {
-                const name = regionName(province, locale)
-                const label = locale === 'ko' ? shortNames[province.code] ?? name : name
-                return <li key={province.code}>
-                  <a href={path(localizedRegionPath(locale, province.code))} title={name}>{label}</a>
-                </li>
-              })}
-            </ul>
-          </section>
-        </main>
-        <footer className={styles.footer}>
-          <nav aria-label={message(locale, 'policy.links')}>
-            {(['terms', 'privacy', 'location'] as const).map(kind =>
-              <a key={kind} href={path('/policies/' + kind)}>{message(locale, `menu.${kind}`)}</a>
-            )}
-            <a href="mailto:privacy@geupddong.com">{message(locale, 'menu.contact')}</a>
-          </nav>
-          <small>© 2026 {locale === 'ko' ? '급똥' : 'Geupddong'}</small>
-        </footer>
-      </div>
-    </HomeSession>
+    <SiteHeader path="/" />
+    <HomePreferences locale={locale} mapPath={map} />
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(homeStructuredData(locale)) }} />
+    <div className={styles.home}>
+      <main>
+        <h1 className="sr-only">{copy.heading}</h1>
+        <HomeCards />
+        <section className={styles.directory}>
+          <div className={styles.sectionTitle}>
+            <h2><HeaderIcon name="regions" />{copy.regions}</h2>
+            <Link prefetch={false} href={path('/regions')}>{actions[locale].regions}<Chevron /></Link>
+          </div>
+          <ul>
+            {provinces.map(province => {
+              const name = regionName(province, locale)
+              const label = locale === 'ko' ? shortNames[province.code] ?? name : name
+              return <li key={province.code}>
+                <Link prefetch={false} href={path(localizedRegionPath(locale, province.code))} title={name}>{label}</Link>
+              </li>
+            })}
+          </ul>
+        </section>
+      </main>
+      <footer className={styles.footer}>
+        <nav aria-label={message(locale, 'policy.links')}>
+          {(['terms', 'privacy', 'location'] as const).map(kind =>
+            <a key={kind} href={path('/policies/' + kind)}>{message(locale, `menu.${kind}`)}</a>
+          )}
+          <a href="mailto:privacy@geupddong.com">{message(locale, 'menu.contact')}</a>
+        </nav>
+        <small>© 2026 {locale === 'ko' ? '급똥' : 'Geupddong'}</small>
+      </footer>
+    </div>
   </div>
 }

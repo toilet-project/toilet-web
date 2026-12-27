@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { createPortal } from 'react-dom'
 import { useLocale, useMessages } from '../i18n/context'
 import { growthText } from '../i18n/growthText'
@@ -40,7 +41,7 @@ function GuideDialog({ dismiss }: { dismiss: () => void }) {
         <span>{growthText(locale).ranks[index]}</span>
         <b style={{ backgroundColor: tier.soft }}>Lv.{tier.min}{tier.max ? '–' + tier.max : '+'}</b>
       </li>)}</ul>
-      <a href={localizedPublicPath('/growth/ranks', locale)!}>{copy.guideDetail} <span aria-hidden="true">→</span></a>
+      <Link prefetch={false} href={localizedPublicPath('/growth/ranks', locale)!}>{copy.guideDetail} <span aria-hidden="true">→</span></Link>
     </div>
   </dialog>
 }

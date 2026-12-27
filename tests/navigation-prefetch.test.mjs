@@ -146,6 +146,7 @@ test('shared header separates the brand from localized map search, notification 
       if (id === 'next/navigation') return { useRouter: () => ({ push: path => pushes.push(path) }) }
       if (id === './PlaceSearchField') return { PlaceSearchField: props => { field = props; return null } }
       if (id === '../lib/placeSelection') return { placeSelectionHref: (path, place) => path + '#' + place.id }
+      if (id === '../lib/useSessionProfile') return { useSessionProfile: () => null, useHeaderNotifications: () => ({ unread: 0 }) }
       if (id === '../i18n/context') return { useLocale: () => locale, useMessages: () => key => key }
       if (id === '../i18n/routes') return { localizedPublicPath }
       if (id === '../lib/mapStartup') return { startMapNavigation: next => starts.push(next) }

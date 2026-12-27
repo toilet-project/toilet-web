@@ -101,8 +101,8 @@ body:has(.login-page[open]) .mobile-navigation { display: none; }
 .profile-menu { position: relative; }
 .profile-menu-trigger { display: flex; align-items: center; gap: 9px; max-width: 205px; min-height: 44px; padding: 5px 12px 5px 6px; border: 1px solid #dce7df; border-radius: 999px; background: #fff; color: #2c4b36; font: inherit; font-size: 14px; font-weight: 550; cursor: pointer; transition: background .18s; }
 .profile-menu-trigger:hover, .profile-menu-trigger[aria-expanded=true] { background: #f0f6f2; }
-.profile-menu-avatar { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; overflow: hidden; border: 0; box-shadow: none; border-radius: 50%; background: #e8f3ec; color: #28734a; font-size: 14px; }
-.profile-menu-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-menu-avatar { position: relative; display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; overflow: hidden; border: 0; box-shadow: none; border-radius: 50%; background: #e8f3ec; color: #28734a; font-size: 14px; }
+.profile-menu-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .profile-menu-name { max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-menu-chevron { flex-shrink: 0; color: #8ca195; transition: transform .18s; }
 .profile-menu-trigger[aria-expanded=true] .profile-menu-chevron { transform: rotate(180deg); }

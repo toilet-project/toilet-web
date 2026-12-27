@@ -1,5 +1,5 @@
 export const popularMetrics = ['views', 'reviews', 'likes'] as const
-export const placesPerPage = 5
+export const popularPerPage = 5
 export const rankRanges = ['1-10', '11-50', '51-100'] as const
 export type RankRange = typeof rankRanges[number]
 export type Metric = typeof popularMetrics[number]
@@ -57,11 +57,19 @@ function rankItem(value: unknown, mode: 'masked' | 'published'): RankItem {
 export function decodeRanking(value: unknown, signedIn: boolean, range?: RankRange): Ranking {
   const data = record(value)
   const mode = range ? 'published' : 'masked'
-  const items = list(data.items, item => rankItem(item, mode), range ? 100 : 10)
   const [first, last] = (range ?? '1-10').split('-').map(Number)
-  valid(items.every((item, i) => item.rank >= first && item.rank <= last && (!i || item.rank >= items[i - 1].rank)))
+  const items = list(data.items, item => rankItem(item, mode), last - first + 1)
+  if (!range) {
+    // The read-only preview can still return competition ranks. It already sorts
+    // equal XP by member number. Discard even the initial of each masked name.
+    valid(data.me == null && items.every((item, i) => !item.isMe &&
+      (item.rank === i + 1 || (i > 0 && item.rank === items[i - 1].rank))))
+    return { items: items.map((item, i) => ({ ...item, rank: i + 1, nickname: '사용자' })), me: null }
+  }
+  valid(items.every((item, i) => item.rank === first + i))
   const mine = items.filter(item => item.isMe)
   const me = data.me == null ? null : rankItem(data.me, mode)
-  valid((!me || me.isMe) && mine.length + Number(!!me) <= Number(signedIn))
+  valid(!me || (me.isMe && (me.rank < first || me.rank > last)))
+  valid(mine.length + Number(!!me) <= Number(signedIn))
   return { items, me }
 }

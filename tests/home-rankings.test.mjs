@@ -12,27 +12,32 @@ const facility = { id: 5, name: '공원 화장실', count: 8, rating: 4.5, trans
 const popular = { views: [], reviews: [facility], likes: [] }
 const privateFields = { userId: 123, totalXp: 240, email: 'name@example.org', displayName: '비공개' }
 
-test('tied ranks and identical masked names preserve order and identify only the server-selected row', () => {
-  const items = top.map((row, i) => ({ ...row, ...privateFields, isMe: i === 9 }))
-  const inside = decodeRanking({ ...privateFields, items, me: null }, true)
-  assert.deepEqual(inside, { items: [...top.slice(0, 9), mine], me: null })
-  // The eleventh member can have exactly the same rank, level and nickname as the tenth.
-  assert.deepEqual(decodeRanking({ items: top, me: { ...mine, ...privateFields } }, true), { items: top, me: mine })
-  assert.deepEqual(decodeRanking({ items: top }, false), { items: top, me: null })
-  assert.deepEqual(decodeRanking({ items: [] }, true), { items: [], me: null })
+test('the anonymous preview normalizes old ties and strips all nickname hints and private fields', () => {
+  const items = top.map(row => ({ ...row, ...privateFields }))
+  const expected = top.map((row, i) => ({ ...row, rank: i + 1, nickname: '사용자' }))
+  const preview = decodeRanking({ ...privateFields, items }, false)
+  assert.deepEqual(preview, { items: expected, me: null })
+  assert.deepEqual(decodeRanking(preview, false), preview)
+  assert.throws(() => decodeRanking({ items: [leader, { ...leader, rank: 3 }] }, false))
+  assert.throws(() => decodeRanking({ items: [leader, { ...leader, rank: 2 }, leader] }, false))
+  assert.deepEqual(decodeRanking({ items: [] }, false), { items: [], me: null })
 })
 
 test('anonymous rows cannot claim identity and a signed-in response cannot claim multiple owners', () => {
-  for (const data of [{ items: [mine] }, { items: top, me: mine }])
-    assert.throws(() => decodeRanking(data, false))
-  for (const data of [{ items: [mine, mine] }, { items: [mine], me: mine }, { items: top, me: leader },
-    { items: [...top, mine] }, { items: null }, null])
-    assert.throws(() => decodeRanking(data, true))
+  for (const data of [{ items: [{ ...leader, isMe: true }] }, { items: top, me: mine },
+    { items: [...top, mine] }, { items: null }, null]) assert.throws(() => decodeRanking(data, false))
+  const first = { ...leader, nickname: '토몽', isMe: true }
+  const other = { ...first, rank: 2, isMe: false }
+  const items = [first, other]
+  assert.deepEqual(decodeRanking({ items }, true, '1-10'), { items, me: null })
+  assert.throws(() => decodeRanking({ items }, false, '1-10'))
+  assert.throws(() => decodeRanking({ items: [first, { ...other, isMe: true }] }, true, '1-10'))
+  assert.throws(() => decodeRanking({ items, me: { ...first, rank: 11 } }, true, '1-10'))
 })
 
 test('the temporary ranking accepts only masked labels and safe rank and level values', () => {
   for (const nickname of ['사용자', 'A**', 'あ**', 'カ**', '林**'])
-    assert.equal(decodeRanking({ items: [{ ...leader, nickname }] }, false).items[0].nickname, nickname)
+    assert.equal(decodeRanking({ items: [{ ...leader, nickname }] }, false).items[0].nickname, '사용자')
   for (const nickname of ['김민수', 'name@example.org', '토몽**', '7**', '토**\n', '토**\u202e', null])
     assert.throws(() => decodeRanking({ items: [{ ...leader, nickname }] }, false))
   for (const fields of [{ rank: 0 }, { rank: 1.2 }, { level: '5' }, { level: -1 }, { rank: 2 ** 53 },
@@ -53,8 +58,11 @@ test('public nicknames are only accepted from a range-scoped official response',
     assert.throws(() => decodeRanking({ items, me }, false, range))
     assert.throws(() => decodeRanking({ items: [...items].reverse() }, false, range))
     assert.throws(() => decodeRanking({ items: [{ ...items[0], rank: last + 1 }] }, false, range))
-    assert.equal(decodeRanking({ items: Array(100).fill(items[0]) }, false, range).items.length, 100)
-    assert.throws(() => decodeRanking({ items: Array(101).fill(items[0]) }, false, range))
+    assert.throws(() => decodeRanking({ items: [items[0], items[0]] }, false, range))
+    assert.throws(() => decodeRanking({ items: [items[0], items[2]] }, false, range))
+    assert.throws(() => decodeRanking({ items: [...items, { ...me, rank: last + 1, isMe: false }] }, false, range))
+    assert.throws(() => decodeRanking({ items, me: { ...me, rank: last } }, true, range))
+    assert.deepEqual(decodeRanking({ items: [], me }, true, range), { items: [], me })
   }
   for (const nickname of ['a@example.org', '토몽01012345678', '123456', '가', '닉'.repeat(31), '토**', '가상\u202E회원']) {
     assert.throws(() => decodeRanking({ items: [{ ...leader, nickname }] }, false, '1-10'))
@@ -131,7 +139,7 @@ test('preview permits only a single exact public ranking or five-digit district 
 test('both connectors omit user credentials and return only anonymous, non-cacheable data', async t => {
   configure(t)
   for (const [query, path, data, expected] of [
-    ['ranking=1', '/api/v1/growth/ranking', { items: [{ ...leader, ...privateFields }] }, { items: [leader], me: null }],
+    ['ranking=1', '/api/v1/growth/ranking', { items: [{ ...leader, ...privateFields }] }, { items: [{ ...leader, nickname: '사용자' }], me: null }],
     ['sigunguCode=11110', '/api/v1/toilets/popular?sigunguCode=11110', { ...popular, ...privateFields }, popular],
   ]) {
     const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(data, {

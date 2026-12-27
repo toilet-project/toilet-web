@@ -64,7 +64,8 @@ test('map startup links the brand to the home page and both navigation menus to 
     assert.match(html, /class="app-shell has-mobile-navigation map-startup"/)
     assert.ok(html.includes(message(locale, 'map.loading')))
     assert.ok(html.includes(`<h1 class="sr-only">${message(locale, 'map.title')}</h1>`))
-    assert.ok(html.includes(`class="brand" href="${localizedPublicPath('/', locale)}"`))
+    const brand = html.match(/<a [^>]*class="brand"[^>]*>/)?.[0]
+    assert.ok(brand?.includes(`href="${localizedPublicPath('/', locale)}"`))
     assert.equal(html.split(`href="${localizedPublicPath('/map', locale)}" aria-current="page"`).length - 1, 2)
     assert.ok(html.includes(`href="${localizedPublicPath('/regions', locale)}"`))
     assert.match(html, /type="search" disabled=""/)

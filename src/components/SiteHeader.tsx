@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AuthExpiredError, getCurrentUser, logout, type AuthProfile } from '../api/auth'
-import { fetchUnreadNotificationCount } from '../api/notifications'
+import { clearSession, logout } from '../api/auth'
+import { useHeaderNotifications, useSessionProfile } from '../lib/useSessionProfile'
 import { ENGLISH_UI_ENABLED } from '../i18n/feature'
 import { useLocale, useMessages } from '../i18n/context'
 import { localizedPublicPath } from '../i18n/routes'
@@ -31,37 +31,19 @@ function BottomIcon({ name }: { name: 'map' | 'regions' | 'notifications' | 'acc
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{shape}</svg>
 }
 
-export function SiteHeader({ path, languagePaths, onSession }: {
+export function SiteHeader({ path, languagePaths }: {
   path: string
   languagePaths?: Partial<Record<Locale, string>>
-  onSession?: (profile: AuthProfile | null) => void
 }) {
   const locale = useLocale(), t = useMessages(), r = regionText(locale), router = useRouter()
-  const [profile, setProfile] = useState<AuthProfile | null>(null)
-  const [ready, setReady] = useState(false)
+  const profile = useSessionProfile()
+  const ready = profile !== undefined
   const [loginOpen, setLoginOpen] = useState(false)
   const openLogin = () => setLoginOpen(true)
   const search = usePlaceSearch(locale, '')
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const [unread, setUnread] = useState(0), [notificationVersion, setNotificationVersion] = useState(0)
-  useEffect(() => { let active = true; void getCurrentUser().then(value => { if (active) setProfile(value) }).catch(() => undefined).finally(() => { if (active) setReady(true) }); return () => { active = false } }, [])
-  useEffect(() => {
-    const update = (event: Event) => { const next = (event as CustomEvent<AuthProfile>).detail; if (next?.userId) setProfile(current => current?.userId === next.userId ? next : current) }
-    window.addEventListener('geupddong-profile-updated', update)
-    return () => window.removeEventListener('geupddong-profile-updated', update)
-  }, [])
-  const notificationOwner = profile?.userId
-  useEffect(() => {
-    if (ready) onSession?.(profile?.status === 'ACTIVE' && !profile.consentRequired ? profile : null)
-  }, [ready, profile, onSession])
-  useEffect(() => {
-    if (!notificationOwner) return
-    let active = true
-    const refresh = () => void fetchUnreadNotificationCount().then(count => { if (active) setUnread(count) }).catch(reason => { if (active && reason instanceof AuthExpiredError) { setProfile(null); setUnread(0); setNotificationsOpen(false) } })
-    refresh()
-    const interval = window.setInterval(refresh, 60_000)
-    return () => { active = false; window.clearInterval(interval) }
-  }, [notificationOwner, notificationVersion])
+  const [openFor, setOpenFor] = useState<string | null | undefined>()
+  const owner = profile?.userId ?? null
+  const { unread, refresh } = useHeaderNotifications(profile?.userId, clearSession)
   const home = localizedPublicPath('/', locale)!, map = localizedPublicPath('/map', locale)!
   const regions = localizedPublicPath('/regions', locale)!
   const account = localizedPublicPath('/account', locale)!
@@ -76,8 +58,8 @@ export function SiteHeader({ path, languagePaths, onSession }: {
         }} />
       <PrimaryNavigation className="site-header-links" active={path.startsWith('/regions') ? 'regions' : undefined} onMapNavigate={onMapNavigate} />
       <div className="site-header-actions">
-        <NotificationMenu owner={profile?.userId ?? null} open={notificationsOpen} onOpenChange={setNotificationsOpen} unread={profile ? unread : 0} onLogin={openLogin} onCountChange={() => setNotificationVersion(value => value + 1)} onSessionExpired={() => { setProfile(null); setUnread(0) }} onOpenReport={id => router.push(`${account}?view=reports&report=${id}`)} />
-        {ready && profile ? <ProfileMenu profile={profile} onLogout={() => { void logout().then(() => { setProfile(null); router.push(home) }) }} />
+        <NotificationMenu owner={owner} open={openFor === owner} onOpenChange={open => setOpenFor(open ? owner : undefined)} unread={unread} onLogin={openLogin} onCountChange={refresh} onSessionExpired={clearSession} onOpenReport={id => router.push(`${account}?view=reports&report=${id}`)} />
+        {ready && profile ? <ProfileMenu key={profile.userId} profile={profile} onLogout={() => { void logout().then(() => router.push(home)) }} />
           : <HeaderLogin locale={locale} onClick={ready ? openLogin : undefined} />}
         {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => {
           const target = languagePaths?.[next] ?? localizedPublicPath(path, next) ?? localizedPublicPath('/', next)!

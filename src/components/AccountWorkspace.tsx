@@ -1,9 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import { getCurrentUser, logout, type AuthProfile } from '../api/auth'
+import { clearSession, getCurrentUser, logout, updateProfile } from '../api/auth'
+import { refreshUnreadCount, useSessionProfile } from '../lib/useSessionProfile'
 import { LoginDialog } from './LoginDialog'
 import { MyReportsPanel } from './MyReportsPanel'
 import { NotificationPanel } from './NotificationPanel'
@@ -29,10 +30,8 @@ export type AccountView = 'home' | 'likes' | 'achievements' | 'experience' | 're
 
 export function AccountWorkspace({ view, reportId = null }: { view: AccountView; reportId?: number | null }) {
   const locale = useLocale(), t = useMessages(), router = useRouter()
-  const [profile, setProfile] = useState<AuthProfile | null>(null)
-  const [loading, setLoading] = useState(true)
+  const profile = useSessionProfile()
   const [withdrawn, setWithdrawn] = useState('')
-  const expireSession = useCallback(() => setProfile(null), [])
   const base = localizedPublicPath('/account', locale)!
   const home = localizedPublicPath('/', locale)!
   const map = localizedPublicPath('/map', locale)!
@@ -46,33 +45,30 @@ export function AccountWorkspace({ view, reportId = null }: { view: AccountView;
     desktop.addEventListener('change', redirectMobile)
     return () => desktop.removeEventListener('change', redirectMobile)
   }, [map, view, reportId, router])
-  useEffect(() => { let active = true; void getCurrentUser().then(value => { if (active) setProfile(value) }).catch(() => undefined).finally(() => { if (active) setLoading(false) }); return () => { active = false } }, [])
   const reviews = useReviews(profile?.status === 'ACTIVE' && !profile.consentRequired ? profile.userId : null, {
     requireLogin: () => router.push(base),
     verifySession: async isCurrent => {
       const current = await getCurrentUser()
       if (!isCurrent() || !current || current.userId !== profile?.userId) return false
-      setProfile(current)
       return current.status === 'ACTIVE' && !current.consentRequired
     },
   }, { embedded: true, contextKey: `account:${view}`, onOpen: () => undefined, onClose: () => router.push(base) })
   useEffect(() => { if (view === 'reviews' && profile && REVIEW_UI_ENABLED) void reviews.openMine() }, [view, profile?.userId]) // eslint-disable-line react-hooks/exhaustive-deps
   const goHome = () => router.push(base)
-  const signOut = () => { void logout().then(() => { setProfile(null); router.push(home) }) }
-  if (loading) return <div className="account-workspace-status" role="status">{t('common.loading')}</div>
+  const signOut = () => { void logout().then(() => router.push(home)) }
+  if (profile === undefined) return <div className="account-workspace-status" role="status">{t('common.loading')}</div>
   if (!profile) return <LoginDialog purpose="general" returnHome onClose={() => router.replace(home)} />
   const selectedView = view
-  const updateProfile = (next: AuthProfile) => { setProfile(next); window.dispatchEvent(new CustomEvent('geupddong-profile-updated', { detail: next })) }
-  return <AccountWorkspaceFrame profile={profile} view={selectedView} onLogout={signOut}>
+  return <AccountWorkspaceFrame key={profile.userId} profile={profile} view={selectedView} onLogout={signOut}>
       {withdrawn && <p role="status">{withdrawn}</p>}
-      {selectedView === 'home' && <AccountHome profile={profile} onProfile={updateProfile} onExpired={expireSession} />}
-      {selectedView === 'achievements' && <Achievements key={profile.userId} profile={profile} layout="desktop" onBack={goHome} onSessionExpired={expireSession} />}
-      {selectedView === 'experience' && <ExperienceHistory key={profile.userId} profile={profile} layout="desktop" onBack={goHome} onSessionExpired={expireSession} />}
+      {selectedView === 'home' && <AccountHome profile={profile} onProfile={updateProfile} onExpired={clearSession} />}
+      {selectedView === 'achievements' && <Achievements key={profile.userId} profile={profile} layout="desktop" onBack={goHome} onSessionExpired={clearSession} />}
+      {selectedView === 'experience' && <ExperienceHistory key={profile.userId} profile={profile} layout="desktop" onBack={goHome} onSessionExpired={clearSession} />}
       {selectedView === 'reviews' && (reviews.page || <p className="account-workspace-status">{t('common.loading')}</p>)}
-      {selectedView === 'likes' && LIKES_ENABLED && <LikedToiletsPanel key={profile.userId} owner={profile.userId} onClose={goHome} onSessionExpired={() => setProfile(null)} />}
-      {selectedView === 'reports' && <MyReportsPanel key={reportId} embedded initialExpandedId={reportId} onClose={goHome} onSessionExpired={() => setProfile(null)} />}
-      {selectedView === 'notifications' && <NotificationPanel embedded unread={0} onClose={goHome} onSessionExpired={() => setProfile(null)} onCountChange={() => undefined} onOpenReport={reportId => router.push(`${base}?view=reports&report=${reportId}`)} />}
-      {selectedView === 'settings' && <AccountDialog embedded profile={profile} onClose={goHome} onWithdrawn={message => { setWithdrawn(message); setProfile(null) }} />}
+      {selectedView === 'likes' && LIKES_ENABLED && <LikedToiletsPanel key={profile.userId} owner={profile.userId} onClose={goHome} onSessionExpired={clearSession} />}
+      {selectedView === 'reports' && <MyReportsPanel key={reportId} embedded initialExpandedId={reportId} onClose={goHome} onSessionExpired={clearSession} />}
+      {selectedView === 'notifications' && <NotificationPanel embedded unread={0} onClose={goHome} onSessionExpired={clearSession} onCountChange={refreshUnreadCount} onOpenReport={reportId => router.push(`${base}?view=reports&report=${reportId}`)} />}
+      {selectedView === 'settings' && <AccountDialog embedded profile={profile} onClose={goHome} onWithdrawn={setWithdrawn} />}
     {reviews.modal}
   </AccountWorkspaceFrame>
 }
