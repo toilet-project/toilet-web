@@ -1,4 +1,4 @@
-import { fetchMapCellBatch } from '../../../server/mapCellBatch.ts'
+import { canBatchMapCells, fetchMapCellBatch } from '../../../server/mapCellBatch.ts'
 import { fetchMapCellOrigin, getMapCellBucket } from '../../../server/mapCellCache.ts'
 import { withMapSourceMemo } from '../../../server/mapSourceMemo.ts'
 import { parseMapViewportInput, readMapViewport } from '../../../server/mapViewport.ts'
@@ -11,8 +11,9 @@ const MAX_BODY_BYTES = 100_000
 function previewTimings() {
   const started = performance.now()
   const peaks = { read: 0, write: 0, origin: 0 }
-  let reads = 0, writes = 0
+  let reads = 0, writes = 0, reused = 0
   return {
+    reused() { reused++ },
     async measure<T>(kind: keyof typeof peaks, action: () => Promise<T>) {
       if (kind === 'read') reads++
       if (kind === 'write') writes++
@@ -25,6 +26,7 @@ function previewTimings() {
       return {
         'X-Map-Storage-Reads': String(reads),
         'X-Map-Storage-Writes': String(writes),
+        'X-Map-Reused-Cells': String(reused),
         'Server-Timing': [
           `viewport;dur=${Math.round(performance.now() - started)}`,
           `read-max;dur=${peaks.read}`, `write-max;dur=${peaks.write}`, `origin-max;dur=${peaks.origin}`,
@@ -67,14 +69,16 @@ export async function POST(request: Request) {
   try {
     const binding = await getMapCellBucket()
     if (!binding) return Response.json({ error: 'Unavailable' }, { status: 503, headers })
-    const bucket = withMapSourceMemo(binding)
     const timing = process.env.SITE_INDEXABLE === 'false' ? previewTimings() : null
+    const bucket = withMapSourceMemo(binding, Date.now, timing?.reused)
+    // The general list API returns translated addresses. Keep compact single
+    // cells until each smaller batch endpoint is available independently.
+    const pointsOnly = process.env.MAP_CELL_POINTS_ENABLED === 'true' && !input.includeList
+      && !input.groups && input.likedIds === undefined && canBatchMapCells(input.cells, true)
+    const allowBatch = pointsOnly || process.env.MAP_CELL_BATCH_NAMES_ENABLED === 'true'
     const options = {
-      // Activate only once the bounded point endpoint is available. Personal
-      // selection and group detail requests stay on the shared source path.
-      pointsOnly: process.env.MAP_CELL_POINTS_ENABLED === 'true'
-        && !input.includeList && !input.groups && input.likedIds === undefined,
-      fetchBatch: timing
+      pointsOnly,
+      fetchBatch: !allowBatch ? undefined : timing
         ? (...args: Parameters<typeof fetchMapCellBatch>) => timing.measure('origin', () => fetchMapCellBatch(...args))
         : fetchMapCellBatch,
     }

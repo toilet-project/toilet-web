@@ -49,12 +49,12 @@ test('one no-store points request keeps input order and includes shared edges an
   assert.deepEqual(results[3][0], { ...marker, name: '' })
 })
 
-test('named batches request the live marker API and strip private fields, including translations', async t => {
+test('named batches request compact markers and strip private fields, including translations', async t => {
   const request = t.mock.method(globalThis, 'fetch', async (url, options) => {
     const parsed = new URL(url)
-    assert.equal(parsed.pathname, '/api/v1/toilets')
+    assert.equal(parsed.pathname, '/api/v1/toilets/map-cell')
     assert.deepEqual(Object.fromEntries(parsed.searchParams), {
-      southLat: '37.5', northLat: '37.6', westLng: '127', eastLng: '127.15', zoom: '8', includeList: 'false',
+      southLat: '37.5', northLat: '37.6', westLng: '127', eastLng: '127.15', batch: 'true',
     })
     assert.equal(options.cache, 'no-store')
     return Response.json(named([{ ...marker, longitude: 127.05, memberId: 1, displayGroupId: 7,
@@ -69,12 +69,6 @@ test('named batches request the live marker API and strip private fields, includ
 })
 
 test('the opt-in names batch excludes legacy list options and accepts translation names alone', async t => {
-  const previous = process.env.MAP_CELL_BATCH_NAMES_ENABLED
-  t.after(() => {
-    if (previous === undefined) delete process.env.MAP_CELL_BATCH_NAMES_ENABLED
-    else process.env.MAP_CELL_BATCH_NAMES_ENABLED = previous
-  })
-  process.env.MAP_CELL_BATCH_NAMES_ENABLED = 'true'
   const request = t.mock.method(globalThis, 'fetch', async url => {
     const parsed = new URL(url)
     assert.equal(parsed.pathname, '/api/v1/toilets/map-cell')

@@ -41,7 +41,7 @@ function remember(entries: Entries, key: string, entry: Entry) {
 // Cache only decoded public JSON, never an R2 object, stream, request or
 // filtered response. The normal source reader still validates every record,
 // applies preview expiration, and checks the global visibility generation.
-export function withMapSourceMemo(bucket: R2BucketLike, now = Date.now): R2BucketLike {
+export function withMapSourceMemo(bucket: R2BucketLike, now = Date.now, onReuse?: () => void): R2BucketLike {
   const entries = decoded.get(bucket) ?? new Map<string, Entry>()
   decoded.set(bucket, entries)
   const storage: ConditionalBucket = bucket
@@ -62,6 +62,7 @@ export function withMapSourceMemo(bucket: R2BucketLike, now = Date.now): R2Bucke
       if (!('json' in found)) {
         if (!previous || found.etag !== previous.etag || found.body != null)
           throw new Error('Unexpected map source metadata')
+        onReuse?.()
         return {
           etag: previous.etag,
           json: async <T>() => previous.value as T,

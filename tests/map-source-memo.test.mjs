@@ -177,6 +177,7 @@ test('the viewport shares public source JSON through preview timing but never re
     const res = await request(id)
     assert.equal(res.status, 200)
     assert.equal(res.headers.get('X-Map-Storage-Reads'), '2')
+    assert.equal(res.headers.get('X-Map-Reused-Cells'), id === 1 ? '0' : '1')
     assert.equal(res.headers.get('X-Map-Origin-Reads'), '0')
     assert.deepEqual((await res.json()).toilets.map(item => item.id), [id])
   }
@@ -185,4 +186,44 @@ test('the viewport shares public source JSON through preview timing but never re
   set(globalKey, { schema: 1, revision: -1 })
   t.mock.method(console, 'error', () => {})
   assert.equal((await request(1)).status, 503)
+})
+
+test('new endpoints require independent switches and a list never uses the coordinates-only API', async t => {
+  const symbol = Symbol.for('__cloudflare-context__')
+  const previous = globalThis[symbol]
+  const original = { ...process.env }
+  const env = { MAP_FILTERS_ENABLED: 'true', CACHE_RUNTIME: 'workers', SITE_INDEXABLE: 'false',
+    MAP_CELL_POINTS_ENABLED: 'false', MAP_CELL_BATCH_NAMES_ENABLED: 'false' }
+  t.after(() => {
+    if (previous === undefined) delete globalThis[symbol]; else globalThis[symbol] = previous
+    for (const name of Object.keys(env)) {
+      if (original[name] === undefined) delete process.env[name]; else process.env[name] = original[name]
+    }
+  })
+  Object.assign(process.env, env)
+  const paths = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    const { pathname, searchParams } = new URL(url)
+    paths.push(pathname.split('/').at(-1) + (searchParams.has('batch') ? '?batch=true' : ''))
+    if (pathname.endsWith('/map-cell-points')) return Response.json([], { headers: {
+      'X-Map-Filter-Schema': '3', 'X-Map-Point-Count': '0',
+    } })
+    return Response.json({ meta: { display_type: 'MARKER', map_level: 8, total_count: 0, result_count: 0 } })
+  })
+  const request = async includeList => {
+    paths.length = 0
+    globalThis[symbol] = { env: { PUBLIC_TOILET_DATA_CACHE_R2: fixture().bucket } }
+    const response = await POST(new Request('https://preview.geupddong.com/api/map-viewport', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ southLat: 37.51, northLat: 37.54, westLng: 127.01, eastLng: 127.09, zoom: 4, includeList }),
+    }))
+    assert.equal(response.status, 200)
+    return paths
+  }
+  assert.deepEqual(await request(true), ['map-cell', 'map-cell'])
+  process.env.MAP_CELL_POINTS_ENABLED = 'true'
+  assert.deepEqual(await request(false), ['map-cell-points'])
+  assert.deepEqual(await request(true), ['map-cell', 'map-cell'])
+  process.env.MAP_CELL_BATCH_NAMES_ENABLED = 'true'
+  assert.deepEqual(await request(true), ['map-cell?batch=true'])
 })
