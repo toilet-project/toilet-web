@@ -7,7 +7,8 @@ const ko = {
   noNearby: '5km 안에 등록된 화장실이 없어요.', detail: '지도에서 보기', district: '위치를 허용하면 우리 동네 인기 화장실을 볼 수 있어요.',
   noDistrict: '현재 위치의 시·군·구를 찾지 못했어요.', views: '조회수', reviews: '리뷰 수', likes: '좋아요', days: '최근 30일',
   empty: '아직 집계된 기록이 없어요.', failed: '목록을 불러오지 못했어요.', guide: '등급 안내', me: '나', member: '사용자',
-  publicOnly: '프리뷰에서는 공개 순위만 보여드려요.', map: '지도 열기', regions: '지역별 지도',
+  previous: '이전 페이지', next: '다음 페이지', guideDetail: '상세 정보 보기',
+  rangeSuffix: '위', publicOnly: '프리뷰에서는 상위 10명까지만 볼 수 있어요.', map: '지도 열기', regions: '지역별 지도',
 }
 type Copy = Record<keyof typeof ko, string>
 const en: Copy = {
@@ -17,7 +18,8 @@ const en: Copy = {
   noNearby: 'No restrooms listed within 5 km.', detail: 'View on map', district: 'Allow location access to see popular restrooms in your district.',
   noDistrict: 'We couldn’t identify your district.', views: 'Views', reviews: 'Reviews', likes: 'Likes', days: 'Last 30 days',
   empty: 'No activity yet.', failed: 'Could not load the list.', guide: 'Rank guide', me: 'Me', member: 'Member',
-  publicOnly: 'Preview shows public rankings only.', map: 'Open map', regions: 'Regional map',
+  previous: 'Previous page', next: 'Next page', guideDetail: 'View details',
+  rangeSuffix: '', publicOnly: 'Preview shows the top 10 only.', map: 'Open map', regions: 'Regional map',
 }
 const ja: Copy = {
   nearest: '近くのトイレ', popular: '人気のトイレ', ranking: '経験値ランキング',
@@ -26,7 +28,8 @@ const ja: Copy = {
   noNearby: '5km以内に登録されたトイレはありません。', detail: '地図で見る', district: '位置情報を許可すると、地域で人気のトイレがわかります。',
   noDistrict: '現在の地域を特定できませんでした。', views: '閲覧数', reviews: 'レビュー数', likes: 'いいね', days: '過去30日間',
   empty: 'まだ記録がありません。', failed: '一覧を取得できませんでした。', guide: 'ランク案内', me: '自分', member: 'ユーザー',
-  publicOnly: 'プレビューでは公開順位のみ表示します。', map: '地図を開く', regions: '地域別地図',
+  previous: '前のページ', next: '次のページ', guideDetail: '詳しく見る',
+  rangeSuffix: '位', publicOnly: 'プレビューは上位10人のみ表示します。', map: '地図を開く', regions: '地域別地図',
 }
 const simplified: Copy = {
   nearest: '附近的卫生间', popular: '热门卫生间', ranking: '经验值排行',
@@ -35,7 +38,8 @@ const simplified: Copy = {
   noNearby: '5公里内没有已登记的卫生间。', detail: '在地图上查看', district: '允许定位后，即可查看本区的热门卫生间。',
   noDistrict: '无法识别当前地区。', views: '浏览量', reviews: '评论数', likes: '点赞数', days: '最近30天',
   empty: '暂无记录。', failed: '无法加载列表。', guide: '等级说明', me: '我', member: '用户',
-  publicOnly: '预览版仅显示公开排名。', map: '打开地图', regions: '地区地图',
+  previous: '上一页', next: '下一页', guideDetail: '查看详情',
+  rangeSuffix: '名', publicOnly: '预览版仅显示前10名。', map: '打开地图', regions: '地区地图',
 }
 const traditional: Copy = {
   nearest: '附近的洗手間', popular: '熱門洗手間', ranking: '經驗值排行',
@@ -44,7 +48,8 @@ const traditional: Copy = {
   noNearby: '5公里內沒有已登記的洗手間。', detail: '在地圖上查看', district: '允許定位後，即可查看本區的熱門洗手間。',
   noDistrict: '無法識別目前地區。', views: '瀏覽次數', reviews: '評論數', likes: '讚好數', days: '最近30天',
   empty: '暫無紀錄。', failed: '無法載入清單。', guide: '等級說明', me: '我', member: '用戶',
-  publicOnly: '預覽版只顯示公開排名。', map: '開啟地圖', regions: '地區地圖',
+  previous: '上一頁', next: '下一頁', guideDetail: '查看詳情',
+  rangeSuffix: '名', publicOnly: '預覽版只顯示前10名。', map: '開啟地圖', regions: '地區地圖',
 }
 
 export const homeCards: Record<Locale, Copy> = {

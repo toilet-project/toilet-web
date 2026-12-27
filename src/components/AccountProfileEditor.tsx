@@ -8,6 +8,7 @@ import { useDialogFocus } from '../lib/useDialogFocus'
 import { useProfilePhoto } from '../lib/useProfilePhoto'
 import { PROFILE_PHOTO_ENABLED } from '../lib/profilePhoto'
 import { OwnPhoto, PhotoActions, PhotoVisibilityPreference } from './ProfilePhoto'
+import { RankingVisibilityPreference } from './RankingVisibility'
 
 export function AccountProfileEditor({ profile, onProfile, onClose, onExpired }: { profile: AuthProfile; onProfile: (profile: AuthProfile) => void; onClose: () => void; onExpired: () => void }) {
   const locale = useLocale(), t = useMessages(), g = growthText(locale)
@@ -36,6 +37,8 @@ export function AccountProfileEditor({ profile, onProfile, onClose, onExpired }:
     <header><h2 id="account-profile-edit-title">{g.editProfile}</h2><button type="button" disabled={saving} onClick={close} aria-label={t('common.close')}>×</button></header>
     <div className="account-profile-editor-photo"><span className="account-home-avatar"><OwnPhoto state={photo.state} fallback={<span>{(profile.displayName || 'G')[0]}</span>} /></span>{PROFILE_PHOTO_ENABLED && <PhotoActions state={photo.state} loadError={photo.error} onRetry={photo.retry} onSaved={savedPhoto} onExpired={onExpired} onOpen={() => setMessage('')} onNotice={setMessage} />}</div>
     <form onSubmit={event => { void save(event) }}><label htmlFor="account-home-nickname">{t('account.nickname')}</label><input id="account-home-nickname" value={nickname} onChange={event => setNickname(event.target.value)} minLength={2} maxLength={30} autoComplete="nickname" required disabled={saving} /><small>{t('account.nicknameHelp')}</small>
+      {profile.status === 'ACTIVE' && !profile.consentRequired && <RankingVisibilityPreference key={profile.userId}
+        displayName={profile.displayName} nicknameChanged={nickname.trim() !== (profile.displayName ?? '').trim()} onExpired={onExpired} />}
       {PROFILE_PHOTO_ENABLED && (photo.error ? <p role="status">{photo.error}<button type="button" onClick={photo.retry}>{t('common.retry')}</button></p> : photo.state ? <PhotoVisibilityPreference state={photo.state} onSaved={savedPhoto} onExpired={onExpired} /> : <p>{t('account.photoLoading')}</p>)}
       {message && <p role="status">{message}</p>}<footer><button type="button" disabled={saving} onClick={close}>{t('common.cancel')}</button><button type="submit" disabled={saving || nickname.trim().length < 2}>{saving ? t('common.saving') : t('common.save')}</button></footer>
     </form></section></div>

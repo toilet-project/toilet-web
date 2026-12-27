@@ -1,5 +1,6 @@
 import { useProfilePhoto } from '../lib/useProfilePhoto'
 import { OwnPhoto, PhotoActions, PhotoVisibilityPreference } from './ProfilePhoto'
+import { RankingVisibilityPreference } from './RankingVisibility'
 import { PROFILE_PHOTO_ENABLED } from '../lib/profilePhoto'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AuthExpiredError, startSocialLogin, updateNickname, type AuthProfile } from '../api/auth'
@@ -78,6 +79,8 @@ function ProfileCard({ profile, onProfile, onSessionExpired, onHistory }: { prof
     {editing && <form className="mobile-profile-form" onSubmit={event => void submit(event)}>
       <label htmlFor="mobile-nickname">{t('account.nickname')}</label><input id="mobile-nickname" value={nickname} onChange={event => setNickname(event.target.value)} minLength={2} maxLength={30} required autoComplete="nickname" />
       <small>{t('account.nicknameHelp')}</small>
+      {growthEligible && <RankingVisibilityPreference key={profile.userId}
+        displayName={profile.displayName} nicknameChanged={nickname.trim() !== (profile.displayName ?? '').trim()} onExpired={onSessionExpired} />}
       {PROFILE_PHOTO_ENABLED && (photo.error ? <div role="status">{photo.error}<button type="button" onClick={photo.retry}>{t('common.retry')}</button></div> : photo.state ? <PhotoVisibilityPreference state={photo.state} onSaved={savePhoto} onExpired={onSessionExpired} /> : <p role="status">{t('account.photoLoading')}</p>)}
       <div><button type="button" disabled={saving} onClick={() => setEditing(false)}>{t('common.cancel')}</button><button type="submit" disabled={saving || nickname.trim().length < 2}>{saving ? t('common.saving') : t('common.save')}</button></div>
     </form>}

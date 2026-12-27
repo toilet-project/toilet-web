@@ -1,0 +1,40 @@
+.review, .actions button {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 8px 13px;
+  border: 1px solid #cadfd2;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: #14633d;
+  background: #f2faf5;
+  cursor: pointer;
+}
+.review:disabled, .actions button:disabled { cursor: wait; opacity: .6; }
+.disclosure {
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: 1px solid #d8e9de;
+  border-radius: 14px;
+  background: #f5faf6;
+  color: #1d4631;
+  text-align: left;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.disclosure strong { font-size: 14px; line-height: 1.5; }
+.disclosure p, p.unsaved { margin: 7px 0; color: #476353; font-size: 13px; line-height: 1.55; }
+.disclosure .name { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; margin-top: 12px; }
+.disclosure bdi { color: #0b633a; font-weight: 720; }
+.disclosure a { display: inline-block; padding: 5px 0; color: #12613b; font-size: 13px; text-underline-offset: 3px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.actions button { min-height: 42px; flex: 1 0 auto; max-width: 100%; background: white; }
+.actions button.agree { color: #fff; background: #156c42; border-color: #156c42; }
+.review:focus-visible, .disclosure :focus-visible { outline: 2px solid #267a50; outline-offset: 3px; }
+@media (hover: hover) {
+  .review:enabled:hover, .actions button:enabled:hover { background: #e6f4eb; }
+  .actions button.agree:enabled:hover { background: #0a5632; }
+  .disclosure a:hover { color: #083a23; }
+}

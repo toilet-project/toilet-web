@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decodePopular, decodeRanking, popularMetrics } from '../src/lib/homeRankings.ts'
+import { decodePopular, decodeRanking, popularMetrics, rankRanges } from '../src/lib/homeRankings.ts'
 import { GET } from '../src/app/api/home-preview/route.ts'
 
 const leader = { rank: 1, level: 5, nickname: '토**', isMe: false }
@@ -30,7 +30,7 @@ test('anonymous rows cannot claim identity and a signed-in response cannot claim
     assert.throws(() => decodeRanking(data, true))
 })
 
-test('ranking accepts only masked labels and safe rank and level values', () => {
+test('the temporary ranking accepts only masked labels and safe rank and level values', () => {
   for (const nickname of ['사용자', 'A**', 'あ**', 'カ**', '林**'])
     assert.equal(decodeRanking({ items: [{ ...leader, nickname }] }, false).items[0].nickname, nickname)
   for (const nickname of ['김민수', 'name@example.org', '토몽**', '7**', '토**\n', '토**\u202e', null])
@@ -38,6 +38,27 @@ test('ranking accepts only masked labels and safe rank and level values', () => 
   for (const fields of [{ rank: 0 }, { rank: 1.2 }, { level: '5' }, { level: -1 }, { rank: 2 ** 53 },
     { isMe: 0 }, { isMe: undefined }])
     assert.throws(() => decodeRanking({ items: [{ ...leader, ...fields }] }, true))
+})
+
+test('public nicknames are only accepted from a range-scoped official response', () => {
+  assert.deepEqual(rankRanges, ['1-10', '11-50', '51-100'])
+  for (const range of rankRanges) {
+    const [first, last] = range.split('-').map(Number)
+    const items = Array.from({ length: last - first + 1 }, (_, i) => ({
+      ...leader, rank: first + i, nickname: '초록 휴지_42',
+    }))
+    const me = { ...mine, rank: 114, nickname: '토몽' }
+    assert.deepEqual(decodeRanking({ items, me }, true, range), { items, me })
+    assert.throws(() => decodeRanking({ items }, false))
+    assert.throws(() => decodeRanking({ items, me }, false, range))
+    assert.throws(() => decodeRanking({ items: [...items].reverse() }, false, range))
+    assert.throws(() => decodeRanking({ items: [{ ...items[0], rank: last + 1 }] }, false, range))
+    assert.equal(decodeRanking({ items: Array(100).fill(items[0]) }, false, range).items.length, 100)
+    assert.throws(() => decodeRanking({ items: Array(101).fill(items[0]) }, false, range))
+  }
+  for (const nickname of ['a@example.org', '토몽01012345678', '123456', '가', '닉'.repeat(31), '토**', '가상\u202E회원']) {
+    assert.throws(() => decodeRanking({ items: [{ ...leader, nickname }] }, false, '1-10'))
+  }
 })
 
 test('each popular list accepts up to ten public facilities and only supported translations', () => {

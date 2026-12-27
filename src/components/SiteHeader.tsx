@@ -34,7 +34,7 @@ function BottomIcon({ name }: { name: 'map' | 'regions' | 'notifications' | 'acc
 export function SiteHeader({ path, languagePaths, onSession }: {
   path: string
   languagePaths?: Partial<Record<Locale, string>>
-  onSession?: (signedIn: boolean) => void
+  onSession?: (profile: AuthProfile | null) => void
 }) {
   const locale = useLocale(), t = useMessages(), r = regionText(locale), router = useRouter()
   const [profile, setProfile] = useState<AuthProfile | null>(null)
@@ -52,7 +52,7 @@ export function SiteHeader({ path, languagePaths, onSession }: {
   }, [])
   const notificationOwner = profile?.userId
   useEffect(() => {
-    if (ready) onSession?.(profile?.status === 'ACTIVE' && !profile.consentRequired)
+    if (ready) onSession?.(profile?.status === 'ACTIVE' && !profile.consentRequired ? profile : null)
   }, [ready, profile, onSession])
   useEffect(() => {
     if (!notificationOwner) return

@@ -1,0 +1,93 @@
+'use client'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { AuthExpiredError } from '../api/auth'
+import { getRankingConsent, RANKING_POLICY_PATH, setRankingConsent, type RankingConsent } from '../api/rankingConsent'
+import { useLocale, useMessages } from '../i18n/context'
+import { rankingConsentText } from '../i18n/rankingConsent'
+import { localizedPublicPath } from '../i18n/routes'
+import { isPublicRankingNickname } from '../lib/homeRankings'
+import { VisibilitySetting } from './VisibilitySetting'
+import styles from './RankingVisibility.module.css'
+
+type DisclosureProps = {
+  displayName: string | null
+  version: string
+  busy: boolean
+  onAgree: () => void
+  onCancel: () => void
+  onDecline?: () => void
+}
+
+export function RankingDisclosure({ displayName, version, busy, onAgree, onCancel, onDecline }: DisclosureProps) {
+  const locale = useLocale(), t = useMessages(), copy = rankingConsentText(locale)
+  const saved = displayName?.trim() ?? ''
+  const nickname = isPublicRankingNickname(saved) && saved !== '사용자' ? saved : copy.fallback
+  return <section className={styles.disclosure} aria-label={copy.heading} aria-busy={busy}>
+    <strong>{copy.heading} · v{version}</strong>
+    <p>{copy.audience}</p>
+    <p>{copy.duration}</p>
+    <p className={styles.name}>{copy.nickname} <bdi>{nickname}</bdi></p>
+    <p>{copy.notice}</p>
+    <a href={localizedPublicPath(RANKING_POLICY_PATH, locale)!} target="_blank" rel="noopener noreferrer">{copy.policy} ↗</a>
+    <div className={styles.actions}>
+      <button type="button" onClick={onDecline ?? onCancel} disabled={busy}>{onDecline ? copy.decline : t('common.cancel')}</button>
+      <button type="button" className={styles.agree} onClick={onAgree} disabled={busy}>{copy.agree}</button>
+    </div>
+  </section>
+}
+
+export function RankingVisibilityPreference({ displayName, nicknameChanged, onExpired }: {
+  displayName: string | null
+  nicknameChanged: boolean
+  onExpired: () => void
+}) {
+  const copy = rankingConsentText(useLocale()), t = useMessages()
+  const [state, setState] = useState<RankingConsent | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [error, setError] = useState<'unavailable' | 'failed' | null>(null)
+  const [review, setReview] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const active = useRef(false)
+  const expired = useEffectEvent(onExpired)
+
+  useEffect(() => {
+    active.current = true
+    const abort = new AbortController()
+    void getRankingConsent(abort.signal).then(result => {
+      if (!abort.signal.aborted) setState(result)
+    }).catch(reason => {
+      if (abort.signal.aborted) return
+      if (reason instanceof AuthExpiredError) expired()
+      else setError('unavailable')
+    })
+    return () => { active.current = false; abort.abort() }
+  }, [attempt])
+
+  async function save(enabled: boolean) {
+    if (!state || saving || (enabled && (!review || nicknameChanged))) return
+    setSaving(true)
+    try {
+      const result = await setRankingConsent(enabled, state.version)
+      if (active.current) setState(result)
+    } catch (reason) {
+      if (!active.current) return
+      if (reason instanceof AuthExpiredError) onExpired()
+      else { setState(null); setError('failed') }
+    } finally {
+      if (active.current) { setReview(false); setSaving(false) }
+    }
+  }
+
+  const pending = state?.enabled && !state.agreed
+  const help = error ? copy[error] : !state ? t('common.loading') : saving ? t('common.saving')
+    : pending ? copy.pending : state.agreed ? copy.visible : copy.hidden
+  return <VisibilitySetting title={copy.title} help={help} checked={state?.enabled}
+    busy={saving || (!state && !error)}
+    onToggle={() => state?.enabled ? void save(false) : setReview(true)}>
+    {error && <button className={styles.review} type="button" onClick={() => { setError(null); setAttempt(attempt + 1) }}>{t('common.retry')}</button>}
+    {pending && !review && <button className={styles.review} type="button" disabled={saving} onClick={() => setReview(true)}>{copy.review}</button>}
+    {state && review && (nicknameChanged ? <p role="status" className={styles.unsaved}>{copy.saveFirst}</p>
+      : <RankingDisclosure displayName={displayName} version={state.version} busy={saving}
+          onAgree={() => void save(true)} onCancel={() => setReview(false)} />)}
+  </VisibilitySetting>
+}

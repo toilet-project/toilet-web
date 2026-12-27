@@ -17,10 +17,11 @@ export type AuthProfile = {
   status: 'PENDING_CONSENT' | 'ACTIVE' | 'SUSPENDED' | 'WITHDRAWN'
   roles: string[]
   consentRequired: boolean
+  rankingConsentPending?: boolean
   profilePhoto?: PhotoState | null
 }
 
-export type PolicyKey = 'SERVICE_TERMS' | 'PRIVACY_COLLECTION' | 'AGE_14_PLUS' | 'PRIVACY_POLICY' | 'LOCATION_NOTICE'
+export type PolicyKey = 'SERVICE_TERMS' | 'PRIVACY_COLLECTION' | 'AGE_14_PLUS' | 'PRIVACY_POLICY' | 'LOCATION_NOTICE' | 'RANKING_PUBLICATION'
 
 export type PolicyDocument = {
   id: number

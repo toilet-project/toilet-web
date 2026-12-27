@@ -1,29 +1,34 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import type { AuthProfile } from '../api/auth'
 import { loadPopular, loadRanking } from '../api/homeRankings'
+import { RANKING_CONSENT_CHANGED } from '../api/rankingConsent'
 import { useLocale, useMessages } from '../i18n/context'
 import { growthText } from '../i18n/growthText'
 import { homeCards } from '../i18n/homeCards'
 import { localizedPublicPath } from '../i18n/routes'
 import { toiletDirectoryNames } from '../i18n/toiletTranslations'
 import { growthRankFor, growthRanks } from '../lib/growth'
-import { popularMetrics, type Metric, type RankItem } from '../lib/homeRankings'
+import type { NearbyPlaces } from '../lib/homeNearest'
+import { placesPerPage, popularMetrics, rankRanges, type Metric, type RankItem, type RankRange } from '../lib/homeRankings'
 import { formatDistance } from '../lib/mapListOrder'
 import { HeaderIcon } from './HeaderIcon'
 import { HomeMapLink } from './HomeMapLink'
+import { HomeRankGuide } from './HomeRankGuide'
 import { SiteHeader } from './SiteHeader'
 import { RankIcon } from './growth/RankIcon'
 import { useHomeLocation } from './useHomeLocation'
 import styles from './HomeCards.module.css'
 
-const Session = createContext<boolean | null>(null)
+const Session = createContext<AuthProfile | null | undefined>(undefined)
+const HomeRankingConsent = lazy(() => import('./HomeRankingConsent').then(module => ({ default: module.HomeRankingConsent })))
 
 // Reuse the header's session check. In particular logout must remove the private row immediately.
 export function HomeSession({ children }: { children: ReactNode }) {
-  const [signedIn, setSignedIn] = useState<boolean | null>(null)
-  return <Session.Provider value={signedIn}>
-    <SiteHeader path="/" onSession={setSignedIn} />
+  const [profile, setProfile] = useState<AuthProfile | null>()
+  return <Session.Provider value={profile}>
+    <SiteHeader path="/" onSession={setProfile} />
     {children}
   </Session.Provider>
 }
@@ -45,7 +50,8 @@ function useCard<T>(read: Read<T> | null) {
     return () => controller.abort()
   }, [read, version])
   const current = read && result?.read === read && result.version === version ? result : null
-  return { data: current?.data, error: current?.error, retry: () => refresh(n => n + 1) }
+  const retry = useCallback(() => refresh(n => n + 1), [])
+  return { data: current?.data, error: current?.error, retry }
 }
 
 function LocateIcon() {
@@ -72,11 +78,44 @@ function PlaceRow({ id, index, name, children }: { id: number; index: number; na
   </li>
 }
 
+function Pager({ count, page, select, label }: { count: number; page: number; select: (page: number) => void; label: string }) {
+  const copy = homeCards[useLocale()]
+  const pages = Math.ceil(count / placesPerPage)
+  if (pages <= 1) return null
+  return <div className={styles.pager} role="group" aria-label={label}>
+    <button type="button" disabled={!page} aria-label={copy.previous} onClick={() => select(page - 1)}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
+    </button>
+    <span aria-live="polite"><b>{page + 1}</b> / {pages}</span>
+    <button type="button" disabled={page + 1 >= pages} aria-label={copy.next} onClick={() => select(page + 1)}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+    </button>
+  </div>
+}
+
+function NearbyPages({ result }: { result: NearbyPlaces }) {
+  const [page, select] = useState(0)
+  const t = useMessages(), copy = homeCards[useLocale()]
+  const read = useCallback((signal: AbortSignal) => result.page(page, signal), [result, page])
+  const { data, error, retry } = useCard(read)
+  return <>
+    {error ? <Notice message={copy.failed} retry={retry} /> : !data ? <Notice message={t('common.loading')} />
+      : !data.length ? <Notice message={copy.empty} />
+        : <ol start={page * placesPerPage + 1} className={styles.nearList} aria-label={t('map.nearest')}>
+          {data.map(({ id, name, distance }, index) =>
+            <PlaceRow key={id} id={id} index={page * placesPerPage + index} name={name}>
+              <b>{formatDistance(distance)}</b>
+            </PlaceRow>)}
+        </ol>}
+    <Pager count={result.count} page={page} select={select} label={copy.nearest} />
+  </>
+}
+
 function Nearest({ location }: { location: Location }) {
   const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
   const { coordinates, status, request } = location
   const read = useCallback(async (signal: AbortSignal) => {
-    if (!coordinates) return []
+    if (!coordinates) return null
     const { findNearestToilets } = await import('../lib/homeNearest')
     return findNearestToilets(coordinates, locale, signal)
   }, [coordinates, locale])
@@ -86,14 +125,9 @@ function Nearest({ location }: { location: Location }) {
   const map = localizedPublicPath('/map', locale)!
   return <section id="home-nearest" aria-labelledby="nearest-title" className={styles.nearest}>
     <h2 id="nearest-title"><LocateIcon />{copy.nearest}</h2>
-    {data?.length ? <>
+    {data?.count ? <>
       <p className={styles.nearCaption}>{t('map.nearest')} {t('map.straightLine')}</p>
-      <ol className={styles.nearList} aria-label={t('map.nearest')}>
-        {data.map(({ id, name, distance }, index) =>
-          <PlaceRow key={id} id={id} index={index} name={name}>
-            <b>{formatDistance(distance)}</b>
-          </PlaceRow>)}
-      </ol>
+      <NearbyPages result={data} />
       <HomeMapLink href={map + '?nearby=1'} className={styles.cta}>
         <HeaderIcon name="regions" />{copy.detail}
       </HomeMapLink>
@@ -111,6 +145,7 @@ function Nearest({ location }: { location: Location }) {
 function Popular({ location }: { location: Location }) {
   const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
   const [metric, select] = useState<Metric>('views')
+  const [page, setPage] = useState(0)
   const { coordinates } = location
   const read = useCallback(async (signal: AbortSignal) => {
     if (!coordinates) return null
@@ -123,7 +158,9 @@ function Popular({ location }: { location: Location }) {
     return { area, rows: await loadPopular(district.code, signal) }
   }, [coordinates, locale])
   const { data, error, retry } = useCard(coordinates && read)
-  const rows = data?.rows[metric]
+  const rows = data?.rows[metric] ?? []
+  const current = rows.length > page * placesPerPage ? page : 0
+  const start = current * placesPerPage
   return <section id="home-popular" aria-labelledby="popular-title">
     <h2 id="popular-title">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 17 7-7 4 4 7-8m-7 0h7v7" /></svg>
@@ -131,7 +168,7 @@ function Popular({ location }: { location: Location }) {
     </h2>
     <div className={styles.tabs} role="group" aria-labelledby="popular-title">
       {popularMetrics.map(key => <button type="button" aria-pressed={metric === key} key={key}
-        onClick={() => select(key)}>{copy[key]}</button>)}
+        onClick={() => { select(key); setPage(0) }}>{copy[key]}</button>)}
     </div>
     {!coordinates ? <div className={styles.notice}>
       <span className={styles.pin}><HeaderIcon name="map" /></span>
@@ -141,17 +178,18 @@ function Popular({ location }: { location: Location }) {
       : !data ? <Notice message={data === null ? copy.noDistrict : t('common.loading')} />
         : <>
           <div className={styles.caption}><span>{data.area}</span>{metric === 'views' && <span>{copy.days}</span>}</div>
-          {rows?.length ? <ol aria-label={copy[metric]}>
-            {rows.map((item, index) => {
+          {rows.length ? <ol start={start + 1} aria-label={copy[metric]}>
+            {rows.slice(start, start + placesPerPage).map((item, index) => {
               const translations = Object.fromEntries(Object.entries(item.translations)
                 .map(([code, name]) => [code, { name, roadAddress: null, jibunAddress: null }]))
               const { name } = toiletDirectoryNames({ name: item.name, translations }, locale)
-              return <PlaceRow key={item.id} id={item.id} index={index} name={name}>
+              return <PlaceRow key={item.id} id={item.id} index={start + index} name={name}>
                 {metric === 'reviews' && item.rating != null && <small>★ {item.rating.toFixed(1)}</small>}
                 <b>{item.count.toLocaleString(locale)}</b>
               </PlaceRow>
             })}
           </ol> : <Notice message={copy.empty} />}
+          <Pager count={rows.length} page={current} select={setPage} label={copy.popular} />
         </>}
   </section>
 }
@@ -160,10 +198,10 @@ function Member({ item }: { item: RankItem }) {
   const locale = useLocale(), copy = homeCards[locale]
   const tier = growthRankFor(item.level)
   const name = growthText(locale).ranks[growthRanks.indexOf(tier)]
-  return <li className={styles.member} data-me={item.isMe}>
+  return <li className={styles.member} data-me={item.isMe} data-top={item.rank <= 3}>
     <span className={styles.order}>{item.rank}</span>
-    <RankIcon rank={tier.key} size={28} decorative />
-    <span className={styles.name}>{item.nickname === '사용자' ? copy.member : item.nickname}</span>
+    <RankIcon rank={tier.key} size={24} decorative />
+    <bdi className={styles.name} title={item.nickname}>{item.nickname === '사용자' ? copy.member : item.nickname}</bdi>
     {item.isMe && <em>{copy.me}</em>}
     <span className={styles.tier}>{name}</span>
     <b>Lv.{item.level}</b>
@@ -171,24 +209,37 @@ function Member({ item }: { item: RankItem }) {
 }
 
 function Ranking() {
-  const signedIn = useContext(Session)
+  const profile = useContext(Session)
+  const [range, select] = useState<RankRange>('1-10')
   const locale = useLocale(), copy = homeCards[locale], t = useMessages()
-  const read = useCallback((signal: AbortSignal) => loadRanking(signedIn === true, signal), [signedIn])
-  const { data, error, retry } = useCard(signedIn === null ? null : read)
+  const owner = profile?.userId
+  const read = useCallback((signal: AbortSignal) => loadRanking(!!owner, range, signal), [owner, range])
+  const { data, error, retry } = useCard(profile === undefined ? null : read)
+  useEffect(() => {
+    if (!owner) return
+    window.addEventListener(RANKING_CONSENT_CHANGED, retry)
+    return () => window.removeEventListener(RANKING_CONSENT_CHANGED, retry)
+  }, [owner, retry])
   return <section id="home-ranking" aria-labelledby="ranking-title">
     <div className={styles.rankTitle}>
       <h2 id="ranking-title"><HeaderIcon name="achievements" />{copy.ranking}</h2>
-      <a href={localizedPublicPath('/growth/ranks', locale)!}>{copy.guide} ›</a>
+      <HomeRankGuide />
+    </div>
+    <div className={styles.tabs} role="group" aria-labelledby="ranking-title">
+      {rankRanges.map(key => <button key={key} type="button" aria-pressed={range === key}
+        onClick={() => select(key)}>{key.replace('-', '–')}{copy.rangeSuffix}</button>)}
     </div>
     {error ? <Notice message={copy.failed} retry={retry} /> : !data ? <Notice message={t('common.loading')} />
-      : !data.items.length && !data.me ? <Notice message={copy.empty} />
+      : !data.items.length && !data.me ? <Notice message={data.preview && range !== '1-10' ? copy.publicOnly : copy.empty} />
         : <>
-          <ol className={styles.members}>
+          <ol key={range} className={styles.members} tabIndex={0} aria-labelledby="ranking-title">
             {data.items.map((item, index) => <Member key={index} item={item} />)}
-            {data.me && <Member item={data.me} />}
           </ol>
-          {signedIn && data.preview && <small className={styles.note}>{copy.publicOnly}</small>}
+          {data.me && <ol className={styles.own} aria-label={copy.me}><Member item={data.me} /></ol>}
         </>}
+    {profile?.rankingConsentPending && <Suspense fallback={null}>
+      <HomeRankingConsent key={profile.userId} displayName={profile.displayName} />
+    </Suspense>}
   </section>
 }
 

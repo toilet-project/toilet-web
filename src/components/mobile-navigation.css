@@ -147,17 +147,6 @@
 .profile-photo-action-status button { border-radius: 12px; background: #eef5f0; color: #17683a; }
 .profile-photo-action-error { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fff1ef; color: #a13b30 !important; font-size: 12px; text-align: center; }
 .profile-photo-action-sheet button:disabled { opacity: .5; }
-.profile-photo-visibility { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; margin-top: 7px; padding: 14px 0 4px; border-top: 1px solid #e2e9e4; }
-.profile-photo-visibility > div { display: grid; gap: 4px; }
-.profile-photo-visibility strong { color: #304339; font-size: 13px; }
-.profile-photo-visibility small { line-height: 1.45; }
-.mobile-profile-form .profile-photo-switch { display: flex; width: 72px; min-width: 72px; min-height: 36px; align-items: center; justify-content: space-between; gap: 5px; padding: 4px 10px 4px 4px; border: 0; border-radius: 999px; background: #aeb3b0; color: #fff; font-size: 11px; font-weight: 800; }
-.mobile-profile-form .profile-photo-switch i { order: 1; display: block; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 22%); }
-.mobile-profile-form .profile-photo-switch span { order: 2; line-height: 1; }
-.mobile-profile-form .profile-photo-switch[aria-checked=true] { padding: 4px 4px 4px 10px; background: #17683a; color: #fff; }
-.mobile-profile-form .profile-photo-switch[aria-checked=true] i { order: 2; }
-.mobile-profile-form .profile-photo-switch[aria-checked=true] span { order: 1; }
-.profile-photo-visibility > p { grid-column: 1 / -1; margin: 3px 0 0; }
 
 .photo-crop-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; box-sizing: border-box; background: #0c0f0d; }
 .photo-crop-dialog { display: grid; grid-template-rows: auto auto auto auto auto; gap: 20px; box-sizing: border-box; width: min(100%, 480px); max-height: 100dvh; overflow-y: auto; padding: max(12px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); background: #101411; color: #f5f7f5; overscroll-behavior: contain; }

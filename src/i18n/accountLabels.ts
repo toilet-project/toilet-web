@@ -32,6 +32,7 @@ export function accountError(reason: unknown, locale: Locale, fallback: MessageK
 const titles: Readonly<Record<string, string>> = {
   SERVICE_TERMS: 'Geupddong Terms of Service', PRIVACY_COLLECTION: 'Collection and Use of Personal Information',
   AGE_14_PLUS: 'Confirmation of Age 14 or Older', PRIVACY_POLICY: 'Privacy Policy', LOCATION_NOTICE: 'Location Information Notice',
+  RANKING_PUBLICATION: 'Consent to XP ranking and public display of your nickname (optional)',
 }
 const asianTitles: Readonly<Record<string, PolicyText>> = {
   SERVICE_TERMS: policyTitles.terms,
@@ -39,6 +40,7 @@ const asianTitles: Readonly<Record<string, PolicyText>> = {
   AGE_14_PLUS: t('14歳以上であることの確認', '确认年满14周岁', '確認年滿14歲'),
   PRIVACY_POLICY: policyTitles.privacy,
   LOCATION_NOTICE: policyTitles.location,
+  RANKING_PUBLICATION: t('経験値ランキング集計とニックネーム公開への同意（任意）', '同意计算经验值排名并公开昵称（可选）', '同意計算經驗值排名並公開暱稱（選填）'),
 }
 export function policyTitle(locale: Locale, key: string, original: string) {
   if (locale === 'en' && Object.hasOwn(titles, key)) return titles[key]
@@ -49,6 +51,6 @@ export function policyTitle(locale: Locale, key: string, original: string) {
 /** Only the verified current document version is translated. Archives/unknown versions stay exact. */
 export function policyDisplayPath(path: string, locale: Locale, version?: string): string {
   if (locale === 'ko' || version !== '1.0') return path
-  if (!/^\/policies\/(?:terms|privacy|location|all)(?:#(?:age|collection|analytics|profile-photo-overseas|erasure-records|terms|privacy|location))?$/.test(path)) return path
+  if (path !== '/policies/privacy#ranking' && !/^\/policies\/(?:terms|privacy|location|all)(?:#(?:age|collection|analytics|profile-photo-overseas|erasure-records|terms|privacy|location))?$/.test(path)) return path
   return localizedPublicPath(path, locale) ?? path
 }

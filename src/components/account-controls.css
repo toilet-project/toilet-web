@@ -35,7 +35,7 @@
 .account-controls .history-list .history-more,
 .account-controls .history-list .history-review-actions button,
 .account-controls .history-list .my-reports-retry-button,
-.account-controls .mobile-profile-form button:not(.profile-photo-switch) {
+.account-controls .mobile-profile-form button:not([data-visibility-switch]) {
   position: relative;
   box-sizing: border-box;
   min-height: 36px;
@@ -64,5 +64,5 @@
   .account-controls .history-list .history-more::before,
   .account-controls .history-list .history-review-actions button::before,
   .account-controls .history-list .my-reports-retry-button::before,
-  .account-controls .mobile-profile-form button:not(.profile-photo-switch)::before { position: absolute; inset: -4px 0; content: ''; }
+  .account-controls .mobile-profile-form button:not([data-visibility-switch])::before { position: absolute; inset: -4px 0; content: ''; }
 }

@@ -1,4 +1,7 @@
 export const popularMetrics = ['views', 'reviews', 'likes'] as const
+export const placesPerPage = 5
+export const rankRanges = ['1-10', '11-50', '51-100'] as const
+export type RankRange = typeof rankRanges[number]
 export type Metric = typeof popularMetrics[number]
 type PopularItem = { id: number; name: string; count: number; rating?: number; translations: Record<string, string> }
 export type PopularList = Record<Metric, PopularItem[]>
@@ -15,8 +18,8 @@ function record(value: unknown): Record<string, unknown> {
   valid(value && typeof value === 'object' && !Array.isArray(value))
   return value as Record<string, unknown>
 }
-function list<T>(array: unknown, decode: (value: unknown) => T) {
-  valid(Array.isArray(array) && array.length <= 10)
+function list<T>(array: unknown, decode: (value: unknown) => T, limit = 10) {
+  valid(Array.isArray(array) && array.length <= limit)
   return array.map(decode)
 }
 
@@ -36,19 +39,29 @@ export function decodePopular(value: unknown): PopularList {
   return { views: list(views, popularItem), reviews: list(reviews, popularItem), likes: list(likes, popularItem) }
 }
 
-function rankItem(value: unknown): RankItem {
+export function isPublicRankingNickname(value: string): boolean {
+  return value.length <= 30 && value === value.trim() && /^[\p{L}\p{M}\p{N} _-]{2,30}$/u.test(value)
+    && /\p{L}/u.test(value) && (value.match(/\p{Nd}/gu)?.length ?? 0) < 7
+}
+
+function rankItem(value: unknown, mode: 'masked' | 'published'): RankItem {
   const { rank, level, nickname, isMe } = record(value)
   valid(positive(rank) && positive(level) && typeof isMe === 'boolean')
-  valid(typeof nickname === 'string' && /^(?:사용자|[가-힣A-Za-zぁ-んァ-ヺ一-龥]\*\*)$/u.test(nickname))
+  valid(typeof nickname === 'string' && (mode === 'published'
+    ? isPublicRankingNickname(nickname)
+    : /^(?:사용자|[가-힣A-Za-zぁ-んァ-ヺ一-龥]\*\*)$/u.test(nickname)))
   return { rank, level, nickname, isMe }
 }
 
-// Identity comes only from the authenticated response. Masked names and tied ranks are not unique.
-export function decodeRanking(value: unknown, signedIn: boolean): Ranking {
+// The temporary preview bridge must never accept raw names, even on a malformed upstream response.
+export function decodeRanking(value: unknown, signedIn: boolean, range?: RankRange): Ranking {
   const data = record(value)
-  const items = list(data.items, rankItem)
+  const mode = range ? 'published' : 'masked'
+  const items = list(data.items, item => rankItem(item, mode), range ? 100 : 10)
+  const [first, last] = (range ?? '1-10').split('-').map(Number)
+  valid(items.every((item, i) => item.rank >= first && item.rank <= last && (!i || item.rank >= items[i - 1].rank)))
   const mine = items.filter(item => item.isMe)
-  const me = data.me == null ? null : rankItem(data.me)
+  const me = data.me == null ? null : rankItem(data.me, mode)
   valid((!me || me.isMe) && mine.length + Number(!!me) <= Number(signedIn))
   return { items, me }
 }

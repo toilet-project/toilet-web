@@ -1,0 +1,80 @@
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e1ebe4;
+}
+.setting + .setting { margin-top: 12px; }
+.copy { display: grid; gap: 4px; word-break: keep-all; overflow-wrap: anywhere; }
+.copy strong { color: #214531; font-size: 14px; font-weight: 680; line-height: 1.45; }
+.setting .copy small { color: #597065; font-size: 12px; line-height: 1.5; }
+.extra, .setting .error { grid-column: 1 / -1; min-width: 0; }
+.extra:empty { display: none; }
+.setting .error { margin: 2px 0 0; color: #a63428; line-height: 1.5; font-size: 12px; }
+
+.setting button.switch {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.track {
+  box-sizing: border-box;
+  position: relative;
+  width: 64px;
+  height: 32px;
+  padding-left: 24px;
+  border-radius: 999px;
+  background: #647568;
+  box-shadow: inset 0 1px 3px #17321c22;
+  color: white;
+  font-size: 11px;
+  line-height: 32px;
+  font-weight: 750;
+  text-align: center;
+  transition: background-color 160ms ease;
+}
+.track::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #19342142;
+  transition: transform 180ms ease;
+}
+.switch[aria-checked=true] .track { padding-inline: 0 24px; background: #167145; }
+.switch[aria-checked=true] .track::after { transform: translateX(32px); }
+.setting .switch:not([aria-checked]) .track { background: #d7e3dc; color: #37594a; padding: 0; }
+.switch:not([aria-checked]) .track::after { content: none; }
+.setting .switch:disabled { cursor: not-allowed; opacity: .55; }
+.switch:focus-visible { outline: none; }
+.switch:focus-visible .track { outline: 3px solid #267a50; outline-offset: 3px; }
+@media (hover: hover) {
+  .switch:enabled:hover .track { background-color: #495d50; }
+  .switch:enabled:hover[aria-checked=true] .track { background-color: #0b5834; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .track, .track::after { transition: none; }
+}
+@media (forced-colors: active) {
+  .track { border: 1px solid ButtonText; }
+  .track::after { background: ButtonText; }
+}
+@media (max-width: 767px) {
+  .setting, .setting + .setting { margin-top: 4px; padding-top: 12px; }
+}

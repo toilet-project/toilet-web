@@ -8,6 +8,7 @@ import { decodePhoto, ownPhotoDisplay, publicPhotoPath, PROFILE_PHOTO_ENABLED, t
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { invalidatePublicReviewPrefetch } from '../lib/publicReviewPrefetch'
 import { ProfilePhotoCropDialog } from './ProfilePhotoCropDialog'
+import { VisibilitySetting } from './VisibilitySetting'
 
 const CHANGED = 'geupddong-profile-photo-changed'
 const VISIBILITY_CHANGED = 'geupddong-profile-photo-visibility-changed'
@@ -153,9 +154,7 @@ export function PhotoVisibilityPreference({ state, onSaved, onExpired }: { state
     } finally { busy.current = false; if (alive.current) setSaving(false) }
   }
   if (!state.available) return null
-  return <section className="profile-photo-visibility" aria-label={t('photo.visibility')}>
-    <div><strong>{t('photo.visibilityTitle')}</strong><small>{state.imageVersion ? t('photo.visibilityHelp') : t('photo.visibilityEmpty')}</small></div>
-    <button type="button" className="profile-photo-switch" role="switch" aria-checked={state.publicPhoto} aria-label={t('photo.visibilitySwitch')} disabled={!state.imageVersion || saving} onClick={() => void toggle()}><i aria-hidden="true" /><span>{state.publicPhoto ? 'ON' : 'OFF'}</span></button>
-    {error && <p role="alert">{error}</p>}
-  </section>
+  return <VisibilitySetting title={t('photo.visibilityTitle')} switchClassName="profile-photo-switch"
+    help={state.imageVersion ? t('photo.visibilityHelp') : t('photo.visibilityEmpty')}
+    checked={state.publicPhoto} disabled={!state.imageVersion} busy={saving} error={error} onToggle={() => void toggle()} />
 }

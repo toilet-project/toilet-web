@@ -1,0 +1,105 @@
+import type { Locale } from './locale'
+
+const ko = {
+  title: '랭킹 집계 공개',
+  pending: '공개 동의 전까지는 랭킹에 표시되지 않아요.',
+  visible: '경험치 랭킹에 닉네임과 레벨을 공개해요. 끄면 바로 제외돼요.',
+  hidden: '랭킹에서 제외돼도 경험치는 계속 쌓여요.',
+  review: '공개 동의',
+  saveFirst: '바꾼 닉네임을 먼저 저장한 뒤 공개에 동의해 주세요.',
+  unavailable: '랭킹 설정을 불러오지 못했어요.',
+  failed: '저장 결과를 확인하지 못했어요. 설정을 다시 불러와 주세요.',
+  heading: '경험치 랭킹 공개 동의 (선택)',
+  nickname: '공개될 닉네임',
+  fallback: '사용자',
+  notice: '소셜 계정의 실명이 들어 있을 수 있어요. 프로필에서 닉네임을 바꾸면 랭킹에도 반영돼요.',
+  audience: '경험치로 순위를 매겨 닉네임, 순위, 레벨을 비회원에게도 공개해요.',
+  duration: '프로필에서 공개를 끄거나 탈퇴할 때까지 공개돼요. 거절해도 랭킹 참여 외에 서비스 이용이나 경험치 적립에 불이익은 없어요.',
+  policy: '랭킹 공개 정책 보기',
+  agree: '동의하고 공개하기',
+  decline: '공개하지 않기',
+}
+
+const en: typeof ko = {
+  title: 'Share my ranking',
+  pending: 'You stay off the leaderboard until you agree.',
+  visible: 'Your nickname and level appear on the XP leaderboard. Turn this off to leave it.',
+  hidden: 'You still earn XP while off the leaderboard.',
+  review: 'Review consent',
+  saveFirst: 'Save your new nickname before agreeing to share it.',
+  unavailable: 'Could not load your ranking settings.',
+  failed: 'Could not confirm the change. Reload your settings.',
+  heading: 'Join the XP leaderboard (optional)',
+  nickname: 'Public nickname',
+  fallback: 'Member',
+  notice: 'Your social account may use your real name. Changes to your profile nickname also apply to the leaderboard.',
+  audience: 'Your XP determines your rank. Anyone, including visitors without an account, can see your nickname, rank and level.',
+  duration: 'Sharing ends when you turn it off in your profile or delete your account. Declining only excludes you from the leaderboard. Other services and XP are unaffected.',
+  policy: 'Leaderboard privacy policy',
+  agree: 'Agree and share',
+  decline: 'Do not share',
+}
+
+const ja: typeof ko = {
+  title: 'ランキング公開',
+  pending: '公開に同意するまでランキングに表示されません。',
+  visible: '経験値ランキングにニックネームとレベルを公開します。オフにするとすぐに除外されます。',
+  hidden: 'ランキングに参加しなくても経験値は貯まります。',
+  review: '公開の同意を確認',
+  saveFirst: '変更したニックネームを保存してから公開に同意してください。',
+  unavailable: 'ランキング設定を読み込めませんでした。',
+  failed: '保存を確認できませんでした。設定を再読み込みしてください。',
+  heading: '経験値ランキング公開への同意（任意）',
+  nickname: '公開するニックネーム',
+  fallback: 'ユーザー',
+  notice: 'ソーシャルアカウントの実名が含まれる場合があります。プロフィールでの変更はランキングにも反映されます。',
+  audience: '経験値で順位を決め、ニックネーム、順位、レベルを非会員を含む全員に公開します。',
+  duration: 'プロフィールで公開をオフにするか退会するまで公開します。同意しなくてもランキング参加以外のサービス利用や経験値獲得に影響はありません。',
+  policy: 'ランキング公開ポリシー',
+  agree: '同意して公開',
+  decline: '公開しない',
+}
+
+const zhCn: typeof ko = {
+  title: '公开排名',
+  pending: '同意公开后才会出现在排行榜中。',
+  visible: '经验值排行榜会公开昵称和等级。关闭后会立即退出。',
+  hidden: '不参加排名仍可获得经验值。',
+  review: '查看公开协议',
+  saveFirst: '请先保存新昵称，再同意公开。',
+  unavailable: '无法加载排名设置。',
+  failed: '无法确认保存结果，请重新加载设置。',
+  heading: '同意公开经验值排名（可选）',
+  nickname: '公开昵称',
+  fallback: '用户',
+  notice: '社交账号可能包含真实姓名。在个人资料中修改昵称也会更新排行榜。',
+  audience: '根据经验值计算排名，向所有人（包括非会员）公开昵称、排名和等级。',
+  duration: '公开至您在个人资料中关闭此项或注销账号。拒绝仅影响排行榜参与，不影响其他服务或经验值的获取。',
+  policy: '查看排名公开政策',
+  agree: '同意并公开',
+  decline: '不公开',
+}
+
+const zhTw: typeof ko = {
+  title: '公開排名',
+  pending: '同意公開後才會出現在排行榜中。',
+  visible: '經驗值排行榜會公開暱稱和等級。關閉後會立即退出。',
+  hidden: '不參加排名仍可獲得經驗值。',
+  review: '查看公開同意書',
+  saveFirst: '請先儲存新暱稱，再同意公開。',
+  unavailable: '無法載入排名設定。',
+  failed: '無法確認儲存結果，請重新載入設定。',
+  heading: '同意公開經驗值排名（選填）',
+  nickname: '公開暱稱',
+  fallback: '用戶',
+  notice: '社群帳號可能包含真實姓名。在個人資料中修改暱稱也會更新排行榜。',
+  audience: '根據經驗值計算排名，向所有人（包括非會員）公開暱稱、排名和等級。',
+  duration: '公開至您在個人資料中關閉此項或刪除帳號。拒絕僅影響排行榜參與，不影響其他服務或經驗值的取得。',
+  policy: '查看排名公開政策',
+  agree: '同意並公開',
+  decline: '不公開',
+}
+
+export function rankingConsentText(locale: Locale) {
+  return { ko, en, ja, 'zh-CN': zhCn, 'zh-TW': zhTw, 'zh-HK': zhTw }[locale]
+}
