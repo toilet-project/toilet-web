@@ -17,6 +17,7 @@ import { createMapRequestCoalescer } from './lib/mapRequestCoalescer'
 import { createMapAccountScope } from './lib/mapAccountScope'
 import { createMapViewportClient } from './lib/mapViewportSourceCache'
 import { createCompactViewportClient, MAP_LIST_PAGE_SIZE, MAX_LIST_ZOOM_LEVEL, type MapViewport } from './lib/mapViewport'
+import { nextMapListWindow, type MapListWindow } from './lib/mapListWindow'
 import { createMapMarkerLayer, type MarkerBinding } from './lib/mapMarkerLayer'
 import { fetchMapSourceCells } from './api/mapSourceCells'
 import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, focusSearchPlace, relayoutPreservingCenter } from './lib/mapInteraction'
@@ -242,7 +243,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const [isLoading, setIsLoading] = useState(true)
   const [areaFailed, setAreaFailed] = useState(false)
   const [lastSuccessfulMapUpdate, setLastSuccessfulMapUpdate] = useState<Date | null>(null)
-  const [result, setResult] = useState<(MapViewport & { sequence: number }) | null>(null)
+  const [result, setResult] = useState<(MapViewport & { listWindow: MapListWindow }) | null>(null)
   // Filter and account changes invalidate viewport data, never the SDK state.
   const [mapStatus, setMapStatus] = useState<'starting' | 'ready' | 'failed' | 'retrying'>('starting')
   const isMapReady = mapStatus === 'ready'
@@ -334,6 +335,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   } = usePlaceSearch(locale, initialSearch.keyword)
   const [isMobileAreaListOpen, setIsMobileAreaListOpen] = useState(false)
   const isMobileAreaListVisible = isMobileAreaListOpen && !route.detail
+  const mobileListVisibleRef = useRef(false)
+  useLayoutEffect(() => { mobileListVisibleRef.current = isMobileAreaListVisible }, [isMobileAreaListVisible])
   const [mobileAreaToilets, setMobileAreaToilets] = useState<ToiletMapItem[] | null>(null)
   const [isMobileAreaListLoading, setIsMobileAreaListLoading] = useState(false)
   const [mapZoomLevel, setMapZoomLevel] = useState(3)
@@ -1151,7 +1154,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       westLng: southWest.getLng(),
       eastLng: northEast.getLng(),
       zoom: map.getLevel(),
-      includeList: window.matchMedia(DESKTOP_LAYOUT_QUERY).matches && map.getLevel() <= MAX_LIST_ZOOM_LEVEL,
+      includeList: (window.matchMedia(DESKTOP_LAYOUT_QUERY).matches || mobileListVisibleRef.current) && map.getLevel() <= MAX_LIST_ZOOM_LEVEL,
       ...(MAP_FILTERS_ENABLED ? { filterFlags: filters.filterFlags, likedIds: filters.likedIds } : {}),
     }
     // Initial SDK idle/relayout can repeat an unchanged viewport while its
@@ -1193,7 +1196,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
             if (firstPageRequest.current === controller) firstPageRequest.current = null
           })
         }
-        setResult({ ...response, sequence: requestSequence })
+        setResult(previous => ({ ...response,
+          listWindow: nextMapListWindow(previous?.listWindow, params, requestSequence) }))
         setAreaFailed(false)
         setLastSuccessfulMapUpdate(new Date())
         setMobileAreaToilets(null)
@@ -1236,6 +1240,9 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     // Preserve only a public query during the first session resolution. Actual
     // login/logout/account changes and private selections retain a full reset.
     invalidateMapSources()
+    setResult(null)
+    setMobileAreaToilets(null)
+    setIsMobileAreaListLoading(false)
     const timer = window.setTimeout(() => { void loadMapArea() }, 0)
     return () => window.clearTimeout(timer)
   }, [activeFilterOwner, isAuthLoading, mapFilterSelectionReady, isMyMapFilter, mapAccountScope, invalidateMapSources, loadMapArea])
@@ -1784,7 +1791,11 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     if (!window.matchMedia(DESKTOP_LAYOUT_QUERY).matches) map.panTo(position)
   }, [openCoordinateGroup, selectToilet])
 
-  const areaRows = listVisible && !isMobileAreaListLoading && <MapAreaRows entries={sortedAreaToiletGroups}
+  const isInitialMapLoad = isLoading && !result
+  const mobileListButtonDisabled = !isMobileAreaListVisible && (!result || isLoading || areaFailed)
+  const showMobileListLoading = isInitialMapLoad || (isMobileAreaListLoading && !groupedAreaToilets.length)
+  const areaRows = listVisible && !showMobileListLoading && <MapAreaRows entries={sortedAreaToiletGroups}
+    paused={isLoading || isMobileAreaListLoading || areaFailed}
     loadGroups={result?.loadGroups} activeId={selectedToilet?.id} activeGroup={selectedCoordinateGroup}
     onSelect={selectAreaGroup} />
 
@@ -1897,9 +1908,9 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
             setMyMapFilter(true)
             return true
           }}
-          listButton={!isDesktop ? <button className={`mobile-area-list-button${isMobileAreaListVisible ? ' is-open' : ''}${isLoading ? ' is-loading' : ''}`} type="button" onClick={() => void toggleMobileAreaList()} aria-label={`${isMobileAreaListVisible ? t('map.closeList') : t('map.list')}${result ? ` (${result.meta.total_count.toLocaleString(locale)})` : ''}`} aria-expanded={isMobileAreaListVisible} aria-busy={isLoading} disabled={isLoading || !result}>{filterCopy.list}{result && ` (${mapFilterCountLabel(result.meta.total_count)})`}</button> : undefined} />}
-        {hasMapFilters && (isLoading || mapFilterLikes.error || areaFailed || result?.meta.total_count === 0) && <div className="map-filter-status" role="status" aria-live="polite">
-          <span>{isLoading ? filterCopy.loading : mapFilterLikes.error || areaFailed ? filterCopy.error : filterCopy.empty}</span>
+          listButton={!isDesktop ? <button className={`mobile-area-list-button${isMobileAreaListVisible ? ' is-open' : ''}${isInitialMapLoad ? ' is-loading' : ''}`} type="button" onClick={() => void toggleMobileAreaList()} aria-label={`${isMobileAreaListVisible ? t('map.closeList') : t('map.list')}${result ? ` (${result.meta.total_count.toLocaleString(locale)})` : ''}`} aria-expanded={isMobileAreaListVisible} aria-busy={isLoading} disabled={mobileListButtonDisabled}>{filterCopy.list}{result && ` (${mapFilterCountLabel(result.meta.total_count)})`}</button> : undefined} />}
+        {hasMapFilters && (isInitialMapLoad || mapFilterLikes.error || areaFailed || result?.meta.total_count === 0) && <div className="map-filter-status" role="status" aria-live="polite">
+          <span>{isInitialMapLoad ? filterCopy.loading : mapFilterLikes.error || areaFailed ? filterCopy.error : filterCopy.empty}</span>
           {!isLoading && (mapFilterLikes.error || areaFailed) && <button type="button" onClick={() => mapFilterLikes.error ? mapFilterLikes.retry() : retryMap()}>{filterCopy.retry}</button>}
         </div>}
         {!isMapReady && !isMapSwitching && <MapLoadingState locale={locale} />}
@@ -1918,9 +1929,9 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         <p className="desktop-map-reference-hint">{t('map.referenceHint')}</p>
         <div className={`map-controls${hasMapCard ? ' is-with-card' : ''}`}>
           <div className="map-hud" aria-live="polite">
-            {isLoading && <span className="map-loading-message">{t('map.loading')}</span>}
-            {!isLoading && result && <span className="map-area-count">{t('map.area', { count: result.meta.total_count.toLocaleString(locale) })}{result.meta.display_type === 'CLUSTER' ? t('map.clustered') : ''}</span>}
-            {!MAP_FILTERS_ENABLED && result && <button className={`mobile-area-list-button${isMobileAreaListVisible ? ' is-open' : ''}${isLoading ? ' is-loading' : ''}`} type="button" onClick={() => void toggleMobileAreaList()} aria-expanded={isMobileAreaListVisible} aria-busy={isLoading} disabled={isLoading}>{isLoading ? t('map.loading') : isMobileAreaListVisible ? t('map.closeList') : t('map.area', { count: result.meta.total_count.toLocaleString(locale) })}</button>}
+            {isInitialMapLoad && <span className="map-loading-message">{t('map.loading')}</span>}
+            {result && <span className="map-area-count">{t('map.area', { count: result.meta.total_count.toLocaleString(locale) })}{result.meta.display_type === 'CLUSTER' ? t('map.clustered') : ''}</span>}
+            {!MAP_FILTERS_ENABLED && result && <button className={`mobile-area-list-button${isMobileAreaListVisible ? ' is-open' : ''}${isInitialMapLoad ? ' is-loading' : ''}`} type="button" onClick={() => void toggleMobileAreaList()} aria-expanded={isMobileAreaListVisible} aria-busy={isLoading} disabled={mobileListButtonDisabled}>{isMobileAreaListVisible ? t('map.closeList') : t('map.area', { count: result.meta.total_count.toLocaleString(locale) })}</button>}
             {areaFailed && !result && !hasMapFilters && <><span className="error-message">{mapSystemNotice('화장실 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', locale)}</span><button type="button" onClick={retryMap} disabled={isLoading}>{t(isLoading ? 'map.reconnecting' : 'map.reconnect')}</button></>}
           </div>
           <button className={`location-button${hasMapCard ? ' is-with-card' : ''}`} type="button" onClick={() => void moveToCurrentLocation()} disabled={isLocating}>
@@ -1938,20 +1949,19 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
               <strong>{t('map.area', { count: result.meta.total_count.toLocaleString(locale) })}</strong>
               <span>{t(distanceSource === 'current-location' ? 'map.nearest' : 'map.nearestPoint')}</span>
             </div>
-            {isLoading && <em>{t('common.loading')}</em>}
           </header>
-          <div key={result.sequence} className="desktop-area-list-content">
+          <div key={result.listWindow.key} className="desktop-area-list-content" aria-busy={isLoading}>
             {isListZoomLimited && <p className="map-list-zoom-guide">{t('map.zoomList')}</p>}
-            {!isListZoomLimited && !groupedAreaToilets.length && !isLoading && <p className="desktop-area-list-status">{t('map.empty')}</p>}
+            {!isListZoomLimited && !groupedAreaToilets.length && <p className="desktop-area-list-status">{t('map.empty')}</p>}
             {areaRows}
           </div>
         </aside>}
         {isMobileAreaListVisible && <aside className="mobile-area-list" aria-label={t('map.list')}>
           <button className="mobile-area-list-handle" type="button" onClick={() => setIsMobileAreaListOpen(false)} aria-label={t('map.closeList')} />
           {!isListZoomLimited && <div className="mobile-area-list-header"><strong>{t('map.area', { count: result?.meta.total_count.toLocaleString(locale) ?? 0 })}</strong><span>{t(distanceSource === 'current-location' ? 'map.nearest' : 'map.nearestPoint')}</span></div>}
-          <div key={result?.sequence} className="mobile-area-list-content">
-            {!isListZoomLimited && isMobileAreaListLoading && <p className="mobile-area-list-status">{t('common.loading')}</p>}
-            {!isListZoomLimited && !isMobileAreaListLoading && !groupedAreaToilets.length && <p className="mobile-area-list-status">{t('map.empty')}</p>}
+          <div key={result?.listWindow.key} className="mobile-area-list-content" aria-busy={isLoading || isMobileAreaListLoading}>
+            {!isListZoomLimited && showMobileListLoading && <p className="mobile-area-list-status">{t('common.loading')}</p>}
+            {!isListZoomLimited && !showMobileListLoading && result && !groupedAreaToilets.length && <p className="mobile-area-list-status">{t('map.empty')}</p>}
             {areaRows}
           </div>
         </aside>}

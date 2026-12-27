@@ -1,7 +1,8 @@
 import type { ToiletMapItemResponse } from '../api/toilets'
 import { cellBounds, cellKey, MAX_VIEWPORT_CELLS, validMapBounds, type MapCell } from '../lib/mapCells.ts'
 import { completeFilterMarker, MAP_FILTER_SCHEMA } from '../lib/mapFilters.ts'
-import { fetchMapCellOrigin, readThroughMapCells, sanitizeMapCellOriginResponse } from './mapCellCache.ts'
+import { canBatchMapCells, fetchMapCellBatch } from './mapCellBatch.ts'
+import { fetchMapCellOrigin, readThroughMapCells, sanitizeMapCellOriginResponse, type CellReadResult } from './mapCellCache.ts'
 import type { R2BucketLike } from './sharedToiletCache'
 
 export type MapSourceCellsResponse = { schema: 3; cells: Array<{ cell: MapCell; toilets: ToiletMapItemResponse[] }> }
@@ -56,19 +57,48 @@ export function parseMapSourceCellsInput(value: unknown): MapCell[] | null {
   return cells
 }
 
+export type MapSourceReadOptions = {
+  pointsOnly?: boolean
+  fetchBatch?: typeof fetchMapCellBatch
+}
+
+// Internal records are never a client payload. The viewport strips fields only
+// for the selected rows and emits tuples for the remaining points.
+export async function readMapSourceRecords(bucket: R2BucketLike, cells: MapCell[],
+  readOrigin: typeof fetchMapCellOrigin = fetchMapCellOrigin, options: MapSourceReadOptions = {}) {
+  const { fetchBatch, pointsOnly } = options
+  if (pointsOnly && fetchBatch && canBatchMapCells(cells, true)) {
+    // A live coordinate-only response must never replace a full cell or carry
+    // private IDs. Group details continue to use the normal public cache.
+    const groups = await fetchBatch(cells, true)
+    if (groups.length !== cells.length) throw new Error('Incomplete map point batch')
+    const results: CellReadResult[] = groups.map(toilets => ({ toilets, source: 'miss' }))
+    return { results, originReads: 1, source: 'points' }
+  }
+  let originReads = 0
+  const results = await readThroughMapCells({
+    bucket: mapSourceCellBucket(bucket), cells, validateAfterRead: true,
+    canBatch: range => range.length > 1 && canBatchMapCells(range, false),
+    fetchRectangle: fetchBatch && cells.length > 1 && cells.length <= 6 ? async range => {
+      originReads++
+      return fetchBatch(range, false)
+    } : undefined,
+    fetchOrigin: async cell => {
+      originReads++
+      const markers = await readOrigin(cell)
+      if (markers.some(marker => !completeFilterMarker(marker))) throw new Error('Map source attributes not ready')
+      return markers
+    },
+  })
+  return { results, originReads, source: originReads ? 'miss' : 'hit' }
+}
+
 export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[],
   select?: (item: ToiletMapItemResponse) => boolean, pointsOnly = false,
   readOrigin: typeof fetchMapCellOrigin = fetchMapCellOrigin): Promise<{
   response: MapSourceCellsResponse; originReads: number; source: string
 }> {
-  const results = await readThroughMapCells({ bucket: mapSourceCellBucket(bucket), cells, validateAfterRead: true,
-    fetchOrigin: async cell => {
-      // fetchMapCellOrigin has already applied the public field whitelist.
-      const markers = await readOrigin(cell)
-      if (markers.some(marker => !completeFilterMarker(marker))) throw new Error('Map source attributes not ready')
-      return markers
-    } })
-  const originReads = results.filter(result => result.source === 'miss').length
+  const { results, originReads, source } = await readMapSourceRecords(bucket, cells, readOrigin)
   return {
     response: { schema: MAP_FILTER_SCHEMA,
       // Clip only after reading the complete public cell. Never cache a viewport,
@@ -80,6 +110,6 @@ export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[],
         return { cell, toilets: source === 'miss' ? visible
           : sanitizeMapCellOriginResponse({ meta: { display_type: 'MARKER' }, toilets: visible }, cell, pointsOnly) }
       }) },
-    originReads, source: originReads ? 'miss' : 'hit',
+    originReads, source,
   }
 }

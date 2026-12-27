@@ -1,3 +1,4 @@
+import { fetchMapCellBatch } from '../../../server/mapCellBatch.ts'
 import { fetchMapCellOrigin, getMapCellBucket } from '../../../server/mapCellCache.ts'
 import { parseMapViewportInput, readMapViewport } from '../../../server/mapViewport.ts'
 
@@ -66,10 +67,19 @@ export async function POST(request: Request) {
     const bucket = await getMapCellBucket()
     if (!bucket) return Response.json({ error: 'Unavailable' }, { status: 503, headers })
     const timing = process.env.SITE_INDEXABLE === 'false' ? previewTimings() : null
+    const options = {
+      // Activate only once the bounded point endpoint is available. Personal
+      // selection and group detail requests stay on the shared source path.
+      pointsOnly: process.env.MAP_CELL_POINTS_ENABLED === 'true'
+        && !input.includeList && !input.groups && input.likedIds === undefined,
+      fetchBatch: timing
+        ? (...args: Parameters<typeof fetchMapCellBatch>) => timing.measure('origin', () => fetchMapCellBatch(...args))
+        : fetchMapCellBatch,
+    }
     const result = timing ? await readMapViewport({
       get: key => timing.measure('read', () => bucket.get(key)),
       put: (key, value, options) => timing.measure('write', () => bucket.put(key, value, options)),
-    }, input, cell => timing.measure('origin', () => fetchMapCellOrigin(cell))) : await readMapViewport(bucket, input)
+    }, input, cell => timing.measure('origin', () => fetchMapCellOrigin(cell)), options) : await readMapViewport(bucket, input, undefined, options)
     return Response.json(result.response, { headers: { ...headers,
       ...timing?.headers(),
       'X-Map-Cells': String(input.cells.length), 'X-Map-Filter-Cache': result.source,

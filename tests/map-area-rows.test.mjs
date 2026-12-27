@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
 import { JsxEmit, ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import { message } from '../src/i18n/messages.ts'
+import { nextMapListWindow } from '../src/lib/mapListWindow.ts'
 
 const file = new URL('../src/components/MapAreaRows.tsx', import.meta.url)
 const require = createRequire(file)
@@ -20,13 +21,16 @@ const summary = group => ({ ...group, name: `시설 ${group.id}`, translations: 
 // Drive the real component, running changed effects only after the scroll button's ref is attached.
 function mount({ parent = 'desktop', observe = true } = {}) {
   const hooks = [], observers = [], pending = []
-  let cursor, locale = 'ko'
+  let cursor, locale = 'ko', rendering, rerender
   const root = { className: `${parent}-area-list-content` }
   const react = {
     useState(initial) {
       const index = cursor++
       if (!(index in hooks)) hooks[index] = typeof initial === 'function' ? initial() : initial
-      return [hooks[index], next => { hooks[index] = typeof next === 'function' ? next(hooks[index]) : next }]
+      return [hooks[index], next => {
+        hooks[index] = typeof next === 'function' ? next(hooks[index]) : next
+        if (rendering) rerender = true
+      }]
     },
     useRef: value => hooks[cursor++] ??= { current: value },
     useEffectEvent: fn => fn,
@@ -54,18 +58,157 @@ function mount({ parent = 'desktop', observe = true } = {}) {
   new Function('require', 'exports', 'IntersectionObserver', outputText)(
     id => mocks[id] ?? require(id.startsWith('.') ? id + '.ts' : id), exports, observe ? Observer : undefined)
   function render(props) {
-    cursor = 0
     locale = props.locale ?? 'ko'
-    const tree = exports.MapAreaRows({ activeGroup: null, ...props })
+    // React discards the render that adjusts state to a changed viewport.
+    let tree
+    for (let attempt = 0; attempt < 2; attempt++) {
+      cursor = 0
+      pending.length = 0
+      rendering = true
+      rerender = false
+      tree = exports.MapAreaRows({ activeGroup: null, ...props })
+      rendering = false
+      if (!rerender) break
+    }
+    assert.equal(rerender, false)
     const [items, footer] = tree.props.children
     if (footer?.props?.ref) footer.props.ref.current = {
       closest(selector) { assert.ok(selector.includes('.' + root.className)); return root },
     }
     pending.splice(0).forEach(run => run())
-    return { rows: items.filter(Boolean).map(item => item.props), footer }
+    return { rows: items.filter(Boolean).map(item => item.props), keys: items.filter(Boolean).map(item => item.key), footer }
   }
   return { render, observers, unmount() { hooks.forEach(hook => hook?.cleanup?.()) } }
 }
+
+test('the same public view keeps its scroll container, but distance, zoom, filters and private results reset it', () => {
+  const query = { southLat: 37, northLat: 38, westLng: 127, eastLng: 128, zoom: 4, filterFlags: 1 }
+  const first = nextMapListWindow(undefined, query, 1)
+  assert.equal(nextMapListWindow(first, query, 2), first)
+  const nearby = nextMapListWindow(first, { ...query, southLat: 37.3, northLat: 38.3 }, 3)
+  assert.equal(nearby, first)
+  for (const change of [{ southLat: 37.6, northLat: 38.6 }, { westLng: 129, eastLng: 130 },
+    { zoom: 5 }, { filterFlags: 0 }, { likedIds: [] }, { likedIds: [1] }]) {
+    assert.equal(nextMapListWindow(nearby, { ...query, ...change }, 4).key, 4)
+  }
+  const personal = nextMapListWindow(first, { ...query, likedIds: [1] }, 5)
+  assert.equal(nextMapListWindow(personal, query, 6).key, 6)
+  assert.equal(nextMapListWindow(personal, { ...query, likedIds: [1] }, 7).key, 7)
+  assert.ok(!('likedIds' in personal))
+})
+
+test('desktop and mobile retain the loaded pages and rating keys without enabling stale selections', async () => {
+  for (const parent of ['desktop', 'mobile']) {
+    const { render, unmount } = mount({ parent })
+    let selected
+    const props = { entries, loadGroups: async groups => groups.map(summary), onSelect: group => { selected = group } }
+    assert.equal(render(props).footer.props.role, 'status')
+    await setImmediate()
+    render(props).footer.props.onClick()
+    render(props)
+    await setImmediate()
+    const before = render(props)
+    assert.equal(before.rows.length, 40)
+    const paused = render({ ...props, paused: true })
+    assert.deepEqual(paused.keys, before.keys)
+    assert.equal(paused.footer.props.children, '더 보기')
+    assert.equal(paused.footer.props.disabled, true)
+    paused.rows[1].onSelect()
+    assert.equal(selected, undefined)
+    const calls = []
+    const refresh = { ...props, loadGroups: (groups, signal) => new Promise(resolve => calls.push({ groups, signal, resolve })) }
+    const pending = render(refresh)
+    assert.deepEqual(pending.keys, before.keys)
+    assert.equal(pending.footer.props.children, '더 보기')
+    assert.ok(pending.rows.every(row => row.disabled))
+    pending.rows[1].onSelect()
+    assert.equal(selected, undefined)
+    await setImmediate()
+    calls[0].resolve(calls[0].groups.map(group => ({ ...summary(group), name: '갱신' })))
+    await setImmediate()
+    const partial = render(refresh)
+    assert.deepEqual(partial.keys, before.keys)
+    assert.ok(partial.rows[20].disabled)
+    partial.rows[0].onSelect()
+    assert.equal(selected.name, '갱신')
+    await setImmediate()
+    assert.equal(calls.length, 1, 'do not eagerly refresh retained pages outside the viewport')
+    partial.rows[20].onApproach()
+    partial.rows[21].onApproach()
+    render(refresh)
+    await setImmediate()
+    assert.deepEqual(calls.map(call => call.groups.length), [20, 20])
+    calls[1].resolve(calls[1].groups.map(summary))
+    await setImmediate()
+    const after = render(refresh)
+    assert.deepEqual(after.keys, before.keys)
+    assert.ok(after.rows.every(row => !row.disabled))
+    assert.equal(after.footer.props.disabled, false)
+    unmount()
+  }
+})
+
+test('a new viewport supersedes an identical pending batch, and failed, moved or removed rows cannot become active', async () => {
+  const { render, unmount } = mount()
+  const points = entries.slice(0, 3)
+  const original = { entries: points.map(entry => ({ ...entry, group: summary(entry.group) })) }
+  const first = render(original)
+  const calls = []
+  const reload = () => ({ entries: points, loadGroups: (groups, signal) =>
+    new Promise((resolve, reject) => calls.push({ groups, signal, resolve, reject })) })
+  const pending = render(reload())
+  assert.deepEqual(pending.keys, first.keys)
+  assert.ok(!pending.footer)
+  await setImmediate()
+  const latest = reload()
+  render(latest)
+  await setImmediate()
+  assert.equal(calls[0].signal.aborted, true)
+  calls[0].resolve(calls[0].groups.map(group => ({ ...summary(group), name: '이전' })))
+  calls[1].reject(new Error('offline'))
+  await setImmediate()
+  const failed = render(latest)
+  assert.equal(failed.footer.props.role, 'alert')
+  assert.match(failed.footer.props.className, /is-sticky/)
+  assert.ok(failed.rows.every(row => row.disabled))
+  assert.equal(failed.rows[0].name, '시설 1')
+  failed.footer.props.children[1].props.onClick()
+  render(latest)
+  await setImmediate()
+  calls[2].resolve(calls[2].groups.slice(0, 2).map(summary))
+  await setImmediate()
+  assert.equal(render(latest).rows.length, 2)
+  const changed = reload()
+  changed.entries = [points[0], { ...points[1], group: { ...points[1].group, id: 42 } }, points[2]]
+  const retained = render(changed)
+  assert.deepEqual(retained.keys, [first.keys[0]])
+  assert.ok(!retained.footer)
+  unmount()
+})
+
+test('a paused list with coordinates only does not claim it is loading or empty after a failed map read', async () => {
+  for (const parent of ['desktop', 'mobile']) {
+    const { render, unmount } = mount({ parent })
+    let calls = 0
+    const props = { entries, loadGroups: async groups => { calls++; return groups.map(summary) } }
+    const paused = render({ ...props, paused: true })
+    assert.equal(paused.rows.length, 0)
+    assert.ok(!paused.footer)
+    await setImmediate()
+    assert.equal(calls, 0)
+    assert.equal(render(props).footer.props.role, 'status')
+    await setImmediate()
+    assert.equal(render(props).rows.length, 20)
+    assert.equal(calls, 1)
+    unmount()
+  }
+})
+
+test('both mobile controls prevent opening an unavailable list without trapping an already open sheet', () => {
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  assert.match(app, /const mobileListButtonDisabled = !isMobileAreaListVisible && \(!result \|\| isLoading \|\| areaFailed\)/)
+  assert.equal(app.match(/disabled=\{mobileListButtonDisabled\}/g)?.length, 2)
+})
 
 test('mobile and desktop load only the next 20 sorted coordinates, once per intersection', async () => {
   for (const parent of ['mobile', 'desktop']) {
@@ -158,6 +301,7 @@ test('a failed page retries manually, localizes each coordinate group and skips 
   await setImmediate()
   const failure = render(props)
   assert.equal(failure.footer.props.role, 'alert')
+  assert.doesNotMatch(failure.footer.props.className, /is-sticky/)
   assert.equal(observers.length, 0)
   failure.footer.props.children[1].props.onClick()
   render(props)

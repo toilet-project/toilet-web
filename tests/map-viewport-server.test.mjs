@@ -87,6 +87,68 @@ test('a centered first list uses only existing bounds, preserves all points and 
   assert.deepEqual(ids(response.toilets), [...ids(near), 22])
 })
 
+test('warm viewport sanitizes only selected summaries and never returns raw cached fields', async () => {
+  const places = Array.from({ length: 25 }, (_, i) => marker(i + 1, 37.52 + i / 1000))
+  const bucket = await publicBucket(places)
+  const get = bucket.get.bind(bucket)
+  const translated = new Set()
+  bucket.get = async key => {
+    const file = await get(key)
+    if (!file) return null
+    const record = await file.json()
+    for (const item of record.data) {
+      const names = item.translations
+      Object.defineProperty(item, 'translations', { get() { translated.add(item.id); return names } })
+      item.displayGroupTranslations = { en: ' Station ', invalid: 'private', fr: { name: 'private' } }
+      item.toJSON = () => assert.fail('raw cache object escaped the whitelist')
+    }
+    return { etag: file.etag, json: async () => record }
+  }
+  const basic = await read(bucket)
+  assert.deepEqual(basic.response.toilets, [])
+  assert.equal(translated.size, 0)
+  const { response } = await read(bucket, { firstPage: 'seoul-station' })
+  assert.deepEqual(response.points, places.map(point))
+  assert.deepEqual(ids(response.toilets), ids(places.slice(5)))
+  assert.deepEqual([...translated], ids(places.slice(5)))
+  assert.deepEqual(response.toilets[0].translations.en, { name: 'English-6', roadAddress: null, jibunAddress: null })
+  assert.deepEqual(response.toilets[0].displayGroupTranslations, { en: 'Station' })
+  assert.doesNotMatch(JSON.stringify(response), /private|phoneNumber|openingHours/)
+})
+
+test('a point inside the viewport but outside its own cached cell is rejected even without a list', async () => {
+  const bucket = await publicBucket([marker(1)])
+  const get = bucket.get.bind(bucket)
+  bucket.get = async key => {
+    const file = await get(key)
+    if (!file) return null
+    const record = await file.json()
+    for (const item of record.data) item.latitude = 37.58
+    return { etag: file.etag, json: async () => record }
+  }
+  await assert.rejects(read(bucket, { includeList: false }), /Invalid map cell marker/)
+})
+
+test('coordinate-only source omits summaries even when a small first page was requested', async () => {
+  const input = parseMapViewportInput({ ...query, firstPage: 'viewport-center', filterFlags: 3 })
+  const bucket = {
+    get: async () => null,
+    put: async () => assert.fail('point-only responses cannot replace full source records'),
+  }
+  const options = {
+    pointsOnly: true,
+    fetchBatch: async (cells, pointsOnly) => {
+      assert.equal(pointsOnly, true)
+      assert.deepEqual(cells, input.cells)
+      return cells.map((_, index) => index ? [] : [marker(2), marker(1), marker(3, 37.52, 127.02, 1)]
+        .map(item => ({ ...item, name: '' })))
+    },
+  }
+  const { source, response } = await readMapViewport(bucket, input, async () => assert.fail('unexpected cell read'), options)
+  assert.equal(source, 'points')
+  assert.deepEqual(response, { points: [point(marker(1)), point(marker(2))], toilets: [] })
+})
+
 test('points contain every matching facility once, including coincident markers and inclusive boundaries', async () => {
   const bucket = await publicBucket([marker(6, 37.50001), marker(5, 37.59, 127.09), marker(4, 37.55, 127.05),
     marker(3, 37.51, 127.01), marker(2), marker(1), marker(7, 37.52, 127.02, 1), marker(8, 37.52, 127.091)])

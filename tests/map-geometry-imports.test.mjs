@@ -42,6 +42,14 @@ test('the map shell does not eagerly ship administrative boundary datasets', asy
   assert.deepEqual(files.filter(path => /^data\/regions\/(?:sido|sgg|toilet-boundary-overrides)\.json$/.test(path)), [])
 })
 
+test('home navigation keeps the map app, SDK loader and GPS outside its eager client graph', async () => {
+  for (const entry of ['src/components/HomeMapLink.tsx', 'src/components/SiteHeader.tsx']) {
+    const files = await eagerFiles(entry)
+    assert.deepEqual(files.filter(path => path.startsWith('data/regions/')
+      || /\/(App|mapProvider|mapSdkScript|kakaoMap|browserLocation|mapViewport)\.tsx?$/.test(path)), [])
+  }
+})
+
 test('the initial map bridge does not eagerly ship detail-only boundary datasets', async () => {
   const files = await eagerFiles('src/components/MapRouteBridge.tsx')
   assert.deepEqual(files.filter(path => path.startsWith('data/regions/')), [])

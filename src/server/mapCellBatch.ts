@@ -1,0 +1,92 @@
+import type { ToiletMapItemResponse } from '../api/toilets'
+import { cellBounds, cellKey, validMapBounds, type MapBounds, type MapCell } from '../lib/mapCells.ts'
+import { completeFilterMarker, MAP_FILTER_SCHEMA } from '../lib/mapFilters.ts'
+import { sanitizeMapCellOriginResponse } from './mapCellCache.ts'
+
+function batchBounds(cells: MapCell[], pointsOnly: boolean): MapBounds | null {
+  if (!Array.isArray(cells) || !cells.length || cells.length > (pointsOnly ? 16 : 6)) return null
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  const keys = new Set<string>()
+  for (const cell of cells) {
+    if (!cell || !Number.isSafeInteger(cell.x) || !Number.isSafeInteger(cell.y)) return null
+    keys.add(cellKey(cell))
+    minX = Math.min(minX, cell.x)
+    minY = Math.min(minY, cell.y)
+    maxX = Math.max(maxX, cell.x)
+    maxY = Math.max(maxY, cell.y)
+  }
+  const width = maxX - minX + 1, height = maxY - minY + 1
+  if (width > 4 || height > 4 || keys.size !== cells.length || width * height !== cells.length) return null
+  const { south, west } = cellBounds({ x: minX, y: minY })
+  const { north, east } = cellBounds({ x: maxX, y: maxY })
+  const bounds = { south, north, west, east }
+  return validMapBounds(bounds) ? bounds : null
+}
+
+export function canBatchMapCells(cells: MapCell[], pointsOnly: boolean): boolean {
+  return batchBounds(cells, pointsOnly) !== null
+}
+
+function pointMarkers(value: unknown, headers: Headers): ToiletMapItemResponse[] {
+  if (!Array.isArray(value) || headers.get('X-Map-Filter-Schema') !== String(MAP_FILTER_SCHEMA)
+    || headers.get('X-Map-Point-Count') !== String(value.length)) throw new Error('Invalid map point batch')
+  return value.map(point => {
+    if (!Array.isArray(point) || point.length !== 4) throw new Error('Invalid map point tuple')
+    const [id, latitude, longitude, filterFlags] = point
+    return { id, latitude, longitude, filterFlags, filterSchema: MAP_FILTER_SCHEMA, name: '' }
+  })
+}
+
+function namedMarkers(value: unknown): ToiletMapItemResponse[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid map marker batch')
+  const response = value as Record<string, unknown>
+  const meta = response.meta as Record<string, unknown> | undefined
+  // The API omits an empty list. Both explicit counts must still declare zero.
+  const rows = response.toilets ?? []
+  if (meta?.display_type !== 'MARKER' || meta.map_level !== 8 || !Array.isArray(rows)
+    || meta.total_count !== rows.length || meta.result_count !== rows.length
+    || (response.clusters != null && (!Array.isArray(response.clusters) || response.clusters.length)))
+    throw new Error('Incomplete map marker batch')
+  return rows
+}
+
+function splitMarkers(cells: MapCell[], markers: ToiletMapItemResponse[], pointsOnly: boolean) {
+  const parts = cells.map(cell => ({ bounds: cellBounds(cell), toilets: [] as ToiletMapItemResponse[] }))
+  const ids = new Set<number>()
+  for (const marker of markers) {
+    if (!marker || !completeFilterMarker(marker) || ids.has(marker.id)
+      || !Number.isFinite(marker.latitude) || !Number.isFinite(marker.longitude))
+      throw new Error('Invalid map batch marker')
+    ids.add(marker.id)
+    let matched = false
+    // A boundary belongs to each adjacent cell, just as in independent SQL BETWEEN queries.
+    for (const { bounds, toilets } of parts) {
+      if (marker.latitude < bounds.south || marker.latitude > bounds.north
+        || marker.longitude < bounds.west || marker.longitude > bounds.east) continue
+      toilets.push(marker)
+      matched = true
+    }
+    if (!matched) throw new Error('Map marker outside batch')
+  }
+  return parts.map(({ toilets }, index) => sanitizeMapCellOriginResponse(
+    { meta: { display_type: 'MARKER' }, toilets }, cells[index], pointsOnly))
+}
+
+export async function fetchMapCellBatch(cells: MapCell[], pointsOnly: boolean): Promise<ToiletMapItemResponse[][]> {
+  const bounds = batchBounds(cells, pointsOnly)
+  if (!bounds) throw new Error('Invalid map cell rectangle')
+  const origin = process.env.TOILET_API_ORIGIN ?? 'https://api.geupddong.com'
+  const query = new URLSearchParams({ southLat: String(bounds.south), northLat: String(bounds.north),
+    westLng: String(bounds.west), eastLng: String(bounds.east) })
+  if (!pointsOnly) {
+    query.set('zoom', '8')
+    query.set('includeList', 'false')
+  }
+  const path = pointsOnly ? '/api/v1/toilets/map-cell-points' : '/api/v1/toilets'
+  const response = await fetch(`${origin.replace(/\/$/, '')}${path}?${query}`, {
+    cache: 'no-store', signal: AbortSignal.timeout(8_000),
+  })
+  if (response.status !== 200) throw new Error(`Map batch origin HTTP ${response.status}`)
+  const value: unknown = await response.json()
+  return splitMarkers(cells, pointsOnly ? pointMarkers(value, response.headers) : namedMarkers(value), pointsOnly)
+}

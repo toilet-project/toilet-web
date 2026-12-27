@@ -68,6 +68,10 @@ test('map remains owned by a shared layout and browser-only shell', async () => 
     '../i18n/feature': { ENGLISH_UI_ENABLED: true },
     '../lib/navigationCache': { MAP_NAVIGATION_EVENT: 'map-navigation' },
     '../lib/mapProvider': { loadedNaverMapLanguage: forbidden, prepareMapSdk: forbidden },
+    '../lib/mapStartup': { importMapApp: () => {
+      appImports++
+      return Promise.resolve({ default: () => { appRenders++; return React.createElement('div', null, 'map') } })
+    } },
     '../lib/mapProviderSelection': { naverMapLanguageForLocale: forbidden, naverMapLanguageNeedsReload: forbidden },
     '../i18n/context': localeContext,
     '../i18n/messages': { message: forbidden },
@@ -86,10 +90,6 @@ test('map remains owned by a shared layout and browser-only shell', async () => 
     return module.exports
   }
   const { MapShell } = compile(await read('src/components/MapShell.tsx'), id => {
-    if (id === '../App') {
-      appImports++
-      return { __esModule: true, default: () => { appRenders++; return React.createElement('div', null, 'map') } }
-    }
     return Object.hasOwn(dependencies, id) ? dependencies[id] : require(id)
   })
   const { default: MapLayout } = compile(layout, id => {

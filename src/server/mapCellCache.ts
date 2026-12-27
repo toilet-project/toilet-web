@@ -237,10 +237,57 @@ async function readCellsConcurrently<T>(cells: MapCell[], read: (cell: MapCell, 
   return results
 }
 
-export async function readThroughMapCells(options: Omit<CellReadOptions, 'cell' | 'fetchOrigin'> & {
+type CellRangeOptions = Omit<CellReadOptions, 'cell' | 'fetchOrigin'> & {
   cells: MapCell[]; fetchOrigin?: (cell: MapCell) => Promise<ToiletMapItemResponse[]>
   validateAfterRead?: boolean
-}): Promise<CellReadResult[]> {
+  canBatch?: (cells: MapCell[]) => boolean
+  fetchRectangle?: (cells: MapCell[]) => Promise<ToiletMapItemResponse[][]>
+}
+
+// A public rectangular miss uses one origin query, only after each participating
+// cell is owned. Contention or a racing edit returns control to the usual reader.
+async function refillRectangle(options: CellRangeOptions, current: Loaded<CellRecord>[],
+  generation: number, now: () => number): Promise<CellReadResult[] | null> {
+  const { cells, bucket, fetchRectangle } = options
+  if (!fetchRectangle) return null
+  const hits = current.map(item => freshCell(item?.record, generation, now()))
+  const missing = cells.flatMap((cell, i) => hits[i] ? [] : [{ cell, i, record: current[i]?.record }])
+  if (missing.some(({ record }) => record && (record.globalRevision > generation
+    || record.state === 'loading' || record.state === 'data' && record.globalRevision === generation))) return null
+  const range = missing.map(({ cell }) => cell)
+  if (!options.canBatch?.(range)) return null
+  const leases = missing.map(({ cell, i, record }) => ({
+    key: mapCellObjectKey(cell), i, owned: null as { etag: string } | null,
+    value: { schema: SCHEMA, cell: cellKey(cell), globalRevision: generation,
+      revision: (record?.revision ?? 0) + 1, state: 'loading' as const, storedAt: now(), leaseUntil: now() + LEASE_MS },
+  }))
+  try {
+    const acquired = await Promise.allSettled(leases.map(async lease => {
+      lease.owned = await put(bucket, lease.key, lease.value, current[lease.i])
+    }))
+    if (acquired.some(result => result.status === 'rejected')) throw new Error('Map lease acquisition failed')
+    if (leases.some(lease => !lease.owned)) return null
+    const groups = await fetchRectangle(range)
+    if (!groups || groups.length !== range.length) throw new Error('Incomplete cell batch')
+    const writes = await Promise.allSettled(leases.map(async (lease, index) => {
+      const data = groups[index]
+      const { cell, globalRevision, revision } = lease.value
+      const fresh: CellRecord = { schema: SCHEMA, cell, globalRevision, revision, state: 'data', storedAt: now(), data }
+      const saved = await put(bucket, lease.key, fresh, { etag: lease.owned!.etag, record: lease.value })
+      lease.owned = null
+      if (saved) hits[lease.i] = { toilets: data, source: 'miss' }
+    }))
+    if (writes.some(result => result.status === 'rejected')) throw new Error('Map batch storage failure')
+    return hits.every(hit => hit !== null) ? hits : null
+  } finally {
+    await Promise.all(leases.map(async lease => {
+      if (lease.owned) await put(bucket, lease.key, { ...lease.value, state: 'invalidated' },
+        { etag: lease.owned.etag, record: lease.value })
+    }))
+  }
+}
+
+export async function readThroughMapCells(options: CellRangeOptions): Promise<CellReadResult[]> {
   const { bucket, cells, fetchOrigin } = options
   if (!cells.length) return []
   const acquireOrigin = createOriginGate()
@@ -259,7 +306,7 @@ export async function readThroughMapCells(options: Omit<CellReadOptions, 'cell' 
     // still needs just one final visibility check.
     const initial = options.validateAfterRead ? await readCellsConcurrently(cells, async cell => {
       const current = await loadCell(bucket, cell)
-      if (hasFreshBody(current?.record, now())) return { current }
+      if (options.fetchRectangle || hasFreshBody(current?.record, now())) return { current }
       return { result: await read(cell, current) }
     }, MAX_SOURCE_TASKS) : undefined
     if (initial && !generation) {
@@ -267,6 +314,16 @@ export async function readThroughMapCells(options: Omit<CellReadOptions, 'cell' 
       const at = now()
       const hits = initial.map(item => freshCell(item.current?.record, globalRevision, at))
       if (hits.every(hit => hit !== null)) return hits
+      if (options.fetchRectangle && attempt === 0 && options.canBatch?.(cells.filter((_, i) => !hits[i]))) {
+        const batch = await refillRectangle(options, initial.map(item => item.current ?? null), globalRevision, now)
+        if (batch) {
+          const final = await loadGlobal(bucket)
+          if (final && !final.record) throw new Error('Invalid map cell generation')
+          if ((final?.record?.revision ?? 0) === globalRevision) return batch
+        }
+        // The original etags predate our conditional writes or a competing lease.
+        continue
+      }
     }
     const results = await readCellsConcurrently(cells, async (cell, index) =>
       initial?.[index].result ?? read(cell, initial?.[index].current), initial ? MAX_SOURCE_TASKS : MAX_ORIGIN_READS)

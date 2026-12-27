@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { HomeMapLink } from './HomeMapLink'
 import type { Locale } from '../i18n/locale'
 import { message } from '../i18n/messages'
 import { homeCopy, homeStructuredData } from '../i18n/pageSeo'
@@ -48,16 +48,16 @@ export function HomePage({ locale }: { locale: Locale }) {
             </div>
             <img className={styles.art} src="/home-map.svg" width="560" height="416" alt="" />
             <div className={styles.find}>
-              <Link href={map + '?nearby=1'} prefetch={false} className={styles.nearby}>
+              <HomeMapLink href={map + '?nearby=1'} className={styles.nearby}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
                   <path d="M12 1v3m0 16v3M1 12h3m16 0h3" />
                 </svg>
                 {actions[locale].nearby}
-              </Link>
-              <Link href={map} prefetch={false} className={styles.mapLink}>
+              </HomeMapLink>
+              <HomeMapLink href={map} className={styles.mapLink}>
                 <HeaderIcon name="regions" />{message(locale, 'map.title')}<Chevron />
-              </Link>
+              </HomeMapLink>
             </div>
           </div>
         </section>

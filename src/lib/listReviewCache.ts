@@ -1,7 +1,7 @@
 import type { ListReviewSummary, ReviewSummary } from './reviewApi'
 
 type Row = ListReviewSummary | null
-type Listener = (value: Row) => void
+type Listener = (value: Row, pending?: boolean) => void
 type Batch = (ids: number[]) => Promise<Map<number, ListReviewSummary> | null>
 type Single = { onlyRows: boolean; promise: Promise<ReviewSummary> }
 export const REVIEW_SUMMARY_BATCH_SIZE = 20
@@ -119,7 +119,9 @@ export function createListReviewCache(load: (id: number) => Promise<ReviewSummar
     listeners.set(id, subscribers)
     subscribers.add(listener)
     const value = read(id)
-    listener(value ?? null)
+    // A pending lookup is not a deletion. A still-mounted row can retain its
+    // rating until the refreshed aggregate (including an explicit null) arrives.
+    listener(value ?? null, value === undefined)
     if (value === undefined && !pending.has(id) && !fetching.has(id)) {
       waiting.add(id)
       schedule()

@@ -38,6 +38,23 @@ test('expired results refresh and failed reads are not cached as zero reviews', 
 })
 
 const row = { count: 2, rating: 4, averageRating: 4 }
+test('a visible row keeps its rating on a pending refresh but clears it on an explicit empty result', async t => {
+  const flush = enableFrames(t)
+  let now = 0, shown
+  const cache = createListReviewCache(async () => value, () => now, async () => new Map())
+  const observe = () => cache.watch(1, (item, pending) => { if (!pending) shown = item })
+  const stop = observe()
+  await flush()
+  assert.equal(shown, value)
+  stop()
+  now = 60_001
+  observe()
+  cache.watch(2, () => {})
+  assert.equal(shown, value)
+  await flush()
+  assert.equal(shown, null)
+})
+
 function enableFrames(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   return async () => { t.mock.timers.tick(16); await tick() }

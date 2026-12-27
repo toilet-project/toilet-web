@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { transpileModule, ModuleKind, JsxEmit } from 'typescript'
 import { localizedPublicPath } from '../src/i18n/routes.ts'
 import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
+import { kakaoSdkUrl } from '../src/lib/kakaoSdkUrl.ts'
 
 const require = createRequire(import.meta.url)
 const sources = {
@@ -71,6 +72,65 @@ test('the map link keeps the current language without prefetching map resources'
   }
 })
 
+test('home map actions wait for actual client navigation and preserve locale and nearby intent', async () => {
+  const source = await readFile(new URL('../src/components/HomeMapLink.tsx', import.meta.url), 'utf8')
+  const { outputText } = transpileModule(source, {
+    compilerOptions: { module: ModuleKind.CommonJS, jsx: JsxEmit.ReactJSX },
+  })
+  for (const locale of SUPPORTED_LOCALES) {
+    const starts = []
+    const start = () => starts.push(locale)
+    const render = mount('PrimaryNavigation', locale, '/map')
+    const desktop = render({ active: undefined, onMapNavigate: start })
+    const load = id => {
+      if (id === 'next/link') return () => null
+      if (id === '../i18n/context') return { useLocale: () => locale }
+      if (id === '../lib/mapStartup') return { startMapNavigation: next => starts.push(next) }
+      return require(id)
+    }
+    const module = {}
+    new Function('require', 'exports', outputText)(load, module)
+    const links = ['', '?nearby=1'].map(query => {
+      const href = localizedPublicPath('/map', locale) + query
+      const { props } = module.HomeMapLink({ href, className: 'action', children: 'Map' })
+      assert.equal(props.href, href)
+      return props
+    })
+    assert.deepEqual(starts, [])
+    for (const link of [desktop, ...links]) {
+      assert.equal(link.prefetch, false)
+      for (const event of ['onClick', 'onTouchStart', 'onFocus', 'onMouseEnter']) assert.equal(link[event], undefined)
+      link.onNavigate()
+    }
+    assert.deepEqual(starts, [locale, locale, locale])
+  }
+})
+
+test('map navigation starts only the app import and localized SDK resource hints, without mounting', async () => {
+  const source = await readFile(new URL('../src/lib/mapStartup.ts', import.meta.url), 'utf8')
+  const { outputText } = transpileModule(source, { compilerOptions: { module: ModuleKind.CommonJS } })
+  for (const locale of SUPPORTED_LOCALES) {
+    const calls = []
+    const load = id => {
+      if (id === 'react-dom') return { preconnect: origin => calls.push(origin), preload: url => calls.push(url) }
+      if (id === './kakaoSdkUrl') return { kakaoSdkUrl }
+      if (id === '../App') {
+        calls.push('app')
+        return { default: () => assert.fail('app cannot mount while routing') }
+      }
+      assert.fail('unexpected eager import ' + id)
+    }
+    const module = {}
+    new Function('require', 'exports', 'process', outputText)(load, module, { env: { NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY: 'test' } })
+    assert.deepEqual(calls, [])
+    assert.equal(module.startMapNavigation(locale), undefined)
+    await Promise.resolve()
+    assert.deepEqual(calls, locale === 'ko'
+      ? ['https://dapi.kakao.com', 'https://t1.daumcdn.net', kakaoSdkUrl('test'), 'app']
+      : ['https://oapi.map.naver.com', 'app'])
+  }
+})
+
 test('shared header separates the brand from localized map search, notification and account links', async () => {
   const source = await readFile(new URL('../src/components/SiteHeader.tsx', import.meta.url), 'utf8')
   const { outputText } = transpileModule(source, {
@@ -78,11 +138,13 @@ test('shared header separates the brand from localized map search, notification 
   })
   for (const locale of SUPPORTED_LOCALES) {
     const links = []
+    const starts = []
     const load = id => {
       if (id === 'next/link') return props => { links.push(props); return null }
       if (id === 'next/navigation') return { useRouter: () => ({}) }
       if (id === '../i18n/context') return { useLocale: () => locale, useMessages: () => key => key }
       if (id === '../i18n/routes') return { localizedPublicPath }
+      if (id === '../lib/mapStartup') return { startMapNavigation: next => starts.push(next) }
       if (id === './regions/regionText') return { regionText: () => ({ search: 'Search' }) }
       if (id.startsWith('.')) return new Proxy({}, { get: () => () => null })
       return require(id)
@@ -97,6 +159,12 @@ test('shared header separates the brand from localized map search, notification 
     for (const href of [map, `${map}?tab=notifications`, `${map}?tab=account`, localizedPublicPath('/regions', locale)]) {
       assert.equal(links.find(link => link.href === href)?.prefetch, false, href)
     }
+    assert.equal(links.find(link => link.href === map).onNavigate, undefined)
+    links.length = 0
+    renderToStaticMarkup(createElement(header.SiteHeader, { path: '/' }))
+    assert.deepEqual(starts, [])
+    links.find(link => link.href === map).onNavigate()
+    assert.deepEqual(starts, [locale])
   }
 })
 

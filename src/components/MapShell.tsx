@@ -16,6 +16,7 @@ import { useLocale } from '../i18n/context'
 import { message } from '../i18n/messages'
 import { beginMapTiming, markMapTiming } from '../lib/mapTiming'
 import { createClientModuleLoader } from '../lib/clientModuleLoader'
+import { importMapApp } from '../lib/mapStartup'
 
 markMapTiming('shell-evaluated')
 
@@ -26,7 +27,7 @@ const noServerTestHash = () => ''
 // already downloaded map chunk while keeping the existing startup shell.
 const loadMapApp = createClientModuleLoader(() => {
   const done = beginMapTiming('app-import')
-  return import('../App').finally(done)
+  return importMapApp().finally(done)
 })
 // The document has already requested the map. Start its independent chunks as
 // soon as the shell evaluates, before React hydration and route registration.

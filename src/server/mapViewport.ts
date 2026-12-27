@@ -3,8 +3,8 @@ import { cellBounds, cellsForBounds, type MapBounds, type MapCell } from '../lib
 import { filterMapMarkers, parseMapFilterInput, type MapFilterInput } from '../lib/mapFilters.ts'
 import { MAP_LIST_PAGE_SIZE } from '../lib/mapViewport.ts'
 import { orderMapListByDistance, SEOUL_STATION, type InitialPageHint } from '../lib/mapListOrder.ts'
-import { readMapSourceCells } from './mapSourceCells.ts'
-import type { fetchMapCellOrigin } from './mapCellCache.ts'
+import { readMapSourceRecords, type MapSourceReadOptions } from './mapSourceCells.ts'
+import { sanitizeMapCellOriginResponse, type fetchMapCellOrigin } from './mapCellCache.ts'
 import type { R2BucketLike } from './sharedToiletCache'
 
 type ViewportPoint = [id: number, latitude: number, longitude: number]
@@ -94,17 +94,39 @@ function selectGroups(markers: ToiletMapItemResponse[], groups: Map<string, numb
   })
 }
 
-export async function readMapViewport(bucket: R2BucketLike, input: ViewportInput, readOrigin?: typeof fetchMapCellOrigin): Promise<{
+export async function readMapViewport(bucket: R2BucketLike, input: ViewportInput,
+  readOrigin?: typeof fetchMapCellOrigin, options?: MapSourceReadOptions): Promise<{
   response: ViewportResponse; source: string; originReads: number
 }> {
   if (input.likedIds?.length === 0) return { response: { points: [], toilets: [] }, source: 'empty', originReads: 0 }
-  const { response, source, originReads } = await readMapSourceCells(bucket, input.cells, marker =>
-    input.groups ? input.groups.has(coordinateKey(marker.latitude, marker.longitude))
-      : contains(input.bounds, marker.latitude, marker.longitude), !input.includeList && !input.groups, readOrigin)
-  const markers = filterMapMarkers(response.cells.flatMap(cell => cell.toilets), input).toilets
-  if (input.groups)
-    return { response: { points: [], toilets: selectGroups(markers, input.groups) }, source, originReads }
-  const points = markers.map(({ id, latitude, longitude }): ViewportPoint => [id, latitude, longitude])
-  const toilets = initialSummaries(markers, input)
+  const { results, source, originReads } = await readMapSourceRecords(bucket, input.cells, readOrigin, options)
+  const candidates: ToiletMapItemResponse[] = []
+  const sourceCells = source !== 'points' && (input.includeList || input.groups)
+    ? new Map<ToiletMapItemResponse, MapCell>() : null
+  for (const [index, result] of results.entries()) {
+    const cell = input.cells[index]
+    const bounds = cellBounds(cell)
+    for (const marker of result.toilets) {
+      const { id, latitude, longitude } = marker
+      if (!contains(input.bounds, latitude, longitude)) continue
+      // A marker in the viewport may still be outside its own source cell.
+      if (!Number.isSafeInteger(id) || id < 1 || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+        || !contains(bounds, latitude, longitude)) throw new Error('Invalid map cell marker')
+      if (input.groups && !input.groups.has(coordinateKey(latitude, longitude))) continue
+      candidates.push(marker)
+      sourceCells?.set(marker, cell)
+    }
+  }
+  const markers = filterMapMarkers(candidates, input).toilets
+  const points = input.groups && source !== 'points' ? []
+    : markers.map(({ id, latitude, longitude }): ViewportPoint => [id, latitude, longitude])
+  if (!sourceCells) return { response: { points, toilets: [] }, source, originReads }
+
+  // Select on coordinates and IDs first. Only materialize public names and
+  // translations for rows leaving the Worker, never return raw cache records.
+  const selected = input.groups ? selectGroups(markers, input.groups) : initialSummaries(markers, input)
+  const toilets = selected.map(marker => sanitizeMapCellOriginResponse(
+    { meta: { display_type: 'MARKER' }, toilets: [marker] }, sourceCells.get(marker)!,
+  )[0])
   return { response: { points, toilets }, source, originReads }
 }
