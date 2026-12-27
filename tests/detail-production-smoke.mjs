@@ -110,10 +110,14 @@ try {
   assert.equal(home.status, 200)
   const homeHtml = await home.text()
   assert.match(homeHtml, /<h1[^>]*>내 주변 화장실 찾기<\/h1>/, 'home heading remains in server HTML')
-  assert.match(homeHtml, /<form[^>]*action="\/map"/)
+  assert.doesNotMatch(homeHtml, /<form[^>]*action="\/map"|<input[^>]*name="q"/,
+    'Enter before hydration or with no candidate must never submit a map navigation')
   assert.match(homeHtml, /<header class="site-topbar">/)
   assert.match(homeHtml, /class="mobile-navigation site-mobile-nav"/)
-  assert.equal((homeHtml.match(/<input[^>]*name="q"/g) ?? []).length, 1)
+  const searchFields = homeHtml.match(/<input[^>]*id="region-site-search"[^>]*>/g) ?? []
+  assert.equal(searchFields.length, 1)
+  assert.match(searchFields[0], /role="combobox"/)
+  assert.match(searchFields[0], /aria-expanded="false"/)
   assert.match(homeHtml, /href="\/map\?nearby=1"/)
   assert.match(homeHtml, /<script type="application\/ld\+json">/)
   assert.ok((homeHtml.match(/<a [^>]*href="\/regions\/[^"]+"/g) ?? []).length >= 16)
