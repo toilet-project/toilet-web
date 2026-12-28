@@ -9,6 +9,10 @@ import type { R2BucketLike } from './sharedToiletCache'
 type ViewportPoint = [id: number, latitude: number, longitude: number]
 type ViewportInput = MapFilterInput & { cells: MapCell[]; groups?: Map<string, number>; firstPage?: InitialPageHint | 'nearby' }
 type ViewportResponse = { points: ViewportPoint[]; toilets: ToiletMapItemResponse[] }
+// A rounded home centre can be hundreds of metres from the device. The
+// actual closest three included centre ranks 22 and 23 in dense districts.
+// Bound the extra names and leave normal map pages at their original size.
+const HOME_NAME_GROUPS = 32
 const inputFields = new Set(['southLat', 'northLat', 'westLng', 'eastLng', 'zoom', 'includeList', 'filterFlags', 'likedIds', 'groups', 'firstPage'])
 
 function coordinateKey(latitude: number, longitude: number) { return `${latitude}:${longitude}` }
@@ -74,12 +78,13 @@ function initialSummaries(markers: ToiletMapItemResponse[], input: ViewportInput
   // Keep the same stable ID tie-breaker and all co-located facilities. The
   // client receives summaries in marker order even when distance order differs.
   const nearest = new Set<string>()
+  const limit = input.firstPage === 'nearby' ? HOME_NAME_GROUPS : MAP_LIST_PAGE_SIZE
   const { south, north, west, east } = input.bounds
   const reference = input.firstPage === 'seoul-station' ? SEOUL_STATION
     : { latitude: (south + north) / 2, longitude: (west + east) / 2 }
   for (const { group } of orderMapListByDistance(markers, reference)) {
     nearest.add(coordinateKey(group.latitude, group.longitude))
-    if (nearest.size === MAP_LIST_PAGE_SIZE) break
+    if (nearest.size === limit) break
   }
   return markers.filter(marker => nearest.has(coordinateKey(marker.latitude, marker.longitude)))
 }
