@@ -9,6 +9,7 @@ import { BrandWordmark } from './BrandWordmark'
 import { ENGLISH_UI_ENABLED } from '../i18n/feature'
 import { HeaderLogin } from './HeaderLogin'
 import { HeaderIcon } from './HeaderIcon'
+import { MobileHomeLink } from './MobileHomeLink'
 import { SiteFooter } from './SiteFooter'
 import { regionText } from './regions/regionText'
 
@@ -48,6 +49,7 @@ export function MapStartup({ locale }: { locale: Locale }) {
     <section className="map-section" aria-label={t('map.title')}><MapLoadingState locale={locale} /></section>
     <SiteFooter />
     <nav className="mobile-navigation map-startup-navigation" aria-label={t('nav.main')}>
+      <MobileHomeLink locale={locale} />
       <a href={map} aria-current="page"><span className="mobile-nav-icon"><HeaderIcon name="map" /></span><span>{t('nav.map')}</span></a>
       <a href={regions}><span className="mobile-nav-icon"><HeaderIcon name="regions" /></span><span>{t('nav.community')}</span></a>
       <button type="button" disabled><span className="mobile-nav-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8M10 21h4" /></svg></span><span>{t('nav.notifications')}</span></button>

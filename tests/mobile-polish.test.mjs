@@ -164,6 +164,7 @@ test('the former community tab opens the localized region atlas', async () => {
 
 test('compact navigation retains readable labels, touch targets and safe-area padding', async () => {
   const nav = await source('../src/components/site-chrome.css')
+  assert.match(nav, /\.mobile-navigation\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/)
   assert.match(nav, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*min-height: 52px/)
   assert.match(nav, /max\(2px, env\(safe-area-inset-bottom\)\)/)
   assert.match(nav, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*font-size: 11px/)

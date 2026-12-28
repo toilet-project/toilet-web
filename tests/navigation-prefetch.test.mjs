@@ -32,6 +32,7 @@ function mount(name, locale = 'ko', destination = '/regions') {
     if (id === '../i18n/context') return { useLocale: () => locale, useMessages: () => key => key }
     if (id === '../i18n/routes') return { localizedPublicPath }
     if (id === './HeaderIcon') return { HeaderIcon: () => null }
+    if (id === './MobileHomeLink') return { MobileHomeLink: () => null }
     if (id === './regions/regionText') return { regionText: () => ({ regions: 'Regions' }) }
     return require(id)
   }

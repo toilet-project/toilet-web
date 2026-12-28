@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isLocale, type Locale } from '../i18n/locale.ts'
 
 type Statement = {
   bind(...values: (number | string)[]): Statement
@@ -15,6 +16,19 @@ const summary = 'SELECT announcement_id AS id, title, published_at AS publishedA
 const counted = summary + ', coalesce(view_count, 0) AS viewCount'
 const withViews = ' LEFT JOIN announcement_views USING (announcement_id)'
 const newest = ' ORDER BY published_at DESC, announcement_id DESC'
+
+// Resolve the displayed title and body together, before applying search or pagination.
+// The default feed keeps its indexed query without a translation lookup.
+function localizedSource(locale: Locale) {
+  if (locale === 'ko') return { table: 'announcement', params: [] as string[] }
+  return {
+    table: `(SELECT a.announcement_id, a.visible, a.published_at,
+      coalesce(t.title, a.title) AS title, coalesce(t.content, a.content) AS content
+      FROM announcement a LEFT JOIN announcement_translation t
+      ON t.announcement_id = a.announcement_id AND t.locale = ?)`,
+    params: [locale],
+  }
+}
 
 function validDay(day: string) {
   if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(day)) return false
@@ -37,10 +51,11 @@ function searchFilters(params: URLSearchParams) {
   return { page: Number(page), size: Number(size), q, from, to, sort }
 }
 
-async function search(db: AnnouncementPreviewDb, filters: NonNullable<ReturnType<typeof searchFilters>>) {
+async function search(db: AnnouncementPreviewDb, filters: NonNullable<ReturnType<typeof searchFilters>>, locale: Locale) {
   const { page, size, q, from, to } = filters
-  const values: (string | number)[] = []
-  let where = visible
+  const { table, params } = localizedSource(locale)
+  const values: (string | number)[] = [...params]
+  let where = ' FROM ' + table + published
   if (q) {
     where += ' AND (instr(lower(title), lower(?)) > 0 OR instr(lower(content), lower(?)) > 0)'
     values.push(q, q)
@@ -131,7 +146,11 @@ export async function previewAnnouncements(request: Request, indexable: string |
   const view = !!path?.[2]
   if (indexable !== 'false' || url.origin !== 'https://preview.geupddong.com' ||
       request.method !== (view ? 'POST' : 'GET') || !path || (view && path[1] === 'search') ||
-      (path[1] && path[1] !== 'search' && url.search)) return missing()
+      (view && url.search)) return missing()
+  const locale = url.searchParams.get('locale') ?? 'ko'
+  if (!isLocale(locale) || url.searchParams.getAll('locale').length > 1) return new Response(null, { status: 400, headers })
+  url.searchParams.delete('locale')
+  if (path[1] && path[1] !== 'search' && url.search) return missing()
   if (!path[1] && url.search && !/^\?size=/.test(url.search)) return missing()
   if (!path[1] && url.search && !/^\?size=([1-9]|1\d|20)$/.test(url.search)) return new Response(null, { status: 400, headers })
   const filters = path[1] === 'search' ? searchFilters(url.searchParams) : undefined
@@ -146,10 +165,13 @@ export async function previewAnnouncements(request: Request, indexable: string |
     if (id !== null && session) {
       return (await recordView(db, id, session)) ? new Response(null, { status: 204, headers }) : missing()
     }
-    if (filters) return Response.json(await search(db, filters), { headers })
+    if (filters) return Response.json(await search(db, filters, locale), { headers })
+    const { table, params } = localizedSource(locale)
     const { results } = id === null
-      ? await db.prepare(summary + visible + newest + ' LIMIT ?').bind(Number(url.searchParams.get('size') ?? 20)).all()
-      : await db.prepare(counted + ', content FROM announcement' + withViews + published + ' AND announcement_id = ?').bind(id).all()
+      ? await db.prepare(summary + ' FROM ' + table + published + newest + ' LIMIT ?')
+          .bind(...params, Number(url.searchParams.get('size') ?? 20)).all()
+      : await db.prepare(counted + ', content FROM ' + table + withViews + published + ' AND announcement_id = ?')
+          .bind(...params, id).all()
     if (id !== null && !results.length) return missing()
     return Response.json(id === null ? results : results[0], { headers })
   } catch {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { loadAnnouncements } from '../api/announcements'
 import { useLocale, useMessages } from '../i18n/context'
@@ -13,9 +13,10 @@ import list from './HomeList.module.css'
 import styles from './HomeAnnouncements.module.css'
 
 export function HomeAnnouncements() {
-  const copy = homeCards[useLocale()], t = useMessages()
+  const locale = useLocale(), copy = homeCards[locale], t = useMessages()
   const [opened, setOpened] = useState<{ item: Announcement | null } | null>(null)
-  const { data, error, retry } = useCard(loadAnnouncements)
+  const read = useCallback((signal: AbortSignal) => loadAnnouncements(locale, signal), [locale])
+  const { data, error, retry } = useCard(read)
   return <article id="home-announcements" aria-labelledby="announcements-title" className={`${styles.card} ${list.list}`} aria-busy={!data && !error}>
     <header className={styles.header}>
       <h2 id="announcements-title">

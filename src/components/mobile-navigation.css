@@ -57,7 +57,7 @@
   .mobile-community-notice { position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 12px; background: #25392d; color: #fff; box-shadow: 0 4px 16px rgb(20 40 28 / 18%); font-size: 13px; line-height: 1.4; pointer-events: none; }
   .mobile-community-notice:empty { padding: 0; box-shadow: none; }
   .mobile-navigation b { position: absolute; top: 2px; left: calc(50% + 8px); padding: 2px 5px; border: 2px solid #fff; border-radius: 12px; background: #e85e36; color: #fff; font-size: 9px; }
-  .mobile-navigation button:focus-visible, .mobile-page button:focus-visible, .mobile-page a:focus-visible { outline: 3px solid #81b995; outline-offset: 2px; }
+  .mobile-page button:focus-visible, .mobile-page a:focus-visible { outline: 3px solid #81b995; outline-offset: 2px; }
   .mobile-page { position: absolute; inset: 0; display: block; z-index: 8; overflow-y: auto; overscroll-behavior: contain; padding: 24px 24px 28px; background: #fff; color: #25392d; }
   .mobile-page-heading { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
   .mobile-page-heading h1 { margin: 0; font-size: 24px; font-weight: 750; letter-spacing: -.8px; }

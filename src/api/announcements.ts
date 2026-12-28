@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n/locale'
 import { createApiUrl } from '../config/api'
 import { announcementQuery, decodeAnnouncement, decodeAnnouncementPage, decodeAnnouncements, homeNoticeCount, type NoticeFilters } from '../lib/announcements'
 
@@ -6,8 +7,9 @@ function endpoint(suffix: string) {
   return location.origin === 'https://preview.geupddong.com' ? path : createApiUrl(path)
 }
 
-async function read(signal: AbortSignal, suffix = '') {
-  return fetch(endpoint(suffix), { credentials: 'omit', cache: 'no-store', signal })
+async function read(signal: AbortSignal, locale: Locale, suffix: string) {
+  const language = locale === 'ko' ? '' : (suffix.includes('?') ? '&' : '?') + 'locale=' + locale
+  return fetch(endpoint(suffix + language), { credentials: 'omit', cache: 'no-store', signal })
 }
 
 async function json(response: Response): Promise<unknown> {
@@ -15,18 +17,18 @@ async function json(response: Response): Promise<unknown> {
   return response.json()
 }
 
-export async function loadAnnouncements(signal: AbortSignal) {
-  const response = await read(signal, '?size=' + homeNoticeCount)
+export async function loadAnnouncements(locale: Locale, signal: AbortSignal) {
+  const response = await read(signal, locale, '?size=' + homeNoticeCount)
   return decodeAnnouncements(await json(response))
 }
 
-export async function searchAnnouncements(filters: NoticeFilters, page: number, signal: AbortSignal) {
-  const response = await read(signal, '/search?' + announcementQuery(filters, page))
+export async function searchAnnouncements(filters: NoticeFilters, page: number, locale: Locale, signal: AbortSignal) {
+  const response = await read(signal, locale, '/search?' + announcementQuery(filters, page))
   return decodeAnnouncementPage(await json(response), page, filters.sort)
 }
 
-export async function loadAnnouncement(id: number, signal: AbortSignal) {
-  const response = await read(signal, '/' + id)
+export async function loadAnnouncement(id: number, locale: Locale, signal: AbortSignal) {
+  const response = await read(signal, locale, '/' + id)
   return response.status === 404 ? null : decodeAnnouncement(await json(response), id)
 }
 

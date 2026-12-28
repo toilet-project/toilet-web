@@ -1,4 +1,5 @@
 -- Only for geupddong-announcements-preview. The API manages production with Flyway.
+-- Apply preview-announcement-locales.sql afterwards to seed the translated home guide.
 CREATE TABLE IF NOT EXISTS announcement (
   announcement_id INTEGER PRIMARY KEY,
   title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 100),
@@ -8,6 +9,14 @@ CREATE TABLE IF NOT EXISTS announcement (
   CHECK (visible = 0 OR published_at IS NOT NULL)
 );
 CREATE INDEX IF NOT EXISTS idx_announcement_public ON announcement(visible, published_at, announcement_id);
+CREATE TABLE IF NOT EXISTS announcement_translation (
+  announcement_id INTEGER NOT NULL REFERENCES announcement(announcement_id) ON DELETE CASCADE,
+  locale TEXT NOT NULL CHECK (locale IN ('en','ja','zh-CN','zh-TW','zh-HK')),
+  title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 100),
+  content TEXT NOT NULL CHECK (length(content) BETWEEN 1 AND 5000),
+  image_alt TEXT CHECK (image_alt IS NULL OR length(image_alt) BETWEEN 1 AND 100),
+  PRIMARY KEY (announcement_id, locale)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS announcement_views (
   announcement_id INTEGER PRIMARY KEY REFERENCES announcement(announcement_id) ON DELETE CASCADE,
   view_count INTEGER NOT NULL CHECK (view_count >= 0)

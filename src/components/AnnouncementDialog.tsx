@@ -135,7 +135,7 @@ type Selection = Announcement | 'first' | 'last' | null
 type Props = { initial: Announcement | null; close: (refresh: boolean) => void }
 
 export default function AnnouncementDialog({ initial, close }: Props) {
-  const copy = homeCards[useLocale()], t = useMessages()
+  const locale = useLocale(), copy = homeCards[locale], t = useMessages()
   const ref = useHomeDialog()
   const [filters, setFilters] = useState(blank)
   const [page, setPage] = useState(0)
@@ -156,7 +156,7 @@ export default function AnnouncementDialog({ initial, close }: Props) {
     return () => match.removeEventListener('change', update)
   }, [])
 
-  const readPage = useCallback((signal: AbortSignal) => searchAnnouncements(filters, page, signal), [filters, page])
+  const readPage = useCallback((signal: AbortSignal) => searchAnnouncements(filters, page, locale, signal), [filters, page, locale])
   const list = useCard(readPage)
   const result = list.data
   const reading = wide || selected !== null
@@ -164,7 +164,7 @@ export default function AnnouncementDialog({ initial, close }: Props) {
   const item = typeof selected === 'string' ? result?.items.at(selected === 'first' ? 0 : -1)
     : selected ?? (wide ? result?.items[0] : undefined)
   const id = item?.id
-  const read = useMemo(() => id ? (signal: AbortSignal) => loadAnnouncement(id, signal) : null, [id])
+  const read = useMemo(() => id ? (signal: AbortSignal) => loadAnnouncement(id, locale, signal) : null, [id, locale])
   const { data, error, retry } = useCard(read)
   const stale = !!item && (data === null || (!!data && (data.title !== item.title || data.publishedAt !== item.publishedAt)))
   const empty = !item && result?.items.length === 0
