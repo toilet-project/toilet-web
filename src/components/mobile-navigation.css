@@ -1,4 +1,4 @@
-.mobile-navigation, .mobile-header-actions, .mobile-page { display: none; }
+.mobile-header-actions, .mobile-page { display: none; }
 .toilet-share-trigger { position:relative; display:grid; flex:none; place-items:center; width:32px; height:32px; padding:0; border:0; border-radius:8px; background:transparent; color:#556158; cursor:pointer; }
 .toilet-share-trigger::before { position:absolute; inset:-6px; content:''; }
 .toilet-share-trigger[aria-expanded=true] { background:#edf5ef; color:#17683a; }
