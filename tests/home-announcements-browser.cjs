@@ -4,7 +4,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright')
 const origin = process.env.REVIEW_PREVIEW_ORIGIN || 'http://127.0.0.1:4195'
 assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/)
 
-const post = { id: 1, title: '새로운 홈 화면 안내', publishedAt: '2026-12-28T09:00:00+09:00', viewCount: 3 }
+const post = { id: 1, title: '[업데이트]26.12.28 신규 기능 추가 및 새로운 홈 화면 안내', publishedAt: '2026-12-28T09:00:00+09:00', viewCount: 3 }
 const content = '가까운 화장실을 찾아보세요.\n\n'.repeat(40) + '![홈 화면](/notices/home-20261228/nearest.png)'
 const headers = {
   'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true',
@@ -45,7 +45,7 @@ async function checkSelection(page, target) {
 
 async function verify(browser, mobile) {
   const context = await browser.newContext({
-    viewport: { width: mobile ? 390 : 1440, height: 844 }, locale: 'ko-KR',
+    viewport: { width: mobile ? 320 : 1440, height: 844 }, locale: 'ko-KR',
     isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block', reducedMotion: 'reduce'
   })
   await context.route('**/*', mock)
@@ -81,9 +81,14 @@ async function verify(browser, mobile) {
   }))), false)
   await checkEvents(image)
   assert.equal(await sticky.isVisible(), false)
+  const readerWidth = await article.evaluate(el => el.clientWidth)
   await article.evaluate(el => el.scrollTop = el.scrollHeight)
   await sticky.waitFor({ state: 'visible' })
   assert.equal(await sticky.textContent(), post.title)
+  assert.equal(await article.evaluate(el => el.clientWidth), readerWidth)
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth))
+  assert.ok(await dialog.locator('header > button:last-child').evaluate(el =>
+    el.getBoundingClientRect().right <= el.closest('dialog').getBoundingClientRect().right))
   await article.evaluate(el => el.scrollTop = 0)
   await sticky.waitFor({ state: 'hidden' })
   await context.close()
