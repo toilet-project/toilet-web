@@ -91,13 +91,26 @@ function Filters({ value, apply }: { value: NoticeFilters; apply: (filters: Noti
 }
 
 function Body({ notice }: { notice: NoticeDetail }) {
+  const sections: ReturnType<typeof noticeBlocks>[] = []
+  for (const block of noticeBlocks(notice.content)) {
+    if (!sections.length || block.type === 'heading') sections.push([])
+    sections[sections.length - 1].push(block)
+  }
   return <div className={styles.content}>
     {notice.image && <img className={styles.attachment} src={notice.image.src} alt={notice.image.alt} />}
-    {noticeBlocks(notice.content).map((block, index) => {
-      if (block.type === 'heading') return <h3 key={index}>{block.text}</h3>
-      if (block.type === 'map') return <img key={index} className={styles.mapArt} src="/home-map.svg"
-        width="560" height="416" alt={block.text} />
-      return <p key={index}>{block.text}</p>
+    {sections.map((section, index) => {
+      const last = section.at(-1)
+      const card = last?.type === 'screenshot' && last.height > last.width * 0.8 && section.length > 1
+      const blocks = section.map((block, i) => {
+        if (block.type === 'heading') return <h3 key={i}>{block.text}</h3>
+        if (block.type === 'screenshot') return <img key={i} className={styles.screenshot}
+          src={block.src} alt={block.text} width={block.width / 2} height={block.height / 2}
+          loading="lazy" decoding="async" />
+        return <p key={i}>{block.text}</p>
+      })
+      return <div key={index} className={styles.section} data-card={card}>
+        {card ? <><div className={styles.copy}>{blocks.slice(0, -1)}</div>{blocks.at(-1)}</> : blocks}
+      </div>
     })}
   </div>
 }

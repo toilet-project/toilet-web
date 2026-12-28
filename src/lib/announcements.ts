@@ -77,14 +77,24 @@ export function decodeAnnouncement(data: unknown, expectedId: number): NoticeDet
   return { ...item, content, image: { src, alt } }
 }
 
+// Only bundled screenshots can be referenced from the launch article.
+const screenshots = new Map([
+  ['nearest', [774, 720]], ['popular', [776, 720]], ['ranking', [774, 720]],
+  ['location', [508, 88]], ['nav', [424, 92]],
+  ['achievements', [1584, 444]], ['levels', [1584, 444]],
+])
+
 // A small block format keeps existing plain text literal. Never turn HTML or arbitrary URLs into elements.
 export function noticeBlocks(content: string) {
   const blocks = content.replaceAll('\r\n', '\n').split(/^(## .{1,100})$|\n[ \t]*\n+/m)
   return blocks.filter(Boolean).map(part => part.trim()).filter(Boolean).map(block => {
     const heading = /^## (.{1,100})$/.exec(block)
     if (heading) return { type: 'heading', text: heading[1] } as const
-    const picture = /^!\[([^\]\n]{1,100})\]\(\/home-map\.svg\)$/.exec(block)
-    if (picture) return { type: 'map', text: picture[1] } as const
+    const picture = /^!\[([^\]\n]{1,100})\]\((\/notices\/home-20261228\/([a-z]+)\.png)\)$/.exec(block)
+    const size = picture && screenshots.get(picture[3])
+    if (picture && size) {
+      return { type: 'screenshot', text: picture[1], src: picture[2], width: size[0], height: size[1] } as const
+    }
     return { type: 'paragraph', text: block } as const
   })
 }

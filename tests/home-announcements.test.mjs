@@ -19,9 +19,10 @@ test('view order and filters survive decoding and paging', () => {
   assert.throws(() => decodeAnnouncements([{ ...item, viewCount: -1 }]))
 })
 
-test('notice content keeps markup literal except headings and the bundled map illustration', () => {
-  const blocks = noticeBlocks('본문\n\n## 안내\n다음 줄\n\n![지도](/home-map.svg)\n\n![사진](https://example.org/p.jpg)\n\n<script>텍스트</script>')
-  assert.deepEqual(blocks.map(block => block.type), ['paragraph', 'heading', 'paragraph', 'map', 'paragraph', 'paragraph'])
+test('notice content accepts only headings and known local screenshots, keeping other markup literal', () => {
+  const blocks = noticeBlocks('본문\n\n## 안내\n다음 줄\n\n![지도](/notices/home-20261228/nav.png)\n\n![사진](https://example.org/p.jpg)\n\n<script>텍스트</script>')
+  assert.deepEqual(blocks.map(block => block.type), ['paragraph', 'heading', 'paragraph', 'screenshot', 'paragraph', 'paragraph'])
+  assert.equal(noticeBlocks('![사진](/notices/home-20261228/unknown.png)')[0].type, 'paragraph')
   assert.equal(blocks[1].text, '안내')
   const full = { ...item, content: '공지 내용' }
   const image = { src: 'data:image/png;base64,iVBORw0KGgo=', alt: '설명' }
@@ -137,12 +138,19 @@ test('preview seed is repeatable and unpublished notices stay hidden on all endp
   assert.match(res.headers.get('cache-control'), /no-store/)
   const list = await res.json()
   assert.equal(list.length, 1)
-  assert.equal(list[0].title, '[업데이트]26.12.28 신규 기능 추가')
+  assert.equal(list[0].title, '[업데이트]26.12.28 급똥 홈이 생겼어요')
   assert.deepEqual(decodeAnnouncements(list), list)
   assert.equal('content' in list[0], false)
   const detail = decodeAnnouncement(await (await get('/1')).json(), 1)
   assert.equal(detail.viewCount, 0)
   assert.match(detail.content, /직접 설정/)
+  const shots = noticeBlocks(detail.content).filter(block => block.type === 'screenshot')
+  assert.equal(shots.length, 7)
+  for (const shot of shots) {
+    const png = await readFile(new URL('../public' + shot.src, import.meta.url))
+    assert.equal(png.readUInt32BE(16), shot.width)
+    assert.equal(png.readUInt32BE(20), shot.height)
+  }
   db.exec("UPDATE announcement SET visible=0")
   assert.equal((await view(1)).status, 404)
   assert.deepEqual(await (await get()).json(), [])

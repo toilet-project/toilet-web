@@ -37,3 +37,6 @@
 
 /growth/district-studies/v2/*
   Cache-Control: public,max-age=31536000,immutable
+
+/notices/home-20261228/*
+  Cache-Control: public,max-age=31536000,immutable
