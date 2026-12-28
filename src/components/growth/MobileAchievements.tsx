@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
+import { AccountSelect } from '../AccountSelect'
 import type { AuthProfile } from '../../api/auth'
 import { useLocale } from '../../i18n/context'
 import { achievementText } from '../../i18n/achievementText'
@@ -13,6 +14,8 @@ import { useGrowth } from '../../lib/useGrowth'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { urlName } from '../../lib/urlName'
 import { GrowthStatus } from './GrowthStatus'
+import { AchievementsLoading } from '../AccountSkeleton'
+import styles from '../AccountSkeleton.module.css'
 
 type CollectionItem = { type: GrowthBadge['type']; code: string; tier: MedalTier | null; name: string; regionCode: string }
 type Filter = 'all' | 'earned' | 'locked'
@@ -39,9 +42,12 @@ export function MobileAchievements({ profile, onBack, onSessionExpired, layout =
   const state = useGrowth(GROWTH_ENABLED && eligible ? profile.userId : null)
   const t = achievementText(useLocale())
   useEffect(() => { if (state.status === 'signedOut') onSessionExpired() }, [state.status, onSessionExpired])
-  return <section className={`achievement-page${layout === 'desktop' ? ' is-desktop' : ''}`} aria-labelledby="achievement-title">
+  return <section className={`achievement-page ${styles.achievements}${layout === 'desktop' ? ' is-desktop' : ''}`} aria-labelledby="achievement-title">
     <header className="achievement-heading">{layout === 'mobile' && <button type="button" onClick={onBack} aria-label={t.back}><Mark kind="back" /></button>}<h1 id="achievement-title">{t.title}</h1>{layout === 'mobile' && <span aria-hidden="true">✦</span>}</header>
-    {!eligible ? <p className="achievement-empty" role="status">{t.unavailable}</p> : state.summary ? <><AchievementCollection summary={state.summary} layout={layout} />{state.checkInError && <GrowthStatus state={state} retry={state.refresh} />}</> : <div className="achievement-loading"><GrowthStatus state={state} retry={state.refresh} /></div>}
+    {!eligible ? <p className="achievement-empty" role="status">{t.unavailable}</p>
+      : state.summary ? <><AchievementCollection summary={state.summary} layout={layout} />{state.checkInError && <GrowthStatus state={state} retry={state.refresh} />}</>
+      : state.status === 'idle' || state.status === 'loading' ? <AchievementsLoading />
+      : <div className="achievement-loading"><GrowthStatus state={state} retry={state.refresh} /></div>}
   </section>
 }
 
@@ -95,7 +101,12 @@ export function AchievementCollection({ summary, layout = 'mobile' }: { summary:
       <button type="button" aria-pressed={tab === 'district'} onClick={() => { setTab('district'); resetView() }}>{t.badgeTab}<span>{districtCount}</span></button>
     </div>
 
-    <div className="achievement-region-picker"><label htmlFor="achievement-region">{t.region}</label><select id="achievement-region" value={regionCode} onChange={event => { setRegionCode(event.target.value); resetView() }}><option value="all">{t.allRegions}</option>{growthAchievementRegions.map(item => <option key={item.code} value={item.code}>{growthAchievementName(item, locale)}</option>)}</select><span>{t.earned} <b>{ownedHere}</b></span></div>
+    <div className="achievement-region-picker"><label htmlFor="achievement-region">{t.region}</label>
+      <AccountSelect id="achievement-region" label={t.region} value={regionCode}
+        options={[{ value: 'all', label: t.allRegions }, ...growthAchievementRegions.map(item => ({
+          value: item.code, label: growthAchievementName(item, locale),
+        }))]} onChange={code => { setRegionCode(code); resetView() }} />
+      <span>{t.earned} <b>{ownedHere}</b></span></div>
 
     {tab === 'regional_medal' && filter !== 'earned' && bronzeGoal && <BronzeGoalCard goal={bronzeGoal} first={medalCount === 0} onDetails={() => setSelected({ type: 'regional_medal', code: bronzeGoal.region.code, regionCode: bronzeGoal.region.code, tier: 'bronze', name: growthAchievementName(bronzeGoal.region, locale) })} />}
 

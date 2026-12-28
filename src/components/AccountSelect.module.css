@@ -1,0 +1,76 @@
+.trigger[role=combobox] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 7px 11px;
+  border: 1px solid #cfdfd4;
+  border-radius: 11px;
+  background: #fff;
+  color: #234b35;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.trigger[aria-expanded=true] { border-color: #429667; box-shadow: 0 0 0 3px #e4f5eb; }
+.trigger:focus-visible { outline: 2px solid #31835b; outline-offset: 2px; }
+.value { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prefix { color: #547561; font-size: 13px; }
+.trigger svg, .list svg {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: #24774e;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trigger[aria-expanded=true] svg { transform: rotate(180deg); }
+.list {
+  position: fixed;
+  z-index: 1600;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #bed5c7 transparent;
+  background: white;
+  color: #294337;
+  border: 1px solid #d5e5db;
+  border-radius: 14px;
+  box-shadow: 0 8px 28px #173e291a, 0 2px 6px #173e2908;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.list [role=option] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  min-height: 38px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.list [aria-selected=true] { color: #12633d; background: #e8f5ed; font-weight: 700; }
+.list [data-active=true]:not([aria-selected=true]) { background: #f1f7f3; box-shadow: inset 0 0 0 1px #92bfaa; }
+@media (hover:hover) {
+  .trigger:hover { border-color: #85b49a; }
+  .list [role=option]:hover { background: #f1f7f3; color: #146941; }
+  .list [aria-selected=true]:hover { background: #dbefe3; }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .trigger[role=combobox], .list [role=option] { min-height: 44px; }
+  .list { font-size: 14px; }
+}
+@media (forced-colors: active) {
+  .list [data-active=true] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

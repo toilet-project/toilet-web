@@ -1,4 +1,4 @@
-.region-site-shell { min-height: 100svh; display: flex; flex-direction: column; background: #f6f9f7; color: #173527; }
+.region-site-shell { min-height: 100svh; display: flex; flex-direction: column; background: var(--page-background); color: #173527; }
 .brand { color: #17683a; font-family: 'Jua', sans-serif; font-size: 28px; font-weight: 400; letter-spacing: -0.04em; line-height: 1; text-decoration: none; }
 .brand-lockup { display: inline-flex; align-items: center; gap: .23em; vertical-align: middle; line-height: 1; }
 .brand-image { display: block; width: 3.15em; height: auto; }

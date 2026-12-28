@@ -95,7 +95,7 @@
   .growth-guide .goal-calculation { margin-top: 10px; gap: 10px; }
   .growth-guide .goal-form > label { margin-bottom: 4px; font-size: 10px; }
   .growth-guide .goal-input-group { height: 44px; }
-  .growth-guide .goal-input-group select { height: 42px; width: 88px; font-size: 18px; }
+  .growth-guide .goal-input-group button[role=combobox] { min-height: 44px; width: 122px; }
   .growth-guide .goal-result p { margin-bottom: 5px; font-size: 10px; }
   .growth-guide .goal-result strong { font-size: 26px; overflow-wrap: anywhere; }
   .growth-guide .goal-unit { margin-left: 1px; font-size: 11px; }

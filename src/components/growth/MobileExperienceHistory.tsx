@@ -6,6 +6,7 @@ import { fetchGrowthHistoryPage, GrowthSessionExpired } from '../../api/growth'
 import { useLocale } from '../../i18n/context'
 import { experienceHistoryText } from '../../i18n/experienceHistoryText'
 import { GROWTH_ENABLED } from '../../lib/growth'
+import { ExperienceLoading } from '../AccountSkeleton'
 import { growthHistoryDate, growthHistoryActivity, type GrowthHistoryItem, type GrowthHistoryDirection, type GrowthHistoryPage } from '../../lib/growthHistory'
 
 type ExperienceHistoryLayout = 'mobile' | 'desktop'
@@ -50,7 +51,7 @@ function ExperienceHistoryResults({ direction, page, onPage, onRetry, onSessionE
     return () => { active = false }
   }, [direction, page, onSessionExpired])
   if (failed) return <div className="experience-history-state" role="status"><p>{t.error}</p><button type="button" onClick={onRetry}>{t.retry}</button></div>
-  if (!result) return <p className="experience-history-state" role="status">{t.loading}</p>
+  if (!result) return <ExperienceLoading />
   return <ExperienceHistoryRecords data={result} direction={direction} onPage={onPage} layout={layout} />
 }
 

@@ -1,4 +1,4 @@
-.app-shell { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; background: #f6f8f5; }
+.app-shell { min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto; background: var(--page-background); }
 .auth-actions { display: flex; margin-left: auto; align-items: center; gap: 8px; }
 .notification-backdrop { position: fixed; z-index: 53; inset: 0; display: flex; justify-content: flex-end; padding: 18px; background: rgb(15 29 19 / 42%); }
 .notification-panel { display: flex; width: min(420px, 100%); min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid rgb(216 231 220 / 90%); border-radius: 22px; background: #fff; box-shadow: 0 24px 70px rgb(12 29 18 / 30%); }
@@ -75,7 +75,7 @@
 .map-section { position: relative; min-height: 0; overflow: hidden; }
 .map-stage { position: absolute; inset: 0; }
 .map { width: 100%; height: 100%; min-height: calc(100svh - 112px); }
-.map-provider-transition { position: absolute; z-index: 4; inset: 0; display: flex; visibility: hidden; align-items: center; justify-content: center; gap: 9px; background: rgb(244 248 245 / 82%); color: #285d3a; font-size: 13px; font-weight: 800; opacity: 0; pointer-events: none; backdrop-filter: blur(3px); transition: opacity 180ms ease, visibility 0s linear 180ms; }
+.map-provider-transition { position: absolute; z-index: 4; inset: 0; display: flex; visibility: hidden; align-items: center; justify-content: center; gap: 9px; background: rgb(255 255 255 / 82%); color: #285d3a; font-size: 13px; font-weight: 800; opacity: 0; pointer-events: none; backdrop-filter: blur(3px); transition: opacity 180ms ease, visibility 0s linear 180ms; }
 .map-provider-transition.is-visible { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s; }
 .map-provider-transition-spinner { width: 18px; height: 18px; border: 2px solid #b9d1c0; border-top-color: #27804a; border-radius: 50%; animation: map-provider-transition-spin 700ms linear infinite; }
 @keyframes map-provider-transition-spin { to { transform: rotate(360deg); } }
@@ -219,7 +219,7 @@
 .new-report-fields input,.new-report-fields select { box-sizing:border-box; width:100%; min-width:0; height:42px; padding:8px; border:1px solid #d5e1d7; border-radius:8px; background:white; color:#26372c; font:inherit; font-size:16px; }
 .new-report-fields select:focus { outline:2px solid #9bc9ae; outline-offset:1px; }
 .new-report-fields .report-field > span { line-height:1.4; overflow-wrap:anywhere; }
-.quick-map-error { position: absolute; inset: 0; display: grid; place-items: center; background: #f4f8f5; color: #7b493f; font-size: 13px; }
+.quick-map-error { position: absolute; inset: 0; display: grid; place-items: center; background: var(--page-background); color: #7b493f; font-size: 13px; }
 .card-details { max-height: 324px; margin-top: 16px; padding-top: 16px; flex: 0 1 auto; overflow-y: auto; border-top: 1px solid #e8ede9; overscroll-behavior: contain; }
 .detail-section { margin-top: 18px; }
 .card-details > .detail-row:first-child { margin-top: 0; }
@@ -413,7 +413,7 @@ footer { padding: 14px 24px; background: #fff; border-top: 1px solid #e3e8e1; co
 .policy-footer nav { display: flex; flex-wrap: wrap; gap: 12px; }
 .policy-footer a { color: #496353; font-weight: 700; text-decoration: none; }
 .policy-footer a:hover { color: #17683a; text-decoration: underline; }
-.policy-page { min-height: 100svh; overflow-x: clip; background: #f5f8f5; color: #223027; }
+.policy-page { min-height: 100svh; overflow-x: clip; background: var(--page-background); color: #223027; }
 .policy-page, .policy-page * { box-sizing: border-box; }
 .policy-header { position: sticky; z-index: 2; top: 0; display: flex; min-height: calc(64px + env(safe-area-inset-top)); align-items: center; justify-content: space-between; gap: 16px; padding: env(safe-area-inset-top) max(24px, calc((100vw - 840px) / 2)) 0; border-bottom: 1px solid #dfe8e1; background: rgb(255 255 255 / 96%); backdrop-filter: blur(12px); }
 .policy-brand { color: #17683a; font-family: 'Jua', sans-serif; font-size: 28px; text-decoration: none; }
@@ -614,7 +614,7 @@ footer { padding: 14px 24px; background: #fff; border-top: 1px solid #e3e8e1; co
   justify-content: center;
   gap: 12px;
   padding: 12px;
-  background: #f4f8f5;
+  background: var(--page-background);
   pointer-events: auto;
 }
 .route-card-stage.map-unavailable { inset: 0; }

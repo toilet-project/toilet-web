@@ -22,6 +22,8 @@ import { MobileAchievements } from './growth/MobileAchievements'
 import { MobileExperienceHistory } from './growth/MobileExperienceHistory'
 import { achievementText } from '../i18n/achievementText'
 import { HeaderIcon } from './HeaderIcon'
+import { AccountPanelLoading } from './AccountSkeleton'
+import { MobileProfileLoading } from './MobileAccountLoading'
 
 import { Icon, type MobileTab, type MobileAccountView } from './MobileNavigation'
 
@@ -105,13 +107,15 @@ export function MobilePage({ tab, profile, loading, unread, onProfile, onReports
   const page = useRef<HTMLElement>(null)
   useLayoutEffect(() => { if (page.current) page.current.scrollTop = 0 }, [tab, accountView])
   const historyPage = tab === 'account' && accountView !== 'home'
+  const view = tab === 'notifications' ? tab : accountView
   return <section ref={page} className={`mobile-page${tab === 'account' ? ' account-controls' : ''}${historyPage ? ' is-history-page' : ''}${tab === 'account' && accountView === 'achievements' ? ' is-achievements-page' : ''}${tab === 'account' && accountView === 'experience' ? ' is-experience-page' : ''}`} aria-label={t(tab === 'account' ? 'nav.account' : 'nav.notifications')}>
-    {loading ? <p className="mobile-page-loading" role="status">{t('common.loading')}</p> : !profile ? <LoginLanding onLogin={provider => { beforeLogin(tab); startSocialLogin(provider) }} />
+    {loading ? (view === 'home' ? <MobileProfileLoading /> : <AccountPanelLoading view={view} />)
+      : !profile ? <LoginLanding onLogin={provider => { beforeLogin(tab); startSocialLogin(provider) }} />
       : tab === 'account' && accountView === 'reports' ? <MyReportsPanel key={`account-reports-${profile.userId}-${focusedReportId ?? 'list'}`} embedded onSessionExpired={onSessionExpired} initialExpandedId={focusedReportId} onClose={onBackAccount} onBack={onBackAccount} />
       : tab === 'account' && accountView === 'likes' && LIKES_ENABLED ? <LikedToiletsPanel key={profile.userId} owner={profile.userId} onClose={onBackAccount} onSessionExpired={onSessionExpired} onOpenToilet={onOpenLikedToilet} />
       : tab === 'account' && accountView === 'achievements' ? <MobileAchievements key={profile.userId} profile={profile} onBack={onBackAccount} onSessionExpired={onSessionExpired} />
       : tab === 'account' && accountView === 'experience' ? <MobileExperienceHistory key={profile.userId} profile={profile} onBack={onBackAccount} onSessionExpired={onSessionExpired} />
-      : tab === 'account' && accountView === 'reviews' && onReviews ? reviewPage
+      : tab === 'account' && accountView === 'reviews' && onReviews ? reviewPage ?? <AccountPanelLoading view="reviews" />
       : tab === 'account' && accountView === 'settings' ? <AccountDialog key={profile.userId} embedded profile={profile} onClose={onBackAccount} onWithdrawn={onWithdrawn} />
       : tab === 'account' ? <>
       <header className="mobile-page-heading"><h1>{t('nav.account')}</h1></header>

@@ -6,6 +6,7 @@ import { fetchNotifications, markAllNotificationsRead, markNotificationRead, typ
 import { historyDateLabel, historyRange, type HistoryRange } from '../lib/history'
 import { emptyNotificationFeed, loadNotificationHistory } from '../lib/notificationHistory'
 import { HistoryFilters, HistoryHeading, HistoryMore } from './HistoryControls'
+import { HistoryCountLoading, HistoryLoading } from './HistoryLoading'
 
 export function NotificationPanel({ onClose, onCountChange, onOpenReport, onSessionExpired, embedded = false, unread = 0 }: {
   onClose: () => void; onCountChange: () => void; onOpenReport: (reportId: number) => void; onSessionExpired: () => void; embedded?: boolean; unread?: number
@@ -92,7 +93,7 @@ export function NotificationPanel({ onClose, onCountChange, onOpenReport, onSess
   return <div className={embedded ? 'history-list notification-embedded' : 'history-list notification-backdrop'} role="presentation" onMouseDown={event => { if (!embedded && event.target === event.currentTarget) onClose() }}>
     <section ref={dialog} tabIndex={-1} className="notification-panel" role={embedded ? 'region' : 'dialog'} aria-modal={embedded ? undefined : true} aria-label={t(embedded ? 'notification.list' : 'nav.notifications')}>
       <HistoryHeading title={t('nav.notifications')} onClose={embedded ? undefined : onClose} />
-      <HistoryFilters floatingCalendar value={range} count={feed.items.length} countLabel={isLoading ? t('common.loading') : feed.hasMore ? t('history.atLeast', { count: feed.items.length }) : undefined} onChange={next => {
+      <HistoryFilters floatingCalendar value={range} count={feed.items.length} countLabel={isLoading && !visible.length ? <HistoryCountLoading /> : feed.hasMore ? t('history.atLeast', { count: feed.items.length }) : undefined} onChange={next => {
         if (busy.current) return
         feedRef.current = emptyNotificationFeed(); setFeed(feedRef.current); setWanted(10); startLoad(); setRange(next)
       }} />
@@ -105,7 +106,7 @@ export function NotificationPanel({ onClose, onCountChange, onOpenReport, onSess
           <span className="notification-copy"><strong>{locale !== 'ko' && item.referenceType === 'TOILET_REPORT' && (item.type === 'REPORT_APPROVED' || item.type === 'REPORT_REJECTED') ? t(item.type === 'REPORT_APPROVED' ? 'notification.approved' : 'notification.rejected') : item.title}</strong><span>{item.message}</span>{locale !== 'ko' && <small>{t('content.original')}</small>}<time>{historyDateLabel(item.createdAt, locale)}</time></span>
           {!item.read && <i aria-label={t('notification.unread')} />}
         </button>)}
-        {isLoading && <p className="notification-state" role="status">{t('notification.loading')}</p>}
+        {isLoading && <HistoryLoading variant="notifications" more={visible.length > 0} />}
         {!isLoading && !error && !writing && <HistoryMore key={feed.nextPage} count={visible.length} total={feed.hasMore ? Math.max(feed.items.length, visible.length + 1) : feed.items.length} label={feed.hasMore ? t('notification.more') : undefined} onMore={more} />}
       </div>
     </section>

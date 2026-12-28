@@ -5,6 +5,7 @@ import { reportReadErrorMessage } from '../lib/report-error'
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { historyDateLabel, historyRange, type HistoryRange } from '../lib/history'
 import { HistoryFilters, HistoryHeading, HistoryMore } from './HistoryControls'
+import { HistoryCountLoading, HistoryLoading } from './HistoryLoading'
 import { historyScroller } from '../lib/useHistoryWindow'
 import { useReportHistory } from '../lib/useReportHistory'
 
@@ -41,6 +42,7 @@ export function MyReportsPanel({ onClose, onSessionExpired, initialExpandedId = 
 
   const history = useReportHistory(range, filter, focusInitial ? initialExpandedId : null, onSessionExpired)
   const isLoading = history.loading
+  const waitingForCounts = isLoading && !history.counts.ALL
   const firstError = history.error
   const error = history.error || history.moreError || history.focusError
   const retryReports = () => {
@@ -61,15 +63,15 @@ export function MyReportsPanel({ onClose, onSessionExpired, initialExpandedId = 
   return <div className={`history-list ${embedded ? 'my-reports-embedded' : 'my-reports-backdrop'}`} onMouseDown={(event) => { if (!embedded && event.target === event.currentTarget) onClose() }}>
     <section ref={dialog} tabIndex={embedded ? undefined : -1} className="my-reports-panel" role={embedded ? undefined : 'dialog'} aria-modal={embedded ? undefined : true} aria-labelledby={titleId}>
       <HistoryHeading id={titleId} title={t('nav.myReports')} onClose={embedded ? onBack : onClose} />
-      <HistoryFilters embedded={embedded} value={range} onChange={value => { reset(); setRange(value) }} count={history.total}>
+      <HistoryFilters embedded={embedded} value={range} onChange={value => { reset(); setRange(value) }} count={history.total} countLabel={waitingForCounts ? <HistoryCountLoading /> : undefined}>
         <nav className="my-reports-filters" aria-label={t('report.statusFilter')}>
           {filters.map((item) => <button key={item.value} type="button" aria-pressed={filter === item.value} className={filter === item.value ? 'is-active' : ''} onClick={() => { reset(); setFilter(item.value) }}>
-            {t(item.label)}<span>{history.counts[item.value]}</span>
+            {t(item.label)}<span>{waitingForCounts ? <HistoryCountLoading compact /> : history.counts[item.value]}</span>
           </button>)}
         </nav>
       </HistoryFilters>
-      <div className="my-reports-content" aria-busy={isLoading}>
-        {isLoading && <p className="my-reports-state" role="status">{t('report.loading')}</p>}
+      <div className="my-reports-content" aria-busy={isLoading || history.loadingMore}>
+        {isLoading && <HistoryLoading variant="reports" />}
         {Boolean(error) && <div className="my-reports-retry">
           <span className="my-reports-retry-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4M9 16h6M9 12h3" /><circle cx="18" cy="6" r="4" /><path d="M18 4.5v1.8M18 8h.01" /></svg>
@@ -102,7 +104,7 @@ export function MyReportsPanel({ onClose, onSessionExpired, initialExpandedId = 
             </div>}
           </article>
         })}
-        {history.loadingMore && <p className="my-reports-state" role="status">{t('report.loading')}</p>}
+        {history.loadingMore && <HistoryLoading variant="reports" more />}
         {!isLoading && !firstError && <HistoryMore count={history.hasNext ? Math.min(visibleReports.length, Math.max(0, history.total - 1)) : history.total} total={history.total} onMore={() => { void history.loadMore() }} disabled={history.loadingMore} autoLoad={!error} />}
       </div>
     </section>
