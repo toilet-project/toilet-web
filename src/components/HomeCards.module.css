@@ -23,6 +23,7 @@
   font-size: 14px;
   line-height: 1.4;
 }
+.locationBar > svg { color: var(--green); width: 18px; height: 18px; flex: none; }
 .locationBar > span { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
 .locationBar strong { font-weight: 700; }
 .locationBar .setPlace { color: #586c60; font-weight: 400; background: transparent; padding-inline: 4px; white-space: nowrap; }

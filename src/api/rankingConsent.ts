@@ -4,6 +4,16 @@ import { AuthExpiredError, type AuthProfile } from './auth'
 import { fetchSessionRead } from './session'
 
 export const RANKING_CONSENT_CHANGED = 'geupddong-ranking-consent-changed'
+let channel: BroadcastChannel | undefined
+
+export function rankingChanges() {
+  try {
+    if (typeof window !== 'undefined' && window.BroadcastChannel) {
+      channel ??= new window.BroadcastChannel(RANKING_CONSENT_CHANGED)
+    }
+  } catch { /* Restricted tabs still use the local event. */ }
+  return channel
+}
 export const RANKING_POLICY_PATH = '/policies/privacy#ranking'
 const policyVersion = '1.0'
 const url = createApiUrl('/api/v1/auth/consents/ranking')
@@ -54,5 +64,7 @@ export async function setRankingConsent(enabled: boolean, version: string, viewe
   }))
   if (updated.enabled !== enabled || updated.agreed !== enabled) throw new Error('RANKING_CONSENT_NOT_SAVED')
   window.dispatchEvent(new Event(RANKING_CONSENT_CHANGED))
+  // Invalidate other tabs without transferring any profile or consent data.
+  try { rankingChanges()?.postMessage(null) } catch { /* Local event dispatched, update was saved. */ }
   return updated
 }
