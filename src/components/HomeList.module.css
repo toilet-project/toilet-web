@@ -10,7 +10,6 @@
   column-gap: var(--column-gap);
   width: 100%;
   padding-inline: var(--inset);
-  border-radius: 6px;
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
@@ -20,13 +19,14 @@
   font-size: 12px;
   font-weight: 650;
   color: #486553;
-  background: #f1f6f2;
+  box-shadow: inset 0 -1px #e3ebe6;
 }
 .columns span:first-child { text-align: center; }
 .columns span:last-child, .rows li > :is(a,button,div) > :last-child { text-align: right; }
 .rows li + li { box-shadow: inset 0 1px #e3ebe6; }
 .rows li > :is(a,button,div) {
   height: 100%;
+  border-radius: 6px;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
