@@ -16,7 +16,7 @@
 .dialog::backdrop { background: #10281e59; }
 .dialog img { -webkit-touch-callout: none; }
 .dialog input { -webkit-user-select: text; user-select: text; }
-.panel { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.panel { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: 100%; }
 .dialog :where(button,input) { font: inherit; letter-spacing: inherit; color: inherit; border: 0; background: none; }
 .dialog button { cursor: pointer; }
 .dialog button:disabled { cursor: default; }
@@ -25,13 +25,12 @@
 .dialog h2 { margin: 0; font-size: 21px; line-height: 1.4; letter-spacing: -.035em; }
 .header { display: flex; align-items: center; justify-content: space-between; padding: 15px 22px 15px 28px; border-bottom: 1px solid #dfeae2; }
 .header button { display: inline-flex; align-items: center; justify-content: center; height: 36px; border-radius: 18px; color: #146941; font-size: 14px; font-weight: 650; gap: 2px; }
-.heading { display: flex; align-items: center; gap: 16px; }
-.header .heading button { margin-left: -6px; padding: 0 13px 0 10px; gap: 7px; background: #146941; color: white; border-radius: 10px; }
+.heading { display: flex; align-items: center; gap: 12px; }
+.header .heading button { margin-left: -6px; width: 36px; padding: 0; background: #146941; color: white; border-radius: 10px; }
 .header .heading button:hover { background: #0c5231; }
 .header .heading button[aria-expanded=true] { color: #115d39; background: #e2f3e9; }
 .header .heading button[aria-expanded=true]:hover { background: #d1eadb; }
 .heading button svg { width: 20px; height: 20px; }
-.toggleLabel { min-width: 4.7em; }
 .chevron { transform-origin: 19px 12px; }
 .heading button[aria-expanded=true] .chevron { transform: rotate(180deg); }
 .header > button:first-child { margin-left: -6px; padding: 0 10px 0 3px; }
