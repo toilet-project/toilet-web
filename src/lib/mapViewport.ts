@@ -2,14 +2,16 @@ import type { fetchToiletsInBounds, ToiletMapItemResponse, ToiletMapSearchRespon
 import { cellsForBounds, type MapBounds } from './mapCells.ts'
 import { MAP_LIST_PAGE_SIZE, type InitialPageHint } from './mapListOrder.ts'
 import { createMapRequestPool } from './compactMapRequests.ts'
+import { takeHomeViewport } from './homeStartup.ts'
 import { createCompactSummaries, indexCompactGroups, MAX_COMPACT_SUMMARY_ROWS, type CompactPoint as Point } from './compactMapSummaries.ts'
 import { groupToiletsByCoordinate, type MapPoint } from './toiletGrouping.ts'
 
 export { MAP_LIST_PAGE_SIZE }
 export const MAX_LIST_ZOOM_LEVEL = 6
+export const HOME_NEARBY_SPAN = 0.02
 const FINEST_CLUSTER_LEVEL = 10
 
-type Query = Parameters<typeof fetchToiletsInBounds>[0] & { firstPage?: InitialPageHint }
+type Query = Parameters<typeof fetchToiletsInBounds>[0] & { firstPage?: InitialPageHint | 'nearby' }
 type Payload = { points: Point[]; toilets: ToiletMapItemResponse[] }
 export type MapViewport = ToiletMapSearchResponse & {
   /** Absolute expiry of the public points, including reused or clipped snapshots. */
@@ -23,17 +25,53 @@ function pointTtlMs(value: string | null) {
   return /^\d+$/.test(value) ? Math.min(Number(value), TTL_MS) : 0
 }
 
-async function requestViewport(query: Query, signal: AbortSignal, groups?: Point[]) {
-  const response = await fetch('/api/map-viewport', {
+function postViewport(body: string, signal: AbortSignal, nearby: boolean) {
+  return fetch('/api/map-viewport', {
     method: 'POST', credentials: 'omit', cache: 'no-store',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...query, groups }),
+    priority: nearby ? 'high' : 'auto',
+    signal, headers: { 'Content-Type': 'application/json' }, body,
   })
+}
+
+// Reserve half the existing five-second budget for one more read if the
+// first connection stalls before headers. Never race two active requests.
+async function nearbyResponse(body: string, signal: AbortSignal) {
+  const early = takeHomeViewport(body, signal)
+  const elapsed = early ? Math.max(0, Date.now() - early.started) : 0
+  const first = early?.controller ?? new AbortController()
+  let stalled = false
+  const timer = setTimeout(() => {
+    if (first.signal.aborted) return
+    stalled = true
+    first.abort()
+  }, Math.max(0, 2_500 - elapsed))
+  try {
+    const response = early ? await early.response
+      : await postViewport(body, AbortSignal.any([signal, first.signal]), true)
+    signal.throwIfAborted()
+    if (response) return { response, elapsed }
+    if (!stalled) first.signal.throwIfAborted()
+  } catch (error) {
+    if (!stalled) throw error
+  } finally { clearTimeout(timer) }
+  signal.throwIfAborted()
+  if (typeof document !== 'undefined' && document.hidden) throw new DOMException('Hidden', 'AbortError')
+  return { response: await postViewport(body, signal, true), elapsed: 0 }
+}
+
+async function requestViewport(query: Query, signal: AbortSignal, groups?: Point[]) {
+  const body = JSON.stringify({ ...query, groups })
+  const nearby = query.firstPage === 'nearby' && !groups
+  // Exclude the wider rural fallback and allow for floating-point subtraction.
+  const diameter = 2 * HOME_NEARBY_SPAN + 1e-8
+  const initial = nearby && query.northLat - query.southLat <= diameter && query.eastLng - query.westLng <= diameter
+  const { response, elapsed } = initial ? await nearbyResponse(body, signal)
+    : { response: await postViewport(body, AbortSignal.any([signal, AbortSignal.timeout(12_000)]), nearby), elapsed: 0 }
   if (!response.ok) throw new Error(`Map viewport request failed (${response.status})`)
   const value = await response.json() as Payload
   if (!Array.isArray(value?.points) || !Array.isArray(value.toilets)) throw new Error('Invalid map viewport')
-  return { points: value.points, toilets: value.toilets, ttl: pointTtlMs(response.headers.get('X-Map-Point-Ttl-Ms')) }
+  const ttl = pointTtlMs(response.headers.get('X-Map-Point-Ttl-Ms'))
+  return { points: value.points, toilets: value.toilets, ttl: Math.max(0, ttl - elapsed) }
 }
 
 // Only a complete, public response can cover another view. A partially overlapping
@@ -167,7 +205,8 @@ export function createCompactViewportClient({ now = Date.now }: { now?: () => nu
     const query = { ...input, likedIds: input.likedIds?.slice() }
     const personal = query.likedIds !== undefined
     try {
-      const snapshot = personal ? undefined : await read({ ...query, firstPage: query.includeList ? firstPage : undefined }, bounds, active)
+      const hint = query.includeList || firstPage === 'nearby' ? firstPage : undefined
+      const snapshot = personal ? undefined : await read({ ...query, firstPage: hint }, bounds, active)
       const payload = snapshot ? snapshot.payload : await requestViewport(query, active)
       active.throwIfAborted()
       if (personal) {

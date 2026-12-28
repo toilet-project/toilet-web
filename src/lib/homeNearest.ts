@@ -1,22 +1,62 @@
 import type { Locale } from '../i18n/locale'
 import { localizeToiletMapItem } from '../i18n/toiletTranslations.ts'
 import { calculateDistanceInMeters } from './mapListOrder.ts'
-import { createCompactViewportClient, fetchMapViewport } from './mapViewport.ts'
+import { createCompactViewportClient, fetchMapViewport, HOME_NEARBY_SPAN } from './mapViewport.ts'
 import { groupToiletsByCoordinate, representativeToilet } from './toiletGrouping.ts'
 
 type Coordinates = { latitude: number; longitude: number }
 type NearbyToilet = { id: number; name: string; distance: number }
 const LIMIT = 3
 const TIMEOUT_MS = 5_000
+const REUSE_MS = 15_000
+type ViewportClient = ReturnType<typeof createCompactViewportClient>
 
-// One mounted card owns the public viewport cache. A new position always
-// computes its own distances and ordering, even inside the same rounded box.
+// Keep just one released public viewport client in this document. Its point
+// and group expiries are absolute. Never retain the position or ranked rows.
+let recent: { client: ViewportClient; now: () => number; timer: ReturnType<typeof setTimeout> } | undefined
+
+export function clearRecentNearest() {
+  if (!recent) return
+  clearTimeout(recent.timer)
+  recent.client.clear()
+  recent = undefined
+}
+
+function acquireViewport(now: () => number) {
+  if (recent && recent.now === now) {
+    const { client, timer } = recent
+    recent = undefined
+    clearTimeout(timer)
+    return client
+  }
+  return createCompactViewportClient({ now })
+}
+
 export function createNearestLookup({ now = Date.now } = {}) {
-  const client = createCompactViewportClient({ now })
+  let active: { client: ViewportClient; lifetime: AbortController } | undefined
+  function detach() {
+    const previous = active
+    active = undefined
+    previous?.lifetime.abort()
+    return previous?.client
+  }
+
   return {
-    find: (coords: Coordinates, locale: Locale, signal: AbortSignal) =>
-      findNearestToilets(coords, locale, signal, client.fetch),
-    clear: client.clear,
+    find(coords: Coordinates, locale: Locale, signal: AbortSignal) {
+      active ??= { client: acquireViewport(now), lifetime: new AbortController() }
+      const { client, lifetime } = active
+      return findNearestToilets(coords, locale, AbortSignal.any([signal, lifetime.signal]), client.fetch)
+    },
+    release() {
+      const client = detach()
+      if (!client) return
+      clearRecentNearest()
+      recent = { client, now, timer: setTimeout(clearRecentNearest, REUSE_MS) }
+    },
+    clear() {
+      detach()?.clear()
+      clearRecentNearest()
+    },
   }
 }
 
@@ -34,12 +74,12 @@ export async function findNearestToilets(coords: Coordinates, locale: Locale, si
   const active = AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)])
 
   async function search(span: number, radius: number, request: AbortSignal) {
-    // Keep precise coordinates on the device. The viewport service handles
-    // expired preview connections. Don't retry this optional card via a GET.
+    // A public box can include likely names. Only the device knows the precise
+    // location, so rank every point even when all needed names came inline.
     const view = await fetchViewport({
       southLat: Math.max(32, lat - span), northLat: Math.min(40, lat + span),
       westLng: Math.max(124, lng - span), eastLng: Math.min(132, lng + span),
-      zoom: 6, includeList: false,
+      zoom: 6, includeList: false, firstPage: 'nearby',
     }, request, async () => { throw new Error('Nearby map unavailable') })
     request.throwIfAborted()
 
@@ -55,9 +95,9 @@ export async function findNearestToilets(coords: Coordinates, locale: Locale, si
   // The first box covers 1 km even after rounding. If fewer than three places
   // fit, reuse its safely covered fringe before paying for another viewport.
   // At 32–40° N a degree spans at least 85 km east/west and 111 km north/south.
-  const covered = Math.min((0.02 - Math.abs(lng - longitude)) * 85_000,
-    (0.02 - Math.abs(lat - latitude)) * 111_000)
-  let area = await search(0.02, covered, active)
+  const covered = Math.min((HOME_NEARBY_SPAN - Math.abs(lng - longitude)) * 85_000,
+    (HOME_NEARBY_SPAN - Math.abs(lat - latitude)) * 111_000)
+  let area = await search(HOME_NEARBY_SPAN, covered, active)
   if (area.selected.length < LIMIT) {
     if (!area.selected.length) area = await search(0.07, 5_000, active)
     else {

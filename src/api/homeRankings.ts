@@ -1,6 +1,7 @@
 import { createApiUrl } from '../config/api'
 import { decodePopular, decodeRanking, type RankRange } from '../lib/homeRankings'
 import { fetchSessionRead } from './session'
+import { takeHomeRanking } from '../lib/homeStartup'
 
 export function homePreview() {
   return typeof location !== 'undefined' && location.origin === 'https://preview.geupddong.com'
@@ -9,8 +10,9 @@ export function homePreview() {
 async function read(query: string, path: string, signal: AbortSignal, signedIn = false) {
   const options = { cache: 'no-store', credentials: 'omit', signal } as const
   if (homePreview()) {
-    const started = Date.now()
-    const response = await fetch('/api/home-preview?' + query, options)
+    const early = query === 'ranking=1' && !signedIn ? takeHomeRanking(signal) : undefined
+    const started = early?.started ?? Date.now()
+    const response = (early && await early.response) ?? await fetch('/api/home-preview?' + query, options)
     const ttl = Number(response.headers.get('X-Home-Preview-TTL'))
     if (!response.ok || !(ttl > 0 && ttl <= 7_200_000)) throw new Error('Home preview unavailable')
     return { data: await response.json(), preview: true, expiresAt: started + ttl }

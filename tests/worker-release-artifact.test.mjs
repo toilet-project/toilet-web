@@ -19,6 +19,24 @@ const assetHeaders = await readFile(new URL('../public/_headers', import.meta.ur
 const mapHtml = version => `<!DOCTYPE html><html data-dpl-id="${version}"><meta name="robots" content="noindex, nofollow"/><div class="map-startup-status"></div></html>`
 const mapCache = version => JSON.stringify({ type: 'app', meta: { headers: { 'x-nextjs-prerender': '1' } }, html: mapHtml(version) })
 
+async function homeFixtures(cache, version, indexable) {
+  const expected = {}
+  for (const locale of ['ko', 'en', 'ja', 'zh-CN', 'zh-TW', 'zh-HK']) {
+    const name = locale === 'ko' ? 'index' : locale.toLowerCase()
+    const robots = indexable && locale === 'ko' ? 'index, follow' : 'noindex, nofollow'
+    const canonical = 'https://geupddong.com' + (locale === 'ko' ? '' : '/' + name)
+    const html = '<!DOCTYPE html><html data-dpl-id="' + version + '" lang="' + locale + '"><head>' +
+      '<meta name="robots" content="' + robots + '"/><link rel="canonical" href="' + canonical + '"/></head>' +
+      '<body><script>throw Error("never execute")</script><div id="home-nearest"></div>' +
+      '<div id="home-popular"></div><div id="home-ranking"></div></body></html>'
+    expected[name + '.txt'] = html
+    await writeFile(join(cache, name + '.cache'), JSON.stringify({
+      type: 'app', meta: { headers: { 'x-nextjs-prerender': '1' } }, html,
+    }))
+  }
+  return expected
+}
+
 test('only direct map HTML hints at the current, unambiguous App import without executing or duplicating assets', async t => {
   const root = await mkdtemp(join(tmpdir(), 'map-preload-'))
   t.after(() => rm(root, { recursive: true, force: true }))
@@ -84,6 +102,10 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
     await mkdir(dirname(join(root, path)), { recursive: true })
     await writeFile(join(root, path), content)
   }
+  const homes = await homeFixtures(join(root, '.open-next/cache', manifest.appVersion), manifest.appVersion, true)
+  const homeAssets = join(root, '.open-next/assets/_home-shell')
+  await mkdir(homeAssets)
+  for (const [file, html] of Object.entries(homes)) await writeFile(join(homeAssets, file), html)
   const run = () => execute(process.execPath, [verifier, root, 'production-candidate', commit, '--expect-member-growth=true'])
   const good = JSON.parse((await run()).stdout)
   assert.equal(good.verified, true); assert.equal(good.indexNow.durable, manifest.features.indexNow.durable); assert.equal(good.deploymentApproved, false)
@@ -95,6 +117,9 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
   await writeFile(document, mapHtml('previous'))
   await assert.rejects(run(), /Map document differs/)
   await writeFile(document, mapHtml(manifest.appVersion))
+  await writeFile(join(homeAssets, 'ja.txt'), homes['en.txt'])
+  await assert.rejects(run(), /Home document differs/)
+  await writeFile(join(homeAssets, 'ja.txt'), homes['ja.txt'])
   await writeFile(join(root, 'indexnow-dispatch.mjs'), helper + '// changed')
   await assert.rejects(run(), /IndexNow runtime changed/)
   await rm(join(root, 'indexnow-dispatch.mjs'))
@@ -121,6 +146,7 @@ for (const target of ['preview', 'production-candidate']) {
     const cache = join(root, '.open-next/cache', version)
     await mkdir(cache, {recursive:true})
     await writeFile(join(cache, 'map.cache'), mapCache(version))
+    const homes = await homeFixtures(cache, version, !preview)
     await mkdir(join(root, '.next'))
     await writeFile(join(root, configName), JSON.stringify(config))
     await writeFile(join(root, '.next/BUILD_ID'), 'build-id')
@@ -142,6 +168,22 @@ for (const target of ['preview', 'production-candidate']) {
     const manifest = JSON.parse(await readFile(join(root, 'worker-release-manifest.json'), 'utf8'))
     assert.equal(manifest.appVersion, version)
     assert.equal(await readFile(join(assets, '_map-shell.txt'), 'utf8'), mapHtml(version))
+    for (const [file, html] of Object.entries(homes)) {
+      assert.equal(await readFile(join(assets, '_home-shell', file), 'utf8'), html)
+    }
+    const original = await readFile(join(cache, 'index.cache'), 'utf8')
+    for (const bad of [
+      original.replace(version, 'other'),
+      original.replace('https://geupddong.com', 'https://example.com'),
+      original.replace(preview ? 'noindex, nofollow' : 'index, follow', preview ? 'index, follow' : 'noindex, nofollow'),
+      original.replace('x-nextjs-prerender', 'unexpected'),
+      original.replace('"x-nextjs-prerender":"1"', '"x-nextjs-prerender":"1","Set-Cookie":"unexpected"'),
+      original.replace('home-nearest', 'unexpected'),
+    ]) {
+      await writeFile(join(cache, 'index.cache'), bad)
+      await assert.rejects(build(version), /Invalid static home document/)
+    }
+    await writeFile(join(cache, 'index.cache'), original)
     await verifyVersionAsset(root, config, manifest)
     const asset = JSON.parse(await readFile(join(assets, 'version.json'), 'utf8'))
     const fallback = GET()
