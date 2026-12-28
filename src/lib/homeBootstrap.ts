@@ -10,7 +10,9 @@ export const homeBootstrap = `(() => {
     return
   }
   if (document.hidden || document.prerendering) return
-  if (location.origin === 'https://preview.geupddong.com') {
+  /* HOME_DISTRICT_LOOKUP */
+  const preview = location.origin === 'https://preview.geupddong.com'
+  if (preview) {
     let cached
     try { cached = JSON.parse(sessionStorage.getItem('home:anonymous-top:v1')) } catch {}
     if (!(cached?.until > Date.now())) {
@@ -26,10 +28,36 @@ export const homeBootstrap = `(() => {
   if (!navigator.permissions || !navigator.geolocation) return
   const controller = new AbortController()
   const entry = { started: Date.now(), controller }
+  const popular = new AbortController()
+  window.__homePopular = { controller: popular }
+  function cancelPopular() {
+    if (window.__homePopular?.controller === popular) delete window.__homePopular
+    popular.abort()
+  }
   const clear = () => {
     if (window.__homePosition === entry) delete window.__homePosition
     if (window.__homeViewport?.controller === controller) delete window.__homeViewport
+    cancelPopular()
     controller.abort()
+  }
+  // React can take over while the atlas is downloading. The first reader
+  // claims the request, and only a matching district and endpoint may use it.
+  async function startPopular(longitude, latitude, permission) {
+    if (typeof homeDistrictCode !== 'function' || !window.__homeDistricts) return
+    const data = await window.__homeDistricts
+    if (!data || document.hidden || permission.state !== 'granted' || popular.signal.aborted ||
+        window.__homePopular?.controller !== popular) return
+    const code = homeDistrictCode(data, longitude, latitude)
+    if (!/^[0-9]{5}$/.test(code)) return
+    let cached
+    try { cached = JSON.parse(sessionStorage.getItem('home:public-district:v1')) } catch {}
+    if (cached?.scope === code && cached.until > Date.now()) return
+    const query = '?sigunguCode=' + code
+    const url = preview ? '/api/home-preview' + query : 'https://api.geupddong.com/api/v1/toilets/popular' + query
+    if (!preview && location.origin !== 'https://geupddong.com') return
+    const started = Date.now()
+    const response = fetch(url, { credentials: 'omit', cache: 'no-store', signal: popular.signal }).catch(() => null)
+    window.__homePopular = { url, started, response, controller: popular }
   }
   window.__homePosition = entry
   window.addEventListener('pagehide', clear, { once: true })
@@ -79,6 +107,7 @@ export const homeBootstrap = `(() => {
           headers: { 'Content-Type': 'application/json' }, body
         }).catch(() => null)
         window.__homeViewport = { body, controller, response, started: Date.now() }
+        startPopular(longitude, latitude, permission).catch(cancelPopular)
       }, () => finish(null), { enableHighAccuracy: true, maximumAge: 15000, timeout: 8000 })
     }).catch(() => finish(null))
   }).catch(() => null)

@@ -1,7 +1,37 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
 import { allDistricts, getProvince, polygonParts, regionBounds, regionName } from '../src/lib/regions.ts'
+
+// Include only the named top-level pure functions. Never inline the module's
+// fetch, dynamic import, or any district data. Fail closed on source changes.
+function publicFunctions(file, expected) {
+  const source = readFileSync(new URL('../src/lib/' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+  const functions = [...source.matchAll(/^(?:export )?(function (\w+)\([^\n]*\{\n(?:  [^\n]*\n|\n)*})$/gm)]
+    .filter(match => expected.includes(match[2]))
+  assert.deepEqual(functions.map(match => match[2]), expected)
+  return functions.map(match => match[1]).join('\n')
+}
+
+// The regular React lookup and the pre-hydration code use the same decoder,
+// atlas order, and polygon test. The browser receives plain inline JS.
+export function homeDistrictScript() {
+  const source = [
+    'function homeDistrictCode(data, longitude, latitude) {',
+    'const SUPPORTED_LOCALES = ' + JSON.stringify(SUPPORTED_LOCALES),
+    'const boundsByGeometry = new WeakMap()',
+    publicFunctions('regionGeometry.ts', ['polygonParts', 'regionBounds', 'ringContains', 'regionContains']),
+    publicFunctions('homeDistricts.ts', ['check', 'names', 'decodeDistricts', 'districtGeometry', 'districtLookup']),
+    'return districtLookup(decodeDistricts(data))(longitude, latitude, "ko")?.code',
+    '}',
+  ].join('\n')
+  const script = stripTypeScriptTypes(source)
+  assert.doesNotMatch(script, /<\/script|<!--/i)
+  assert.doesNotMatch(script, /\b(?:import|export|fetch|eval|Function|window|document)\b/)
+  return script
+}
 
 // The atlas has four decimal places. Fail the build if a new snapshot
 // would lose precision. Each ring restarts at its absolute first point.

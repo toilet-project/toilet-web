@@ -4,14 +4,19 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
+import { createHash } from 'node:crypto'
+import { runInNewContext } from 'node:vm'
 import { homeDocuments } from '../worker-cache-policy.mjs'
 import { writeHomeDocuments, verifyHomeDocuments } from '../scripts/worker-map-document.mjs'
-import { homeDistrictAsset } from '../scripts/home-district-asset.mjs'
+import { homeDistrictAsset, homeDistrictScript } from '../scripts/home-district-asset.mjs'
 import { decodeDistricts, districtGeometry, districtLookup, loadHomeDistricts } from '../src/lib/homeDistricts.ts'
 import { allDistricts, districtAt, getProvince, polygonParts, regionBounds, regionName } from '../src/lib/regions.ts'
 import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
 
 const { href, body } = homeDistrictAsset()
+const lookupScript = homeDistrictScript()
+const marker = '/* HOME_DISTRICT_LOOKUP */'
+const bootstrap = '(() => { window.__homeStartedEarly = true\n' + marker + '\n return homeDistrictCode })()'
 
 test('all home languages share one inert versioned district file and release checks cover it', async t => {
   const root = await mkdtemp(join(tmpdir(), 'home-region-assets-'))
@@ -29,21 +34,50 @@ test('all home languages share one inert versioned district file and release che
     const html = '<!DOCTYPE html><html data-dpl-id="current" lang="' + locale + '"><head>' +
       '<meta name="robots" content="noindex, nofollow"/><link rel="canonical" href="https://geupddong.com' + (route === '/' ? '' : route) + '"/>' +
       '<link rel="stylesheet" href="/site.css"/></head>' +
-      '<body><div id="home-nearest"></div><div id="home-popular"></div><div id="home-ranking"></div></body></html>'
+      '<body><script data-home-start="">' + bootstrap + '</script>' +
+      '<div id="home-nearest"></div><div id="home-popular"></div><div id="home-ranking"></div></body></html>'
     await writeFile(join(cache, file), JSON.stringify({ type: 'app', meta: { headers: { 'x-nextjs-prerender': '1' } }, html }))
   }
   await writeHomeDocuments(root, manifest)
   await verifyHomeDocuments(root, manifest)
   assert.match(href, /^\/home-districts\/[0-9a-f]{16}\.json$/)
+  assert.ok(href.includes(createHash('sha256').update(body).digest('hex').slice(0, 16)))
   for (const { asset } of homeDocuments) {
     const html = await readFile(join(assets, asset), 'utf8')
     assert.ok(html.includes('<meta name="home-districts" content="' + href + '"/>'))
-    assert.ok(html.indexOf('home-districts') < html.indexOf('stylesheet'))
+    assert.ok(html.indexOf('home-districts') < html.indexOf('data-home-early'))
+    assert.ok(html.indexOf('data-home-early') < html.indexOf('stylesheet'))
+    assert.ok(html.includes('<script data-home-start="">' + bootstrap + '</script>'))
+    const early = html.match(/<script data-home-early="">([\s\S]+?)<\/script>/)[1]
+    assert.equal(early, bootstrap.replace(marker, () => lookupScript))
+    const code = runInNewContext(early, { window: {} }, { contextCodeGeneration: { strings: false, wasm: false } })
+    assert.equal(code(JSON.parse(body), 127.0568, 37.6543), '11350')
     assert.doesNotMatch(html, /rel="preload"/)
   }
+  const path = join(assets, homeDocuments[0].asset)
+  const html = await readFile(path, 'utf8')
+  await writeFile(path, html.replace(lookupScript, ''))
+  await assert.rejects(verifyHomeDocuments(root, manifest), /differs/)
+  await writeFile(path, html)
   assert.equal(await readFile(join(assets, href), 'utf8'), body)
   await writeFile(join(assets, href), '{}')
   await assert.rejects(verifyHomeDocuments(root, manifest), /differs/)
+})
+
+test('early code uses the shared atlas test without browser APIs or runtime compilation', () => {
+  assert.doesNotMatch(lookupScript, /<\/script|<!--|\b(?:import|export|fetch|eval|Function|window|document)\b/)
+  const code = runInNewContext('(' + lookupScript + ')', {}, { contextCodeGeneration: { strings: false, wasm: false } })
+  const data = JSON.parse(body)
+  for (const district of allDistricts()) {
+    const { west, south, east, north } = regionBounds(district)
+    for (const [x, y] of [[(west + east) / 2, (south + north) / 2], polygonParts(district.geometry)[0][0][0]]) {
+      assert.equal(code(data, x, y), districtAt(x, y)?.code)
+    }
+  }
+  assert.equal(code(data, 0, 0), undefined)
+  assert.equal(code(data, NaN, 37), undefined)
+  for (const bad of [null, { ...data, version: 2 }, { ...data, count: 0 }, { ...data, count: 1, districts: [{}] }])
+    assert.throws(() => code(bad, 127.0568, 37.6543), /Invalid home districts/)
 })
 
 test('every atlas polygon, hole, coordinate, label and lookup order survives delta encoding', () => {

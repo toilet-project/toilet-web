@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homeDocuments, mapDocumentPath } from '../worker-cache-policy.mjs'
-import { homeDistrictAsset } from './home-district-asset.mjs'
+import { homeDistrictAsset, homeDistrictScript } from './home-district-asset.mjs'
 
 // The map is imported on demand so the home and facility pages can render
 // independently. For direct /map visits, let the browser fetch that same
@@ -75,7 +75,7 @@ export async function verifyMapDocument(root, version) {
 // A body script waits for earlier stylesheets. Start just the public home
 // bootstrap before CSS on direct visits. Preserve the original body for
 // hydration and leave all other Next documents untouched.
-export function startHomeBeforeCss(html) {
+export function startHomeBeforeCss(html, lookup) {
   const css = html.indexOf('<link rel="stylesheet"')
   const headEnd = html.indexOf('</head>')
   const marker = '<script data-home-start="">'
@@ -85,7 +85,8 @@ export function startHomeBeforeCss(html) {
   if (end < 0) return html
   const script = html.slice(start + marker.length, end)
   if (!script.includes('window.__homeStartedEarly = true')) return html
-  return html.slice(0, css) + '<script data-home-early="">' + script + '</script>' + html.slice(css)
+  const early = lookup ? script.replace('/* HOME_DISTRICT_LOOKUP */', () => lookup) : script
+  return html.slice(0, css) + '<script data-home-early="">' + early + '</script>' + html.slice(css)
 }
 
 // Only the Korean production homepage is indexable. All locales keep their own canonical URL.
@@ -104,6 +105,7 @@ async function homeAssets(root, { appVersion, indexable }) {
     '  X-Home-Document: v1',
   ].join('\n')], 'Invalid home document headers')
   const districts = homeDistrictAsset()
+  const lookup = homeDistrictScript()
   const hint = '<meta name="home-districts" content="' + districts.href + '"/>'
   const documents = await Promise.all(homeDocuments.map(async ({ locale, route, cache, asset }) => {
     const { type, html: original, meta } = JSON.parse(await readFile(join(directory, 'cache', appVersion, cache), 'utf8'))
@@ -117,7 +119,7 @@ async function homeAssets(root, { appVersion, indexable }) {
       && html.includes('<meta name="robots" content="' + robots + '"')
       && ['home-nearest', 'home-popular', 'home-ranking'].every(id => html.includes('id="' + id + '"')),
       'Invalid static home document for ' + route)
-    return { path: join(directory, 'assets', asset), body: startHomeBeforeCss(html) }
+    return { path: join(directory, 'assets', asset), body: startHomeBeforeCss(html, lookup) }
   }))
   if (documents.some(document => document.body.includes(hint))) {
     documents.push({ path: join(directory, 'assets', districts.href), body: districts.body })
