@@ -162,6 +162,13 @@ test('the former community tab opens the localized region atlas', async () => {
   assert.doesNotMatch(nav, /showCommunityNotice|comingSoon/)
 })
 
+test('entering the map from home cannot load a late desktop hide rule for the bottom bar', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  const mobile = await source('../src/components/mobile-navigation.css')
+  assert.match(chrome, /\.mobile-navigation\s*\{\s*display: none;\s*\}[\s\S]*?@media \(max-width: 640px\)[\s\S]*?\.mobile-navigation\s*\{[^}]*display: grid;/)
+  assert.doesNotMatch(mobile, /(?:^|[\s,])\.mobile-navigation\b[^{}]*\{[^}]*display:\s*none/)
+})
+
 test('compact navigation retains readable labels, touch targets and safe-area padding', async () => {
   const nav = await source('../src/components/site-chrome.css')
   assert.match(nav, /\.mobile-navigation\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/)
