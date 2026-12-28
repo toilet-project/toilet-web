@@ -11,6 +11,7 @@ import { GROWTH_ENABLED, growthRanks } from '../../lib/growth'
 import type { GrowthState } from '../../lib/growthStore'
 import { GrowthStatus } from './GrowthStatus'
 import { RankIcon } from './RankIcon'
+import { MobileGrowthLoading } from '../MobileAccountLoading'
 
 export function MobileGrowthSummary({ state, onHistory }: { state: GrowthState & { refresh: () => void }; onHistory?: () => void }) {
   const locale = useLocale(), t = growthText(locale), mobile = growthMobileText(locale)
@@ -25,7 +26,8 @@ export function MobileGrowthSummary({ state, onHistory }: { state: GrowthState &
       <div className="mobile-growth-next"><span>{t.nextLevel} <b>Lv.{summary.nextLevel}</b></span><strong>{summary.remainingXp.toLocaleString(locale)} <small>XP</small></strong></div>
       <div className="mobile-growth-track"><div role="progressbar" aria-label={`${t.nextLevel} Lv.${summary.nextLevel}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={summary.progressPercent} style={{ width: `${summary.progressPercent}%` }} /></div>
       {state.checkInError && <GrowthStatus state={state} retry={state.refresh} />}
-    </div> : <GrowthStatus state={state} retry={state.refresh} />}
+    </div> : state.status === 'idle' || state.status === 'loading'
+      ? <MobileGrowthLoading /> : <GrowthStatus state={state} retry={state.refresh} />}
     <nav className="mobile-growth-links" aria-label={t.growthGuide}>
       <Link href={localizedPublicPath('/growth/ranks', locale)!}>{mobile.ranksTab}</Link>
       <Link href={localizedPublicPath('/growth/levels', locale)!}>{mobile.levelsTab}</Link>

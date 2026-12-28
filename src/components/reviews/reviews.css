@@ -1,4 +1,4 @@
-.rv-preview { min-height: 100dvh; background: #f7f9f7; color: #25382d; padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+.rv-preview { min-height: 100dvh; background: var(--page-background); color: #25382d; padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .rv-preview button, .rv-backdrop button { font: inherit; cursor: pointer; }
 .rv-preview .brand { font-family: 'Jua', sans-serif; font-size: 28px; line-height: 1; }
 .rv-preview button:focus-visible, .rv-backdrop button:focus-visible, .rv-backdrop input:focus-visible, .rv-backdrop textarea:focus-visible, .rv-preview select:focus-visible { outline: 3px solid #58a981; outline-offset: 3px; }

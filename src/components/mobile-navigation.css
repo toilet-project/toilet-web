@@ -78,9 +78,9 @@
   .mobile-avatar svg { width: 30px; height: 30px; }
   .mobile-profile-edit { position: absolute; right: -8px; bottom: -7px; display: grid; width: 44px; height: 44px; place-items: center; padding: 7px; border: 0; border-radius: 50%; background: transparent; color: #586b5f; }
   .mobile-profile-edit svg { box-sizing: content-box; width: 15px; height: 15px; padding: 6px; border: 2px solid #fff; border-radius: 50%; background: #eef1ef; }
-  .mobile-profile-copy > span { display: block; margin-bottom: 6px; color: #88928b; font-size: 11px; }
+  .mobile-profile-copy > span { display: block; margin-bottom: 6px; color: #5c6e61; font-size: 11px; }
   .mobile-profile-card h2 { margin: 0; font-size: 21px; font-weight: 750; letter-spacing: -.5px; overflow-wrap: anywhere; }
-  .mobile-profile-settings { min-height: 36px; margin: 2px 0 0 -8px; padding: 6px 8px; border: 0; background: transparent; color: #748178; font: inherit; font-size: 11px; font-weight: 650; text-decoration: underline; text-decoration-color: #bdc7c0; text-underline-offset: 3px; }
+  .mobile-profile-settings { min-height: 36px; margin: 2px 0 0 -8px; padding: 6px 8px; border: 0; background: transparent; color: #5c6e61; font: inherit; font-size: 11px; font-weight: 650; text-decoration: underline; text-decoration-color: #bdc7c0; text-underline-offset: 3px; }
   .mobile-profile-card p { font-size: 12px; color: #6c7c71; line-height: 1.6; }
   .mobile-profile-form { display: grid; grid-column: 1 / -1; gap: 9px; padding: 16px; border-radius: 14px; background: #f7f9f7; text-align: left; }
   .mobile-profile-card > p[role=status] { grid-column: 1 / -1; }
@@ -96,14 +96,14 @@
   .mobile-account-links button svg { width: 21px; height: 21px; color: #819388; }
   .mobile-account-links button > span:last-child { color: #a0aaa3; font-size: 22px; }
   .mobile-account-links button + button { border-top: 1px solid #edf1ee; }
-  .mobile-logout { display: block; margin: auto; min-height: 44px; border: 0; background: transparent; color: #7f8983; font-size: 12px; }
+  .mobile-logout { display: block; margin: auto; min-height: 44px; border: 0; background: transparent; color: #5c6e61; font-size: 12px; }
   .mobile-account-support { margin-top: 28px; padding-top: 8px; border-top: 1px solid #edf0ee; }
   .mobile-account-support .mobile-policy-links { margin-top: 0; }
   .my-reports-embedded .my-reports-panel { width: 100%; max-height: none; border: 0; border-radius: 18px; box-shadow: none; }
   .my-reports-embedded .my-reports-header { padding: 0 0 14px; border: 0; background: transparent; }
   .my-reports-embedded .my-reports-header span { display: none; }
   .my-reports-embedded .my-reports-header h1 { font-size: 16px; }
-  .my-reports-embedded .my-reports-header p { margin-top: 6px; font-size: 12px; color: #88928b; line-height: 1.6; }
+  .my-reports-embedded .my-reports-header p { margin-top: 6px; font-size: 12px; color: #5c6e61; line-height: 1.6; }
   .my-reports-embedded .my-reports-filters { padding: 0 0 14px; gap: 5px; overflow-x: auto; }
   .my-reports-embedded .my-reports-filters button { min-height: 36px; flex: 0 0 auto; padding: 5px 10px; border-radius: 10px; font-size: 12px; }
   .my-reports-embedded .my-reports-content { overflow: visible; padding: 0; }
@@ -111,7 +111,7 @@
   .my-reports-embedded .my-report-summary { padding: 18px 22px 18px 0; gap: 7px 10px; }
   .my-reports-embedded .my-report-summary > strong { grid-row: 1; grid-column: 1; color: #25392d; font-size: 15px; font-weight: 700; }
   .my-reports-embedded .my-report-type { grid-row: 2; grid-column: 1; color: #7b8980; font-size: 11px; font-weight: 500; }
-  .my-reports-embedded .my-report-summary time { grid-row: 3; grid-column: 1; color: #919b95; font-size: 10px; }
+  .my-reports-embedded .my-report-summary time { grid-row: 3; grid-column: 1; color: #5c6e61; font-size: 10px; }
   .my-reports-embedded .my-report-status { grid-row: 1; padding: 4px 7px; font-size: 10px; }
   .my-reports-embedded .my-report-summary i { right: 4px; }
   .my-reports-embedded .my-report-detail { padding: 16px; border-radius: 12px; background: #f6f8f6; }

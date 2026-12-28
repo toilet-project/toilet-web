@@ -1,9 +1,9 @@
 /* The first HTML reserves the final map geometry, without a splash or shimmer. */
 .map-startup { height: 100svh; min-height: 0; overflow: hidden; }
-.map-startup .map-section { min-height: 0; background: #f6f8f5; }
+.map-startup .map-section { min-height: 0; background: var(--page-background); }
 .map-startup .place-search-input:disabled { opacity: 1; -webkit-text-fill-color: #65736a; }
 .map-startup-account { pointer-events: none; }
-.map-startup-status { position: absolute; z-index: 5; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: #536b5d; background: #f6f8f5; font-size: 14px; pointer-events: none; }
+.map-startup-status { position: absolute; z-index: 5; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: #536b5d; background: var(--page-background); font-size: 14px; pointer-events: none; }
 .map-startup-spinner { width: 20px; height: 20px; flex: 0 0 auto; border: 2px solid #dce8df; border-top-color: #26734e; border-radius: 50%; animation: map-startup-spin 1s linear infinite; }
 @keyframes map-startup-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .map-startup-spinner { animation: none; } }

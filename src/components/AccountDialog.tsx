@@ -46,15 +46,28 @@ export function AccountDialog({ profile, onClose, onWithdrawn, embedded = false 
   const panel = <section className={embedded ? 'account-embedded' : 'account-dialog'} role={embedded ? undefined : 'dialog'} aria-modal={embedded ? undefined : true} aria-labelledby="account-title" aria-busy={isSubmitting}>
       {embedded ? <HistoryHeading title={t('account.manage')} id="account-title" onClose={onClose} closeDisabled={isSubmitting} /> : <><button type="button" className="login-modal-close" disabled={isSubmitting} onClick={onClose} aria-label={t('account.close')}>×</button><p>{t('account.brand')}</p><h1 id="account-title">{t('auth.account')}</h1></>}
       <dl className="account-profile-details"><div><dt>{t('account.name')}</dt><dd>{profile.displayName || t('account.noName')}</dd></div><div><dt>{t('account.email')}</dt><dd>{maskEmail(profile.email) || t('account.notProvided')}</dd></div></dl>
-      <section className="account-agreements-inline" aria-labelledby="agreement-title"><h2 id="agreement-title">{t('account.agreements')}</h2>{agreementsLoading ? <p role="status">{t('account.agreementsLoading')}</p> : agreements.length === 0 ? !error && <p>{t('account.agreementsEmpty')}</p> : agreements.map((agreement) => <PolicyDisclosure key={`${agreement.key}-${agreement.version}-${agreement.contentPath}`} title={policyTitle(locale, agreement.key, agreement.title)} meta={t('account.agreedAt', { date: accountDate(agreement.agreedAt, locale, true), version: agreement.version })} contentPath={agreement.contentPath} version={agreement.version} />)}</section>
+      <section className="account-agreements-inline" aria-labelledby="agreement-title">
+        <h2 id="agreement-title">{t('account.agreements')}</h2>
+        {agreementsLoading ? <div role="status">
+          <span className="sr-only">{t('account.agreementsLoading')}</span>
+          {[0, 1, 2].map(i => <div key={i} className="policy-disclosure" aria-hidden="true">
+            <div className="policy-disclosure-toggle policy-disclosure-placeholder" />
+          </div>)}
+        </div> : agreements.length === 0 ? !error && <p>{t('account.agreementsEmpty')}</p> : agreements.map(agreement =>
+          <PolicyDisclosure key={`${agreement.key}-${agreement.version}-${agreement.contentPath}`}
+            title={policyTitle(locale, agreement.key, agreement.title)}
+            meta={t('account.agreedAt', { date: accountDate(agreement.agreedAt, locale, true), version: agreement.version })}
+            contentPath={agreement.contentPath} version={agreement.version} />)}
+      </section>
       {!confirming && <button type="button" className="account-withdraw" onClick={() => void openWithdrawal()}>{t('account.withdraw')}</button>}
       {confirming && <div className="account-confirm"><strong>{t('account.withdrawTitle')}</strong>
-        {!options && !error && <p role="status">{t('account.withdrawLoading')}</p>}
+        {!options && !error && <span className="sr-only" role="status">{t('account.withdrawLoading')}</span>}
         <p>{t('account.withdrawIntro')}</p>
         <label className="withdrawal-choice"><input type="checkbox" checked={retainForRecovery} disabled={isSubmitting || !options?.enabled}
           onChange={event => setRetainForRecovery(event.target.checked)} /><span>{t('account.retainChoice')}</span></label>
         <p className="withdrawal-details">{t('account.retainDetails')}</p>
-        {options && <p className="withdrawal-details">{t('account.retainDeadline', { date: accountDate(options.purgeAfter, locale) })}</p>}
+        {options ? <p className="withdrawal-details">{t('account.retainDeadline', { date: accountDate(options.purgeAfter, locale) })}</p>
+          : !error && <p className="withdrawal-details policy-line-placeholder" aria-hidden="true" />}
         <p>{t('account.noRetention')}</p>
         {options && !options.enabled && <p role="status">{t('account.unavailable')} <a href="mailto:privacy@geupddong.com">{t('account.contact')}</a> {t('account.contactRequest')}</p>}
         <AccountErasureNotice />

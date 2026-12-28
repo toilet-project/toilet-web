@@ -5,6 +5,7 @@ import { historyDateLabel, historyRange, selectHistory, type HistoryRange } from
 import { ReviewApiError } from '../../lib/reviewApi'
 import { canManageReview, reviewAverageLabel, waitLabel, type Review } from '../../lib/review'
 import { HistoryFilters, HistoryHeading, HistoryMore } from '../HistoryControls'
+import { HistoryCountLoading, HistoryLoading } from '../HistoryLoading'
 import { historyScroller, useHistoryWindow } from '../../lib/useHistoryWindow'
 import { ReviewIcon } from './ReviewIcon'
 
@@ -23,6 +24,7 @@ export function MyReviewsPanel<T extends Review>({ reviews, loading, error, mess
   const matching = useMemo(() => selectHistory(reviews.filter(item => !item.authorRemoved), range), [reviews, range])
   const page = useHistoryWindow(matching.length, JSON.stringify(range), matching.findIndex(item => item.id === focusedReviewId))
   const visible = remote ? matching : matching.slice(0, page.count)
+  const waitingForReviews = loading && (!remote || !matching.length)
   const detach = async (item: T) => {
     if (removalLock.current || !canManageReview(item)) return
     removalLock.current = true; setRemovingBusy(true); setRemovalError('')
@@ -43,13 +45,13 @@ export function MyReviewsPanel<T extends Review>({ reviews, loading, error, mess
       if (card.top < viewport.top || card.bottom > viewport.bottom) scroller.scrollTop += card.top - viewport.top - 12
     }
   }, [loading, error, focusedReviewId])
-  return <section className="history-list history-reviews" aria-label={t('review.list')}>
+  return <section className="history-list history-reviews" aria-label={t('review.list')} aria-busy={loading || remote?.loadingMore}>
     <HistoryHeading title={t('nav.myReviews')} onClose={onBack} />
-    <HistoryFilters embedded={Boolean(onBack)} value={range} count={matching.length} countLabel={remote ? t('history.loaded', { count: matching.length }) : undefined} onChange={value => { if (removalLock.current) return; page.reset(); setRange(value); remote?.onRangeChange(value); setExpanded(null); setRemoving(null); setRemovalError('') }} />
-    {loading ? <p className="mobile-page-loading" role="status">{t(remote ? 'review.loading' : 'auth.checking')}</p> : error ? <div className="my-reports-retry"><p className="my-reports-retry-message" role="alert">{error}</p><button type="button" className="my-reports-retry-button" onClick={onRetry}>{t('common.retry')}</button></div> : <>
+    <HistoryFilters embedded={Boolean(onBack)} value={range} count={matching.length} countLabel={waitingForReviews ? <HistoryCountLoading /> : remote ? t('history.loaded', { count: matching.length }) : undefined} onChange={value => { if (removalLock.current) return; page.reset(); setRange(value); remote?.onRangeChange(value); setExpanded(null); setRemoving(null); setRemovalError('') }} />
+    {waitingForReviews ? <HistoryLoading variant="reviews" /> : error ? <div className="my-reports-retry"><p className="my-reports-retry-message" role="alert">{error}</p><button type="button" className="my-reports-retry-button" onClick={onRetry}>{t('common.retry')}</button></div> : <>
       {message && <p className="rv-retention-note" role="status">{message}</p>}
       {!matching.length && <div className="history-empty"><strong>{t('review.empty')}</strong><p>{t('review.emptyHint')}</p></div>}
-      {visible.map(item => <article className="history-card" key={item.id}>
+      {visible.map(item => <article className="history-card" key={item.id} inert={loading}>
         <button ref={item.id === focusedReviewId ? focusedButton : undefined} type="button" className="history-review-summary rv-my-item" aria-expanded={expanded === item.id} disabled={removingBusy} onClick={() => { setExpanded(expanded === item.id ? null : item.id); setRemoving(null); setRemovalError('') }}>
           <span className="rv-my-top"><strong>{item.toiletName}</strong><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></span>
           <span className="rv-my-stars"><span title={t('review.average')}>★ {reviewAverageLabel(item)} / 5</span> <small>{t(item.paper ? 'review.paperShortYes' : 'review.paperShortNo')}</small></span>
@@ -63,7 +65,7 @@ export function MyReviewsPanel<T extends Review>({ reviews, loading, error, mess
           </>}
         </div>}
       </article>)}
-      {remote ? remote.loadingMore ? <p role="status">{t('review.loadingMore')}</p> : remote.moreError ? <div className="my-reports-retry"><p role="alert">{remote.moreError}</p><button className="my-reports-retry-button" onClick={remote.onMore}>{t('common.retry')}</button></div> : <HistoryMore count={matching.length} total={matching.length + (remote.hasMore ? 1 : 0)} onMore={remote.onMore} label={t('review.more')} /> : <HistoryMore count={page.count} total={matching.length} onMore={page.loadMore} />}
+      {remote ? remote.loadingMore ? <HistoryLoading variant="reviews" more /> : remote.moreError ? <div className="my-reports-retry"><p role="alert">{remote.moreError}</p><button className="my-reports-retry-button" onClick={remote.onMore}>{t('common.retry')}</button></div> : <HistoryMore count={matching.length} total={matching.length + (remote.hasMore ? 1 : 0)} disabled={loading} onMore={remote.onMore} label={t('review.more')} /> : <HistoryMore count={page.count} total={matching.length} onMore={page.loadMore} />}
     </>}
   </section>
 }

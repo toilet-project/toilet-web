@@ -8,10 +8,10 @@
 .history-scroll-top { display: none; }
 .history-filters { margin-bottom: 0; }
 .history-periods { display: flex; align-items: center; gap: 6px; }
-.history-periods button { min-height: 44px; padding: 9px 12px; border: 1px solid #e2eae4; border-radius: 12px; background: #fff; color: #718276; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.history-periods button { min-height: 44px; padding: 9px 12px; border: 1px solid #e2eae4; border-radius: 12px; background: #fff; color: #5c6e61; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
 .history-periods button[aria-pressed=true] { border-color: #c8ded0; background: #edf6f0; color: #17683a; font-weight: 700; }
-.history-periods .history-date-toggle { display: grid; place-items: center; width: 44px; padding: 0; flex: 0 0 44px; margin-left: auto; }
-.history-range-caption { display: flex; justify-content: space-between; gap: 8px; margin-top: 13px; color: #88958c; font-size: 10px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.history-periods .history-date-toggle { display: grid; place-items: center; width: 44px; padding: 0; flex: 0 0 44px; }
+.history-range-caption { display: flex; justify-content: space-between; gap: 8px; margin-top: 13px; color: #5c6e61; font-size: 10px; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .history-filter-shell.has-floating-calendar .history-date-popover { position: fixed; top: var(--history-calendar-top); left: var(--history-calendar-left); z-index: 10; width: var(--history-calendar-width); max-height: var(--history-calendar-max-height); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 8px var(--history-page-gutter, 24px) 12px; border-radius: 0 0 18px 18px; background: #fff; box-shadow: 0 12px 24px rgb(32 70 45 / 12%); }
 .history-filter-shell.has-floating-calendar .history-date-picker { margin-top: 0; }
 .history-more { display: flex; justify-content: center; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin-top: 18px; border: 1px solid #e0e9e3; border-radius: 12px; background: #f8faf8; color: #3c674b; font: inherit; font-size: 12px; cursor: pointer; }

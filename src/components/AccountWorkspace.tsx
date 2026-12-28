@@ -10,26 +10,26 @@ import { MyReportsPanel } from './MyReportsPanel'
 import { NotificationPanel } from './NotificationPanel'
 import { AccountDialog } from './AccountDialog'
 import { useReviews, REVIEW_UI_ENABLED } from './reviews/useReviews'
-import { useLocale, useMessages } from '../i18n/context'
+import { useLocale } from '../i18n/context'
 import { localizedPublicPath } from '../i18n/routes'
 import { DESKTOP_LAYOUT_QUERY } from '../lib/responsiveLayout'
 import { mobileAccountHref } from '../lib/accountNavigation'
 import { AccountWorkspaceFrame } from './AccountWorkspaceFrame'
 import { LikedToiletsPanel } from './LikedToiletsPanel'
 import { AccountHome } from './AccountHome'
+import { AccountPanelLoading, AccountWorkspaceLoading } from './AccountSkeleton'
 const LIKES_ENABLED = process.env.NEXT_PUBLIC_TOILET_ENGAGEMENT_ENABLED === 'true'
-const Achievements = dynamic(() => import('./growth/MobileAchievements').then(module => module.MobileAchievements), { loading: AccountPanelLoading })
-const ExperienceHistory = dynamic(() => import('./growth/MobileExperienceHistory').then(module => module.MobileExperienceHistory), { loading: AccountPanelLoading })
-
-function AccountPanelLoading() {
-  const t = useMessages()
-  return <p className="account-workspace-status" role="status">{t('common.loading')}</p>
-}
+const Achievements = dynamic(() => import('./growth/MobileAchievements').then(module => module.MobileAchievements), {
+  loading: () => <AccountPanelLoading view="achievements" desktop />,
+})
+const ExperienceHistory = dynamic(() => import('./growth/MobileExperienceHistory').then(module => module.MobileExperienceHistory), {
+  loading: () => <AccountPanelLoading view="experience" desktop />,
+})
 
 export type AccountView = 'home' | 'likes' | 'achievements' | 'experience' | 'reviews' | 'reports' | 'settings' | 'notifications'
 
 export function AccountWorkspace({ view, reportId = null }: { view: AccountView; reportId?: number | null }) {
-  const locale = useLocale(), t = useMessages(), router = useRouter()
+  const locale = useLocale(), router = useRouter()
   const profile = useSessionProfile()
   const [withdrawn, setWithdrawn] = useState('')
   const base = localizedPublicPath('/account', locale)!
@@ -56,7 +56,7 @@ export function AccountWorkspace({ view, reportId = null }: { view: AccountView;
   useEffect(() => { if (view === 'reviews' && profile && REVIEW_UI_ENABLED) void reviews.openMine() }, [view, profile?.userId]) // eslint-disable-line react-hooks/exhaustive-deps
   const goHome = () => router.push(base)
   const signOut = () => { void logout().then(() => router.push(home)) }
-  if (profile === undefined) return <div className="account-workspace-status" role="status">{t('common.loading')}</div>
+  if (profile === undefined) return <AccountWorkspaceLoading view={view} />
   if (!profile) return <LoginDialog purpose="general" returnHome onClose={() => router.replace(home)} />
   const selectedView = view
   return <AccountWorkspaceFrame key={profile.userId} profile={profile} view={selectedView} onLogout={signOut}>
@@ -64,7 +64,7 @@ export function AccountWorkspace({ view, reportId = null }: { view: AccountView;
       {selectedView === 'home' && <AccountHome profile={profile} onProfile={updateProfile} onExpired={clearSession} />}
       {selectedView === 'achievements' && <Achievements key={profile.userId} profile={profile} layout="desktop" onBack={goHome} onSessionExpired={clearSession} />}
       {selectedView === 'experience' && <ExperienceHistory key={profile.userId} profile={profile} layout="desktop" onBack={goHome} onSessionExpired={clearSession} />}
-      {selectedView === 'reviews' && (reviews.page || <p className="account-workspace-status">{t('common.loading')}</p>)}
+      {selectedView === 'reviews' && (reviews.page || <AccountPanelLoading view="reviews" desktop />)}
       {selectedView === 'likes' && LIKES_ENABLED && <LikedToiletsPanel key={profile.userId} owner={profile.userId} onClose={goHome} onSessionExpired={clearSession} />}
       {selectedView === 'reports' && <MyReportsPanel key={reportId} embedded initialExpandedId={reportId} onClose={goHome} onSessionExpired={clearSession} />}
       {selectedView === 'notifications' && <NotificationPanel embedded unread={0} onClose={goHome} onSessionExpired={clearSession} onCountChange={refreshUnreadCount} onOpenReport={reportId => router.push(`${base}?view=reports&report=${reportId}`)} />}

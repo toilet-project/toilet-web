@@ -1,6 +1,7 @@
 'use client'
 import { useState, type CSSProperties } from 'react'
 import Link from 'next/link'
+import { AccountSelect } from '../AccountSelect'
 import { useSessionProfile } from '../../lib/useSessionProfile'
 import { useLocale } from '../../i18n/context'
 import { growthText } from '../../i18n/growthText'
@@ -63,7 +64,14 @@ function GoalCalculator({ summary }: { summary: GrowthSummary | null }) {
   const [extra, setExtra] = useState(0), maximum = minimum + 100 + extra
   const target = Math.max(minimum, chosen), targetXp = Math.max(0, growthTotalXp(target)), remaining = Math.max(0, targetXp - currentXp)
   const rank = growthRankFor(target), currentRank = growthRankFor(currentLevel), progress = targetXp ? Math.min(100, currentXp / targetXp * 100) : 0
-  return <article className="goal-card"><div className="member-summary"><div className="member-identity"><RankIcon rank={summary?.rank ?? 'white'} size={36} /><div><strong>{summary ? `Lv.${currentLevel}` : t.guestCalculator}</strong><span>{summary ? t.ranks[growthRanks.indexOf(currentRank)] : t.guestCalculatorNote}</span></div></div>{summary && <p><GuideLabel full={t.memberXp} compact={mobile.earnedXp} /><strong>{currentXp.toLocaleString(locale)}</strong> XP</p>}</div><div className="goal-calculation"><div className="goal-form"><label htmlFor="growth-goal-level">{t.targetLevel}</label><div className="goal-input-group"><span>Lv.</span><select id="growth-goal-level" value={target} onChange={event => { if (event.target.value === 'more') setExtra(value => value + 100); else setChosen(Number(event.target.value)) }}>{Array.from({ length: maximum - minimum + 1 }, (_, index) => minimum + index).map(level => <option key={level} value={level}>{level}</option>)}<option value="more">{t.moreLevels} +100</option></select></div></div><div className="goal-result" aria-live="polite"><RankIcon rank={rank.key} size={40} /><div><p><GuideLabel full={t.remaining} compact={mobile.remaining} /></p><strong>{remaining.toLocaleString(locale)}</strong><span className="goal-unit"> XP</span></div></div></div><div className="goal-rail"><div role="progressbar" aria-label={t.targetLevel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} style={{ width: `${progress}%` }} /></div><div className="goal-meta"><span>{target === 0 ? t.selectGoal : `Lv.${target} · ${t.cumulative} ${targetXp.toLocaleString(locale)} XP`}</span>{target > 0 && <b>{t.ranks[growthRanks.indexOf(rank)]}</b>}</div></article>
+  return <article className="goal-card"><div className="member-summary"><div className="member-identity"><RankIcon rank={summary?.rank ?? 'white'} size={36} /><div><strong>{summary ? `Lv.${currentLevel}` : t.guestCalculator}</strong><span>{summary ? t.ranks[growthRanks.indexOf(currentRank)] : t.guestCalculatorNote}</span></div></div>{summary && <p><GuideLabel full={t.memberXp} compact={mobile.earnedXp} /><strong>{currentXp.toLocaleString(locale)}</strong> XP</p>}</div><div className="goal-calculation"><div className="goal-form"><label htmlFor="growth-goal-level">{t.targetLevel}</label>
+    <div className="goal-input-group">
+      <AccountSelect id="growth-goal-level" prefix="Lv." label={t.targetLevel} value={String(target)}
+        options={[...Array.from({ length: maximum - minimum + 1 }, (_, index) => ({
+          value: String(minimum + index), label: String(minimum + index),
+        })), { value: 'more', label: t.moreLevels + ' +100' }]}
+        onChange={next => { if (next === 'more') setExtra(value => value + 100); else setChosen(Number(next)) }} />
+    </div></div><div className="goal-result" aria-live="polite"><RankIcon rank={rank.key} size={40} /><div><p><GuideLabel full={t.remaining} compact={mobile.remaining} /></p><strong>{remaining.toLocaleString(locale)}</strong><span className="goal-unit"> XP</span></div></div></div><div className="goal-rail"><div role="progressbar" aria-label={t.targetLevel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} style={{ width: `${progress}%` }} /></div><div className="goal-meta"><span>{target === 0 ? t.selectGoal : `Lv.${target} · ${t.cumulative} ${targetXp.toLocaleString(locale)} XP`}</span>{target > 0 && <b>{t.ranks[growthRanks.indexOf(rank)]}</b>}</div></article>
 }
 
 function RankRanges({ summary }: { summary: GrowthSummary | null }) {
