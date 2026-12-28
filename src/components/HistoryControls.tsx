@@ -7,7 +7,8 @@ export function HistoryHeading({ title, onClose, id, closeDisabled = false }: { 
   const t = useMessages()
   return <header className="history-heading"><div className="history-title-row"><h1 id={id} tabIndex={-1}>{title}</h1>{onClose && <button type="button" className="history-close" disabled={closeDisabled} onClick={onClose} aria-label={t('history.close', { title })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button>}</div></header>
 }
-export function HistoryFilters({ value, onChange, count, countLabel, embedded = false, floatingCalendar = embedded, children }: { value: HistoryRange; onChange: (value: HistoryRange) => void; count: number; countLabel?: ReactNode; embedded?: boolean; floatingCalendar?: boolean; children?: ReactNode }) {
+export function HistoryFilters({ value, onChange, count, countLabel, embedded = false, floatingCalendar = embedded, recentFirst = false, children }: { value: HistoryRange; onChange: (value: HistoryRange) => void; count: number; countLabel?: ReactNode; embedded?: boolean; floatingCalendar?: boolean; recentFirst?: boolean; children?: ReactNode }) {
+  const periodsInOrder = recentFirst ? (['7', '30', 'all'] as const) : (['all', '7', '30'] as const)
   const t = useMessages()
   const [open, setOpen] = useState(false)
   const id = useId(), root = useRef<HTMLDivElement>(null), periods = useRef<HTMLDivElement>(null), calendar = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null)
@@ -56,7 +57,7 @@ export function HistoryFilters({ value, onChange, count, countLabel, embedded = 
   }}>
     <div className="history-filters">
       <div ref={periods} className="history-periods" role="group" aria-label={t('history.range')}>
-        {(['7', '30', 'all'] as const).map(period => <button type="button" key={period} aria-pressed={value.period === period} onClick={() => change(historyRange(period))}>{period === 'all' ? t('common.all') : t('history.lastDays', { days: period })}</button>)}
+        {periodsInOrder.map(period => <button type="button" key={period} aria-pressed={value.period === period} onClick={() => change(historyRange(period))}>{period === 'all' ? t('common.all') : t('history.lastDays', { days: period })}</button>)}
         <button type="button" ref={toggle} className="history-date-toggle" aria-label={t('history.custom')} title={t(open ? 'history.closeDates' : 'history.custom')} aria-expanded={open} aria-controls={`${id}-dates`} aria-pressed={value.period === 'custom'} onClick={() => setOpen(!open)}><HistoryDateIcon open={open} /></button>
       </div>
       {open && <div ref={calendar} className="history-date-popover"><HistoryDatePicker id={`${id}-dates`} initialFrom={value.from} initialTo={value.to} onApply={(from, to) => { change({ period: 'custom', from, to }); toggle.current?.focus({ preventScroll: true }) }} onClose={() => { setOpen(false); toggle.current?.focus({ preventScroll: true }) }} /></div>}

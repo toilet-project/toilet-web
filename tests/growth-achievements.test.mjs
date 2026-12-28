@@ -5,7 +5,7 @@ import provinces from '../data/regions/sido.json' with { type: 'json' }
 import districts from '../data/regions/sgg.json' with { type: 'json' }
 import { growthBadgePath } from '../src/lib/growthBadgeAssets.ts'
 import {
-  growthAchievementDistricts, growthAchievementRegions, growthAchievementName,
+  growthAchievementDistricts, growthAchievementRegions, growthAchievementName, growthAchievementPage,
   growthMedalTiers, growthAchievementKey, growthEarnedAchievements, growthHighestRegionalAwards,
   growthMedalProgress, growthNextMedalProgress, growthBronzeGoal,
 } from '../src/lib/growthAchievements.ts'
@@ -34,6 +34,29 @@ test('the lightweight achievement catalogue matches current canonical codes, nam
     const path = growthBadgePath({ type: 'district', code: district.code, tier: null })
     assert.ok(path && existsSync(new URL(`../public${path}`, import.meta.url)))
   }
+})
+
+test('region and district pages replace the previous ten entries and keep catalogue order', () => {
+  for (const items of [growthAchievementRegions, growthAchievementDistricts]) {
+    const totalPages = Math.ceil(items.length / 10)
+    const seen = []
+    for (let page = 0; page < totalPages; page++) {
+      const result = growthAchievementPage(items, page)
+      assert.equal(result.page, page)
+      assert.equal(result.totalPages, totalPages)
+      assert.equal(result.visible.length, Math.min(10, items.length - page * 10))
+      seen.push(...result.visible)
+    }
+    assert.deepEqual(seen, items)
+  }
+})
+
+test('shorter filtered achievement lists have no empty trailing page', () => {
+  const ten = growthAchievementDistricts.slice(0, 10)
+  assert.deepEqual(growthAchievementPage(ten, 2), { page: 0, totalPages: 1, visible: ten })
+  assert.deepEqual(growthAchievementPage([], 1), { page: 0, totalPages: 0, visible: [] })
+  const seoul = growthAchievementRegions.find(item => item.code === '11').districts
+  assert.deepEqual(growthAchievementPage(seoul, 2), { page: 2, totalPages: 3, visible: seoul.slice(20) })
 })
 
 test('achievement names use the existing translations and preserve unknown names', () => {

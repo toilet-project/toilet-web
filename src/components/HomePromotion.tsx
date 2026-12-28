@@ -67,7 +67,6 @@ export function HomePromotion() {
     }}>
     {slides.map((key, i) => {
       const item = copy[key]
-      const guide = key === 'achievements' ? '/growth/levels#achievements' : '/growth/levels'
       return <div key={key} className={styles.slide} data-feature={key} inert={i !== index} aria-hidden={i !== index}>
         <div className={styles.copy}>
           <h2>{item.title}</h2>
@@ -75,7 +74,9 @@ export function HomePromotion() {
         </div>
         <div className={styles.actions}>
           <Link prefetch={false} href={accountHref(key)}>{item.action}</Link>
-          <Link prefetch={false} href={localizedPublicPath(guide, locale)!}>{item.guide}<span aria-hidden="true">›</span></Link>
+          {key === 'experience' && <Link prefetch={false} href={localizedPublicPath('/growth/levels', locale)!}>
+            {copy.experience.guide}<span aria-hidden="true">›</span>
+          </Link>}
         </div>
         <div className={styles.art} aria-hidden="true">
           {artwork[key].map(src => <img key={src} src={src} width="148" height="148" alt="" decoding="async" />)}

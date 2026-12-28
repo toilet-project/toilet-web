@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createReviewApi, decodeReview, ReviewApiError } from '../src/lib/reviewApi.ts'
+import { firstReviewPage, readReviewPage } from '../src/lib/myReviewPage.ts'
 import { canManageReview } from '../src/lib/review.ts'
 
 const record = () => ({ id: '1', toiletId: 12, toiletName: '가상 화장실', satisfaction: 4, cleanliness: 5, paper: true, waitMinutes: 0, comment: '합성 리뷰', version: 0,
@@ -15,6 +16,45 @@ function setup(responses) {
   return { calls, api: createReviewApi({ url: p => `https://fixture.invalid${p}`, read: url => request(url, { method: 'GET', credentials: 'include', cache: 'no-store' }), request }) }
 }
 const response = (value, status = 200) => Response.json(value, { status })
+test('my review pagination requests only the selected cursor and keeps no earlier rows', async () => {
+  const cursors = []
+  const rows = Array.from({ length: 21 }, (_, i) => ({ ...record(), id: String(i + 1) }))
+  const api = {
+    read(cursor) {
+      cursors.push(cursor)
+      const offset = Number(cursor)
+      const nextCursor = offset + 10 < rows.length ? String(offset + 10) : null
+      return { items: rows.slice(offset, offset + 10), nextCursor, hasMore: Boolean(nextCursor) }
+    },
+    detail: () => assert.fail('ordinary pagination must not fetch review details'),
+  }
+  const first = await readReviewPage(api, firstReviewPage)
+  const second = await readReviewPage(api, { ...first.position, page: 1 })
+  const last = await readReviewPage(api, { ...second.position, page: 2 })
+  assert.deepEqual([first, second, last].map(result => result.items.length), [10, 10, 1])
+  assert.equal(second.items[0].id, '11')
+  assert.equal(last.items[0].id, '21')
+  assert.deepEqual(last.position, { page: 2, cursors: [null, '10', '20'] })
+  const previous = await readReviewPage(api, { ...last.position, page: 1 })
+  assert.deepEqual(previous, second)
+  assert.deepEqual(cursors, [null, '10', '20', '10'])
+  await assert.rejects(readReviewPage({ read: () => ({ items: [record()], nextCursor: '10' }) }, last.position), ReviewApiError)
+})
+test('opening an older review loads only its detail and first page, never eleven rows or intervening pages', async () => {
+  const first = Array.from({ length: 10 }, (_, i) => ({ ...record(), id: String(i + 1) }))
+  const selected = { ...record(), id: '200' }
+  const calls = []
+  const api = {
+    read: cursor => { calls.push(cursor); return { items: first, hasMore: true, nextCursor: 'next' } },
+    detail: id => { calls.push(id); return id === selected.id ? selected : first[0] },
+  }
+  const result = await readReviewPage(api, firstReviewPage, { reviewId: selected.id, toiletId: selected.toiletId })
+  assert.deepEqual(calls, [null, '200'])
+  assert.deepEqual(result.items, first)
+  assert.deepEqual(result.separate, selected)
+  assert.equal((await readReviewPage(api, firstReviewPage, { reviewId: '1', toiletId: selected.toiletId })).separate, null)
+  await assert.rejects(readReviewPage(api, firstReviewPage, { reviewId: selected.id, toiletId: 999 }), ReviewApiError)
+})
 test('review response is strict and strips unneeded identity fields', () => {
   assert.deepEqual(decodeReview({ ...record(), email: 'never-store', position }), record())
   assert.equal(decodeReview({ ...record(), authorPhotoVersion: '12345678-1234-1234-1234-123456789abc' }).authorPhotoVersion,'12345678-1234-1234-1234-123456789abc')

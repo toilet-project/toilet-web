@@ -29,5 +29,5 @@ export function useReportHistory(range: HistoryRange, filter: ReportFilter, focu
   }, [scope, dateScope, range, filter, focusId])
   const pending = { ...emptyReportHistory(), ...(snapshot?.dateScope === dateScope ? { counts: snapshot.value.counts, total: snapshot.value.counts[filter] } : {}) }
   return { ...(snapshot?.scope === scope ? snapshot.value : pending),
-    loadMore: () => pagerRef.current?.more(), retry: () => pagerRef.current?.retry() }
+    goTo: (index: number) => pagerRef.current?.goTo(index), retry: () => pagerRef.current?.retry() }
 }
