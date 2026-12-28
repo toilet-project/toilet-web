@@ -45,7 +45,6 @@
 .locationBar button svg { width: 15px; height: 15px; stroke-width: 2; }
 .locationBar .refresh { justify-content: center; width: 34px; margin-inline: -4px; padding: 0; background: transparent; color: #47725b; }
 .locationBar .refresh svg { width: 13px; height: 13px; }
-.locationBar .refresh svg { width: 17px; height: 17px; }
 .locationBar button[aria-busy=true] { opacity: .7; cursor: wait; }
 .locationBar button[aria-busy=false]:focus-visible { background: #eaf5ee; color: #0d5436; }
 @media (hover: hover) {
