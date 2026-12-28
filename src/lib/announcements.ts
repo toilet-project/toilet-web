@@ -1,6 +1,22 @@
 export type Announcement = { id: number; title: string; publishedAt: string }
 export type NoticeFilters = { q: string; from: string; to: string }
 export const noticePageSize = 8
+export const homeNoticeCount = 4
+
+export type NoticePage = ReturnType<typeof decodeAnnouncementPage>
+
+// Newest first. An adjacent page is fetched only when the reader crosses its edge.
+export function adjacentNotice(result: NoticePage | undefined, page: number, id: number | undefined, direction: 'older' | 'newer') {
+  if (!result || id == null) return null
+  const index = result.items.findIndex(item => item.id === id)
+  if (index < 0) return null
+  const step = direction === 'older' ? 1 : -1
+  const item = result.items[index + step]
+  if (item) return { page, item }
+  const target = page + step
+  if (target < 0 || target >= result.totalPages) return null
+  return { page: target, edge: step === 1 ? 'first' as const : 'last' as const }
+}
 
 const postedDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' })
 export function announcementDate(at: string) {

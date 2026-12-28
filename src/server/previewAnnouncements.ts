@@ -67,7 +67,9 @@ export async function previewAnnouncements(request: Request, indexable: string |
   const url = new URL(request.url)
   const path = /^\/api\/v1\/announcements(?:\/(search|[1-9]\d*))?$/.exec(url.pathname)
   if (indexable !== 'false' || url.origin !== 'https://preview.geupddong.com' ||
-      request.method !== 'GET' || !path || (path[1] !== 'search' && url.search)) return missing()
+      request.method !== 'GET' || !path || (path[1] && path[1] !== 'search' && url.search)) return missing()
+  if (!path[1] && url.search && !/^\?size=/.test(url.search)) return missing()
+  if (!path[1] && url.search && !/^\?size=([1-9]|1\d|20)$/.test(url.search)) return new Response(null, { status: 400, headers })
   const filters = path[1] === 'search' ? searchFilters(url.searchParams) : undefined
   if (filters === null) return new Response(null, { status: 400, headers })
   const id = path[1] && !filters ? Number(path[1]) : null
@@ -77,7 +79,7 @@ export async function previewAnnouncements(request: Request, indexable: string |
     if (!db) return missing()
     if (filters) return Response.json(await search(db, filters), { headers })
     const { results } = id === null
-      ? await db.prepare(summary + visible + newest + ' LIMIT 20').all()
+      ? await db.prepare(summary + visible + newest + ' LIMIT ?').bind(Number(url.searchParams.get('size') ?? 20)).all()
       : await db.prepare(summary + ', content' + visible + ' AND announcement_id = ?').bind(id).all()
     if (id !== null && !results.length) return missing()
     return Response.json(id === null ? results : results[0], { headers })

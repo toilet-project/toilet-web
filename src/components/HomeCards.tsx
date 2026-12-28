@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSessionProfile } from '../lib/useSessionProfile'
 import { loadPopular, loadRanking } from '../api/homeRankings'
@@ -104,10 +104,17 @@ function PopularPager({ count, page, select }: { count: number; page: number; se
 function Nearest({ location }: { location: Location }) {
   const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
   const { coordinates, status, request } = location
+  const lookup = useRef<ReturnType<typeof import('../lib/homeNearest').createNearestLookup> | null>(null)
+  const hasCoordinates = !!coordinates
+  useEffect(() => {
+    if (hasCoordinates) return () => lookup.current?.clear()
+  }, [hasCoordinates])
   const read = useCallback(async (signal: AbortSignal) => {
     if (!coordinates) return null
-    const { findNearestToilets } = await import('../lib/homeNearest')
-    return findNearestToilets(coordinates, locale, signal)
+    const { createNearestLookup } = await import('../lib/homeNearest')
+    signal.throwIfAborted()
+    lookup.current ??= createNearestLookup()
+    return lookup.current.find(coordinates, locale, signal)
   }, [coordinates, locale])
   const { data, error, retry } = useCard(coordinates && read)
   const orderLabel = t(status === 'ready' && location.selected ? 'map.nearestPoint' : 'map.nearest')
@@ -226,7 +233,9 @@ function Ranking() {
   const [range, select] = useState<RankRange>('1-10')
   const [limitedPreview, setLimitedPreview] = useState(false)
   const locale = useLocale(), copy = homeCards[locale]
-  const owner = profile?.userId
+  // Start the public list alongside the session check. A guest never has to wait
+  // for the refresh-cookie round trip. A resolved account gets its own fresh read.
+  const owner = limitedPreview ? undefined : profile?.userId
   const requestedRange = limitedPreview ? '1-10' : range
   const read = useCallback(async (signal: AbortSignal) => {
     const result = await loadRanking(!!owner, requestedRange, signal)
@@ -235,7 +244,7 @@ function Ranking() {
     if (!signal.aborted) setLimitedPreview(result.preview)
     return result
   }, [owner, requestedRange])
-  const { data, error, retry } = useCard(session === undefined ? null : read)
+  const { data, error, retry } = useCard(read)
   useEffect(() => {
     if (!owner) return
     window.addEventListener(RANKING_CONSENT_CHANGED, retry)

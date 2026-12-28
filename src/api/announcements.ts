@@ -1,5 +1,5 @@
 import { createApiUrl } from '../config/api'
-import { announcementQuery, decodeAnnouncement, decodeAnnouncementPage, decodeAnnouncements, type NoticeFilters } from '../lib/announcements'
+import { announcementQuery, decodeAnnouncement, decodeAnnouncementPage, decodeAnnouncements, homeNoticeCount, type NoticeFilters } from '../lib/announcements'
 
 async function read(signal: AbortSignal, suffix = ''): Promise<Response> {
   const path = '/api/v1/announcements' + suffix
@@ -13,7 +13,7 @@ async function json(response: Response): Promise<unknown> {
 }
 
 export async function loadAnnouncements(signal: AbortSignal) {
-  const response = await read(signal)
+  const response = await read(signal, '?size=' + homeNoticeCount)
   return decodeAnnouncements(await json(response))
 }
 

@@ -1,18 +1,16 @@
 'use client'
 
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { loadAnnouncements } from '../api/announcements'
 import { useLocale, useMessages } from '../i18n/context'
 import { homeCards } from '../i18n/homeCards'
-import { announcementDate, type Announcement } from '../lib/announcements'
+import { announcementDate, homeNoticeCount, type Announcement } from '../lib/announcements'
 import { useCard } from './useHomeCard'
+import AnnouncementDialog from './AnnouncementDialog'
 import { HomeListHeader } from './HomeList'
 import list from './HomeList.module.css'
 import styles from './HomeAnnouncements.module.css'
-
-const AnnouncementDialog = lazy(() => import('./AnnouncementDialog'))
-const visibleRows = 4
 
 export function HomeAnnouncements() {
   const copy = homeCards[useLocale()], t = useMessages()
@@ -37,7 +35,7 @@ export function HomeAnnouncements() {
     </div> : data?.length === 0 ? <div className={styles.state} role="status">{copy.noAnnouncements}</div> : <>
       {!data && <span className="sr-only" role="status">{t('common.loading')}</span>}
       <ul className={`${styles.rows} ${list.rows}`} aria-hidden={data ? undefined : true}>
-        {Array.from({ length: visibleRows }, (_, index) => {
+        {Array.from({ length: homeNoticeCount }, (_, index) => {
           const item = data?.[index]
           return item ? <li key={item.id}>
             <button type="button" aria-haspopup="dialog" onClick={() => setOpened({ item })}>
@@ -51,11 +49,10 @@ export function HomeAnnouncements() {
         })}
       </ul>
     </>}
-    {opened && createPortal(<Suspense fallback={<span role="status" className="sr-only">{t('common.loading')}</span>}>
+    {opened && createPortal(
       <AnnouncementDialog initial={opened.item} close={refresh => {
         setOpened(null)
         if (refresh) retry()
-      }} />
-    </Suspense>, document.body)}
+      }} />, document.body)}
   </article>
 }
