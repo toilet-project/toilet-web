@@ -3,6 +3,12 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { historyRangeProblem, historyToday } from '../lib/history'
 import { calendarDayLabel, calendarMonthDays, calendarShiftDay, calendarShiftMonth, calendarWeekday } from '../lib/historyCalendar'
 
+import './history-calendar.css'
+
+export function HistoryDateIcon({ open }: { open: boolean }) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true">{open ? <path d="m6 15 6-6 6 6" /> : <><path d="M3 7h7m4 0h7M3 17h3m4 0h11" /><circle cx="12" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>}</svg>
+}
+
 export function HistoryDatePicker({ id, initialFrom, initialTo, onApply, onClose }: { id: string; initialFrom: string; initialTo: string; onApply: (from: string, to: string) => void; onClose: () => void }) {
   const locale = useLocale(), t = useMessages()
   const today = historyToday()

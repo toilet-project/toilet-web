@@ -1,10 +1,12 @@
 'use client'
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSessionProfile } from '../lib/useSessionProfile'
-import { loadPopular, loadRanking } from '../api/homeRankings'
-import { RANKING_CONSENT_CHANGED } from '../api/rankingConsent'
+import { homePreview, loadPopular, loadRanking } from '../api/homeRankings'
+import { createHomeFeed } from '../lib/homeFeed'
+import { RANKING_CONSENT_CHANGED, rankingChanges } from '../api/rankingConsent'
+import { browserSession } from '../lib/browserSession'
 import { useLocale, useMessages } from '../i18n/context'
 import { growthText } from '../i18n/growthText'
 import { homeCards } from '../i18n/homeCards'
@@ -160,13 +162,60 @@ function useDistrict(coordinates: Location['coordinates']) {
   return { data, error, retry }
 }
 
+const publicRanks = new Map(rankRanges.map(range => [range, createHomeFeed(signal => loadRanking(false, range, signal))]))
+// Public rows may outlive a home mount. Forget them even if the change came from
+// an account page or another tab while the ranking card was not on screen.
+if (typeof window !== 'undefined') {
+  const forget = () => publicRanks.forEach(feed => feed.invalidate())
+  window.addEventListener(RANKING_CONSENT_CHANGED, forget)
+  rankingChanges()?.addEventListener('message', forget)
+  let previous = browserSession.profile()
+  browserSession.subscribe(() => {
+    const current = browserSession.profile()
+    if (previous && (previous.userId !== current?.userId || previous.displayName !== current.displayName ||
+      previous.status !== current.status || previous.consentRequired !== current.consentRequired)) forget()
+    previous = current
+  })
+}
+function createPopular(code: string) {
+  return createHomeFeed(signal => loadPopular(code, signal))
+}
+// Keep only the most recent public district feed. A mount must first resolve
+// coordinates again before it can select the same district.
+let recentDistrict: { code: string; feed: ReturnType<typeof createPopular> } | undefined
+let forgetDistrict: ReturnType<typeof setTimeout> | undefined
+const noFeed = () => () => {}
+const noData = () => undefined
+
+function usePopularFeed(code?: string) {
+  const feed = useMemo(() => {
+    if (!code) return null
+    return recentDistrict?.code === code ? recentDistrict.feed : createPopular(code)
+  }, [code])
+  useEffect(() => {
+    if (!feed || !code) return
+    clearTimeout(forgetDistrict)
+    recentDistrict = { code, feed }
+    return () => {
+      forgetDistrict = setTimeout(() => { recentDistrict = undefined }, 60_000)
+    }
+  }, [code, feed])
+  const snapshot = useSyncExternalStore(feed?.subscribe ?? noFeed, feed?.getSnapshot ?? noData, noData)
+  return { ...snapshot, retry: feed?.invalidate }
+}
+
 function Popular({ location, district }: { location: Location; district: ReturnType<typeof useDistrict> }) {
   const locale = useLocale(), copy = homeCards[locale]
   const [metric, select] = useState<Metric>('views')
   const [page, setPage] = useState(0)
   const code = district.data?.code
-  const read = useMemo(() => code ? (signal: AbortSignal) => loadPopular(code, signal) : null, [code])
-  const { data, error, retry } = useCard(read)
+  const { data, error, retry } = usePopularFeed(code)
+  useEffect(() => {
+    if (location.status === 'denied' || location.status === 'prompt') {
+      recentDistrict?.feed.invalidate()
+      recentDistrict = undefined
+    }
+  }, [location.status])
   const rows = data?.[metric] ?? []
   const current = rows.length > page * popularPerPage ? page : 0
   const start = current * popularPerPage
@@ -231,24 +280,35 @@ function Ranking() {
   const session = useSessionProfile()
   const profile = session?.status === 'ACTIVE' && !session.consentRequired ? session : null
   const [range, select] = useState<RankRange>('1-10')
-  const [limitedPreview, setLimitedPreview] = useState(false)
+  const limitedPreview = homePreview()
   const locale = useLocale(), copy = homeCards[locale]
   // Start the public list alongside the session check. A guest never has to wait
   // for the refresh-cookie round trip. A resolved account gets its own fresh read.
   const owner = limitedPreview ? undefined : profile?.userId
+  const nickname = limitedPreview ? undefined : profile?.displayName
   const requestedRange = limitedPreview ? '1-10' : range
-  const read = useCallback(async (signal: AbortSignal) => {
-    const result = await loadRanking(!!owner, requestedRange, signal)
-    // The anonymous preview has no lower ranges. Keep the current public rows
-    // mounted across tab changes instead of requesting the same ten again.
-    if (!signal.aborted) setLimitedPreview(result.preview)
+  const publicFeed = publicRanks.get(requestedRange)!
+  const feed = useMemo(() => owner ? createHomeFeed(async signal => {
+    const result = await loadRanking(true, requestedRange, signal)
+    signal.throwIfAborted()
+    const items = result.value.items.map(({ rank, nickname, level }) => ({ rank, nickname, level, isMe: false }))
+    publicFeed.prime({ items, me: null, preview: false }, result.expiresAt)
     return result
-  }, [owner, requestedRange])
-  const { data, error, retry } = useCard(read)
+  }, true) : publicFeed, [owner, nickname, requestedRange, publicFeed])
+  const snapshot = useSyncExternalStore(feed.subscribe, feed.getSnapshot, feed.getServerSnapshot)
+  const fallback = useSyncExternalStore(publicFeed.watch, publicFeed.getSnapshot, publicFeed.getServerSnapshot)
+  const { error } = snapshot
+  const data = snapshot.data ?? (owner && !error ? fallback.data : undefined)
+  const retry = feed.invalidate
   useEffect(() => {
     if (!owner) return
+    const channel = rankingChanges()
     window.addEventListener(RANKING_CONSENT_CHANGED, retry)
-    return () => window.removeEventListener(RANKING_CONSENT_CHANGED, retry)
+    channel?.addEventListener('message', retry)
+    return () => {
+      window.removeEventListener(RANKING_CONSENT_CHANGED, retry)
+      channel?.removeEventListener('message', retry)
+    }
   }, [owner, retry])
   return <section id="home-ranking" aria-labelledby="ranking-title" aria-busy={!data && !error}>
     <div className={styles.rankTitle}>

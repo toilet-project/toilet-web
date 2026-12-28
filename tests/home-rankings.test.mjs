@@ -169,6 +169,8 @@ test('both connectors omit user credentials and return only anonymous, non-cache
     assert.deepEqual(options.headers, { 'X-Home-Preview-Key': connection.token })
     assert.ok(options.signal instanceof AbortSignal)
     assert.equal(response.status, 200)
+    const ttl = Number(response.headers.get('X-Home-Preview-TTL'))
+    assert.ok(ttl > 0 && ttl <= 60_000)
     assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
     assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow')
     assert.equal(response.headers.has('Set-Cookie'), false)

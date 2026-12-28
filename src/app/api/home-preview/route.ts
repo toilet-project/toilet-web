@@ -27,6 +27,10 @@ export async function GET(request: Request) {
       return unavailable(503)
     }
     const data: unknown = await response.json()
-    return Response.json(ranking ? decodeRanking(data, false) : decodePopular(data), { headers })
+    const ttl = preview.expiresAt - Date.now()
+    if (ttl <= 0) return unavailable(404)
+    return Response.json(ranking ? decodeRanking(data, false) : decodePopular(data), {
+      headers: { ...headers, 'X-Home-Preview-TTL': String(ttl) },
+    })
   } catch { return unavailable(503) }
 }

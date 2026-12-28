@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { historyRange, type HistoryRange } from '../lib/history'
 import { historyScroller } from '../lib/useHistoryWindow'
-import { HistoryDatePicker } from './HistoryDatePicker'
+import { HistoryDateIcon, HistoryDatePicker } from './HistoryDatePicker'
 import { useMessages } from '../i18n/context'
 export function HistoryHeading({ title, onClose, id, closeDisabled = false }: { title: string; onClose?: () => void; id?: string; closeDisabled?: boolean }) {
   const t = useMessages()
@@ -57,7 +57,7 @@ export function HistoryFilters({ value, onChange, count, countLabel, embedded = 
     <div className="history-filters">
       <div ref={periods} className="history-periods" role="group" aria-label={t('history.range')}>
         {(['7', '30', 'all'] as const).map(period => <button type="button" key={period} aria-pressed={value.period === period} onClick={() => change(historyRange(period))}>{period === 'all' ? t('common.all') : t('history.lastDays', { days: period })}</button>)}
-        <button type="button" ref={toggle} className="history-date-toggle" aria-label={t('history.custom')} title={t(open ? 'history.closeDates' : 'history.custom')} aria-expanded={open} aria-controls={`${id}-dates`} aria-pressed={value.period === 'custom'} onClick={() => setOpen(!open)}><svg viewBox="0 0 24 24" aria-hidden="true">{open ? <path d="m6 15 6-6 6 6" /> : <><path d="M3 7h7m4 0h7M3 17h3m4 0h11" /><circle cx="12" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>}</svg></button>
+        <button type="button" ref={toggle} className="history-date-toggle" aria-label={t('history.custom')} title={t(open ? 'history.closeDates' : 'history.custom')} aria-expanded={open} aria-controls={`${id}-dates`} aria-pressed={value.period === 'custom'} onClick={() => setOpen(!open)}><HistoryDateIcon open={open} /></button>
       </div>
       {open && <div ref={calendar} className="history-date-popover"><HistoryDatePicker id={`${id}-dates`} initialFrom={value.from} initialTo={value.to} onApply={(from, to) => { change({ period: 'custom', from, to }); toggle.current?.focus({ preventScroll: true }) }} onClose={() => { setOpen(false); toggle.current?.focus({ preventScroll: true }) }} /></div>}
       <div className="history-range-caption"><span>{rangeLabel}</span><span>{countLabel ?? t('history.count', { count })}</span></div>
