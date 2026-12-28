@@ -49,3 +49,22 @@ test('account loading keeps the workspace and reserves list rows with a screen r
   assert.match(rows, /aria-hidden="true"/)
   assert.match(settings, /className="sr-only">\{t\('account.agreementsLoading'\)\}/)
 })
+
+test('the three personal collections share pagination and put all first without changing the inbox default', async () => {
+  for (const file of ['MyReportsPanel', 'reviews/MyReviewsPanel', 'growth/MobileAchievements']) {
+    const source = await read('src/components/' + file + '.tsx')
+    assert.match(source, /<AccountPagination\b/)
+    assert.doesNotMatch(source, /<HistoryMore\b|className="achievement-more"/)
+  }
+  const controls = await read('src/components/HistoryControls.tsx')
+  assert.match(controls, /recentFirst = false/)
+  assert.match(controls, /\['all', '7', '30'\]/)
+  assert.match(await read('src/components/NotificationPanel.tsx'), /<HistoryFilters recentFirst/)
+})
+
+test('the achievement promotion only opens the collection and the XP promotion keeps its guide', async () => {
+  const banner = await read('src/components/HomePromotion.tsx')
+  assert.match(banner, /accountHref\(key\)/)
+  assert.match(banner, /key === 'experience' && <Link .*\/growth\/levels/)
+  assert.doesNotMatch(banner, /#achievements/)
+})

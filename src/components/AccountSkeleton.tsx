@@ -85,7 +85,7 @@ export function AchievementsLoading() {
       <div className="achievement-tabs"><span className={styles.tab} /><span className={styles.tab} /></div>
       <div className={styles.filters}><span /><span /><span /></div>
       <div className="achievement-sticker-book"><div className="achievement-grid">
-        {Array.from({ length: 8 }, (_, i) => <div className={styles.sticker} key={i}><span className={styles.medal} /><span className={styles.line} /></div>)}
+        {Array.from({ length: 10 }, (_, i) => <div className={styles.sticker} key={i}><span className={styles.medal} /><span className={styles.line} /></div>)}
       </div></div>
     </div>
   </>

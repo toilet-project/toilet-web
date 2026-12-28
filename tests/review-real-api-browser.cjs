@@ -140,8 +140,11 @@ const body = () => ({ toiletId: 1, satisfaction: 4, cleanliness: 5, paper: true,
       assert.equal(retained.comment,`격리 DB 수정 ${width}`);assert.equal(retained.authorDisplayName,'익명');assert.equal(retained.authorRemoved,true)
       await list.getByRole('group',{name:'조회 기간'}).getByRole('button',{name:'전체',exact:true}).click()
       await list.locator('.history-card').first().waitFor()
-      for(let n=0;n<2;n++){await list.getByRole('button',{name:'리뷰 더 보기',exact:true}).scrollIntoViewIfNeeded();await page.waitForFunction(min=>document.querySelectorAll('.history-reviews .history-card').length>=min,n===0?20:24)}
-      assert.equal(await list.locator('.history-card').count(),24)
+      for (const n of [2,3]) {
+        await list.locator('.account-pagination [data-action=next]').click()
+        await list.locator('.account-pagination [aria-current=page]').filter({hasText:String(n)}).waitFor()
+        assert.equal(await list.locator('.history-card').count(), n === 2 ? 10 : 4)
+      }
       assert.ok(requests.some(r=>r.query.includes('cursor=')))
       const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date(Date.now()-14*86400000))
       await list.getByRole('button',{name:'날짜 직접 선택'}).click()

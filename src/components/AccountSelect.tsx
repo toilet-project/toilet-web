@@ -41,6 +41,14 @@ export function AccountSelect({ id, label, value, options, onChange, prefix }: P
       menu.style.bottom = flip ? window.innerHeight - rect.top + gap + 'px' : 'auto'
     }
     position()
+    // Mobile focus may deliver a pending scroll event after the menu opens.
+    // Dismiss only when scrolling actually moves the anchor.
+    const anchor = control.getBoundingClientRect()
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && menu.contains(event.target)) return
+      const rect = control.getBoundingClientRect()
+      if (Math.abs(rect.top - anchor.top) > 1 || Math.abs(rect.left - anchor.left) > 1) setActive(null)
+    }
     const dismiss = (event: Event) => {
       if (event.target instanceof Node && (menu.contains(event.target) || control.contains(event.target))) return
       setActive(null)
@@ -48,12 +56,12 @@ export function AccountSelect({ id, label, value, options, onChange, prefix }: P
     window.addEventListener('resize', position)
     document.addEventListener('pointerdown', dismiss, true)
     document.addEventListener('focusin', dismiss, true)
-    document.addEventListener('scroll', dismiss, true)
+    document.addEventListener('scroll', onScroll, true)
     return () => {
       window.removeEventListener('resize', position)
       document.removeEventListener('pointerdown', dismiss, true)
       document.removeEventListener('focusin', dismiss, true)
-      document.removeEventListener('scroll', dismiss, true)
+      document.removeEventListener('scroll', onScroll, true)
     }
   }, [open])
 

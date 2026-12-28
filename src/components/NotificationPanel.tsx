@@ -93,7 +93,7 @@ export function NotificationPanel({ onClose, onCountChange, onOpenReport, onSess
   return <div className={embedded ? 'history-list notification-embedded' : 'history-list notification-backdrop'} role="presentation" onMouseDown={event => { if (!embedded && event.target === event.currentTarget) onClose() }}>
     <section ref={dialog} tabIndex={-1} className="notification-panel" role={embedded ? 'region' : 'dialog'} aria-modal={embedded ? undefined : true} aria-label={t(embedded ? 'notification.list' : 'nav.notifications')}>
       <HistoryHeading title={t('nav.notifications')} onClose={embedded ? undefined : onClose} />
-      <HistoryFilters floatingCalendar value={range} count={feed.items.length} countLabel={isLoading && !visible.length ? <HistoryCountLoading /> : feed.hasMore ? t('history.atLeast', { count: feed.items.length }) : undefined} onChange={next => {
+      <HistoryFilters recentFirst floatingCalendar value={range} count={feed.items.length} countLabel={isLoading && !visible.length ? <HistoryCountLoading /> : feed.hasMore ? t('history.atLeast', { count: feed.items.length }) : undefined} onChange={next => {
         if (busy.current) return
         feedRef.current = emptyNotificationFeed(); setFeed(feedRef.current); setWanted(10); startLoad(); setRange(next)
       }} />

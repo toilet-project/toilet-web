@@ -7,6 +7,7 @@ export type StoredReview = Review & { version: number; canManage: boolean; edita
 export type ReviewPosition = { latitude: number; longitude: number; accuracyMeters: number; measuredAt: string }
 export type ReviewCreationStatus = { canCreate: boolean; existingReviewId: string | null; nextAllowedAt: string | null }
 export type ReviewPage = { items: StoredReview[]; nextCursor: string | null; hasMore: boolean }
+export const MY_REVIEW_PAGE_SIZE = 10
 export type ReviewSummary = { count: number; rating: number | null; averageRating: number | null; paperPercent: number | null; paperSampleCount: number; latestWaitMinutes: number | null; latestWaitAt: string | null; crowding?: ReviewCrowding }
 export type ListReviewSummary = Pick<ReviewSummary, 'count' | 'rating' | 'averageRating'>
 export class ReviewApiError extends Error {
@@ -111,11 +112,11 @@ export function createReviewApi({ url, read, request = (...args) => fetch(...arg
     async status(toiletId: number) { return decodeStatus(await call(`/api/v1/reviews/creation-status?toiletId=${positiveToilet(toiletId)}`)) },
     async detail(value: string) { const r = own(await call(`/api/v1/reviews/${reviewId(value)}`)); if (r.id !== value) throw malformed(); return r },
     async mine(range: HistoryRange, cursor: string | null = null): Promise<ReviewPage> {
-      const query = new URLSearchParams({ size: '10' })
+      const query = new URLSearchParams({ size: String(MY_REVIEW_PAGE_SIZE) })
       if (range.period !== 'all') { query.set('from', range.from); query.set('to', range.to) }
       if (cursor) query.set('cursor', cursor)
       const r = object(await call(`/api/v1/reviews/me?${query}`))
-      if (!Array.isArray(r.items) || r.items.length > 10 || typeof r.hasMore !== 'boolean'
+      if (!Array.isArray(r.items) || r.items.length > MY_REVIEW_PAGE_SIZE || typeof r.hasMore !== 'boolean'
         || !(r.nextCursor === null || typeof r.nextCursor === 'string' && r.nextCursor.length > 0 && r.nextCursor.length <= 100)
         || (r.hasMore ? !r.nextCursor || !r.items.length || r.nextCursor === cursor : r.nextCursor !== null)) throw malformed()
       const items = r.items.map(own)

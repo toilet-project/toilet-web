@@ -4,6 +4,38 @@
   --account-control-radius: 8px;
   --account-control-line: 18px;
 }
+.account-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 18px auto 0;
+  font-variant-numeric: tabular-nums;
+}
+.account-pagination button {
+  display: grid;
+  place-items: center;
+  flex: 0 1 36px;
+  height: 36px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #526559;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.account-pagination svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.account-pagination button:disabled { color: #a8bab1; cursor: default; }
+@media (hover: hover) {
+  .account-pagination button:enabled:hover { background: #f1f7f3; color: #12633d; }
+}
+.account-pagination button[aria-current=page] { color: #12633d; background: #e6f4ec; font-weight: 700; cursor: default; }
+@media (max-width: 640px), (pointer: coarse) {
+  .account-pagination { gap: 2px; }
+  .account-pagination button { flex-basis: 44px; height: 44px; }
+}
 .account-controls .liked-toolbar { gap: 8px; margin-bottom: 12px; }
 .account-controls .liked-sort-field button[role=combobox] { min-height: var(--account-control-height); padding-block: 5px; }
 .account-controls .history-list .history-periods button,
