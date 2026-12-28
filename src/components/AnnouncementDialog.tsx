@@ -96,8 +96,10 @@ function Body({ notice }: { notice: NoticeDetail }) {
     if (!sections.length || block.type === 'heading') sections.push([])
     sections[sections.length - 1].push(block)
   }
-  return <div className={styles.content}>
-    {notice.image && <img className={styles.attachment} src={notice.image.src} alt={notice.image.alt} />}
+  return <div className={styles.content} onContextMenu={event => {
+    if (event.target instanceof HTMLImageElement) event.preventDefault()
+  }}>
+    {notice.image && <img className={styles.attachment} draggable={false} src={notice.image.src} alt={notice.image.alt} />}
     {sections.map((section, index) => {
       const last = section.at(-1)
       const card = last?.type === 'screenshot' && last.height > last.width * 0.8 && section.length > 1
@@ -105,7 +107,7 @@ function Body({ notice }: { notice: NoticeDetail }) {
         if (block.type === 'heading') return <h3 key={i}>{block.text}</h3>
         if (block.type === 'screenshot') return <img key={i} className={styles.screenshot}
           src={block.src} alt={block.text} width={block.width / 2} height={block.height / 2}
-          loading="lazy" decoding="async" />
+          loading="lazy" decoding="async" draggable={false} />
         return <p key={i}>{block.text}</p>
       })
       return <div key={index} className={styles.section} data-card={card}>
@@ -145,6 +147,8 @@ export default function AnnouncementDialog({ initial, close }: Props) {
   const changed = useRef(false)
   const rows = useRef<HTMLDivElement>(null)
   const article = useRef<HTMLElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [scrolledPast, setScrolledPast] = useState<number>()
   const back = useRef<HTMLButtonElement>(null)
   const lastRead = useRef<number | undefined>(undefined)
   // A dialog is only mounted when the visitor opens it on the client.
@@ -197,6 +201,15 @@ export default function AnnouncementDialog({ initial, close }: Props) {
       lastRead.current = undefined
     }
   }, [wide, reading, id])
+  useEffect(() => {
+    const root = article.current, title = heading.current
+    if (!id || !root || !title || !('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver(entries => {
+      setScrolledPast(entries.at(-1)?.isIntersecting ? undefined : id)
+    }, { root })
+    observer.observe(title)
+    return () => observer.disconnect()
+  }, [id, wide])
   useLayoutEffect(() => {
     if (id && result && wide && showList) rows.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [id, result, wide, showList])
@@ -243,22 +256,25 @@ export default function AnnouncementDialog({ initial, close }: Props) {
           <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m12 5-5 5 5 5" /></svg>
           {copy.noticeList}
         </button> : <div className={styles.heading}>
-          {wide && <button type="button" aria-label={toggleLabel} title={toggleLabel}
+          {wide && <button type="button" aria-label={toggleLabel}
             aria-controls={sidebarId} aria-expanded={showList} onClick={() => setCollapsed(value => !value)}>
             <svg aria-hidden="true" viewBox="0 0 24 24">
-              <rect x="3" y="4" width="18" height="16" rx="3" />
-              <path d="M9 4v16" />
-              <path d={collapsed ? 'm14 9 3 3-3 3' : 'm16 9-3 3 3 3'} />
+              <path d="M4 6h9M4 12h9M4 18h9" />
+              <path className={styles.chevron} d="m17 8 4 4-4 4" />
             </svg>
+            <span className={styles.toggleLabel}>{toggleLabel}</span>
           </button>}
           <h2 id="announcement-title">{copy.announcements}</h2>
         </div>}
+        {id && scrolledPast === id && data !== null && <span className={styles.runningTitle} aria-hidden="true">
+          {(data ?? item)?.title}
+        </span>}
         <button type="button" aria-label={t('common.close')} onClick={dismiss}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg>
         </button>
       </header>
-      <div className={styles.workspace} data-wide={wide && showList}>
-        <div className={styles.sidebar} id={sidebarId} hidden={!showList}>
+      <div className={styles.workspace} data-list={showList}>
+        <div className={styles.sidebar} id={sidebarId} hidden={!wide && !showList} inert={!showList} aria-hidden={!showList}>
           <Filters value={filters} apply={search} />
           <div className={styles.tableHead} aria-hidden="true">
             <span>No.</span><span>{copy.noticeTitle}</span><span>{byViews ? copy.views : copy.noticeDate}</span>
@@ -288,7 +304,7 @@ export default function AnnouncementDialog({ initial, close }: Props) {
         {reading && <div className={styles.reader}>
           <article ref={article} className={styles.detail} aria-busy={waiting} tabIndex={0}>
             {empty ? <div className={styles.state}>{emptyMessage}</div> : <>
-              <h2 aria-live="polite">{data === null ? copy.missingAnnouncement :
+              <h2 ref={heading} aria-live="polite">{data === null ? copy.missingAnnouncement :
                 (data ?? item)?.title ?? (list.error ? copy.announcementError :
                   <span className={styles.placeholder} aria-label={loading} />)}</h2>
               {data !== null && item && <div className={styles.meta}>
