@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { homeDocuments, mapDocumentPath } from '../worker-cache-policy.mjs'
+import { homeDistrictAsset, homeDistrictScript } from './home-district-asset.mjs'
 
 // The map is imported on demand so the home and facility pages can render
 // independently. For direct /map visits, let the browser fetch that same
@@ -71,9 +72,25 @@ export async function verifyMapDocument(root, version) {
   assert.ok(await readFile(path, 'utf8') === html, 'Map document differs from the current build')
 }
 
-// Copy the original prerender byte for byte. Only the Korean production
-// homepage is indexable. All locales keep their own canonical URL.
-async function homeShells(root, { appVersion, indexable }) {
+// A body script waits for earlier stylesheets. Start just the public home
+// bootstrap before CSS on direct visits. Preserve the original body for
+// hydration and leave all other Next documents untouched.
+export function startHomeBeforeCss(html, lookup) {
+  const css = html.indexOf('<link rel="stylesheet"')
+  const headEnd = html.indexOf('</head>')
+  const marker = '<script data-home-start="">'
+  const start = html.indexOf(marker)
+  if (css < 0 || css >= headEnd || start <= headEnd || start !== html.lastIndexOf(marker)) return html
+  const end = html.indexOf('</script>', start)
+  if (end < 0) return html
+  const script = html.slice(start + marker.length, end)
+  if (!script.includes('window.__homeStartedEarly = true')) return html
+  const early = lookup ? script.replace('/* HOME_DISTRICT_LOOKUP */', () => lookup) : script
+  return html.slice(0, css) + '<script data-home-early="">' + early + '</script>' + html.slice(css)
+}
+
+// Only the Korean production homepage is indexable. All locales keep their own canonical URL.
+async function homeAssets(root, { appVersion, indexable }) {
   assert.match(appVersion, /^[A-Za-z0-9_-]{1,160}$/)
   assert.equal(typeof indexable, 'boolean')
   const directory = join(root, '.open-next')
@@ -87,8 +104,12 @@ async function homeShells(root, { appVersion, indexable }) {
     '  X-Robots-Tag: noindex, nofollow',
     '  X-Home-Document: v1',
   ].join('\n')], 'Invalid home document headers')
-  return Promise.all(homeDocuments.map(async ({ locale, route, cache, asset }) => {
-    const { type, html, meta } = JSON.parse(await readFile(join(directory, 'cache', appVersion, cache), 'utf8'))
+  const districts = homeDistrictAsset()
+  const lookup = homeDistrictScript()
+  const hint = '<meta name="home-districts" content="' + districts.href + '"/>'
+  const documents = await Promise.all(homeDocuments.map(async ({ locale, route, cache, asset }) => {
+    const { type, html: original, meta } = JSON.parse(await readFile(join(directory, 'cache', appVersion, cache), 'utf8'))
+    const html = original.replace('<link rel="stylesheet"', hint + '<link rel="stylesheet"')
     const robots = indexable && route === '/' ? 'index, follow' : 'noindex, nofollow'
     const canonical = 'https://geupddong.com' + (route === '/' ? '' : route)
     assert.ok(type === 'app' && meta?.headers?.['x-nextjs-prerender'] === '1' && (meta.status ?? 200) === 200
@@ -98,18 +119,23 @@ async function homeShells(root, { appVersion, indexable }) {
       && html.includes('<meta name="robots" content="' + robots + '"')
       && ['home-nearest', 'home-popular', 'home-ranking'].every(id => html.includes('id="' + id + '"')),
       'Invalid static home document for ' + route)
-    return { path: join(directory, 'assets', asset), html }
+    return { path: join(directory, 'assets', asset), body: startHomeBeforeCss(html, lookup) }
   }))
+  if (documents.some(document => document.body.includes(hint))) {
+    documents.push({ path: join(directory, 'assets', districts.href), body: districts.body })
+  }
+  return documents
 }
 
 export async function writeHomeDocuments(root, manifest) {
-  const documents = await homeShells(root, manifest)
+  const documents = await homeAssets(root, manifest)
   await mkdir(join(root, '.open-next/assets/_home-shell'), { recursive: true })
-  await Promise.all(documents.map(({ path, html }) => writeFile(path, html)))
+  await mkdir(join(root, '.open-next/assets/home-districts'), { recursive: true })
+  await Promise.all(documents.map(({ path, body }) => writeFile(path, body)))
 }
 
 export async function verifyHomeDocuments(root, manifest) {
-  for (const { path, html } of await homeShells(root, manifest)) {
-    assert.ok(await readFile(path, 'utf8') === html, 'Home document differs from the current build')
+  for (const { path, body } of await homeAssets(root, manifest)) {
+    assert.ok(await readFile(path, 'utf8') === body, 'Home document differs from the current build')
   }
 }

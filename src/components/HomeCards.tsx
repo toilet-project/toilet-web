@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useSessionProfile } from '../lib/useSessionProfile'
 import { homePreview, loadPopular, loadRanking } from '../api/homeRankings'
 import { createHomeFeed } from '../lib/homeFeed'
+import { loadHomeDistricts } from '../lib/homeDistricts'
 import { clearRecentNearest, createNearestLookup } from '../lib/homeNearest'
 import { discardHomeViewport } from '../lib/homeStartup'
 import { clearAnonymousRanking, clearDistrict, restoreAnonymousRanking, restoreDistrict,
@@ -152,20 +153,16 @@ function Nearest({ location }: { location: Location }) {
   </section>
 }
 
-function useDistrict({ coordinates, status }: Location) {
+function useDistrict({ coordinates }: Location) {
   const locale = useLocale()
-  const read = useCallback(() => import('../lib/regions'), [])
-  const { data: regions, error, retry } = useCard(coordinates || status === 'locating' ? read : null)
+  const { data: lookup, error, retry } = useCard(coordinates ? loadHomeDistricts : null)
   const data = useMemo(() => {
-    if (!coordinates || !regions) return undefined
-    const { districtAt, regionName, getProvince } = regions
-    const district = districtAt(coordinates.longitude, coordinates.latitude)
+    if (!coordinates || !lookup) return undefined
+    const district = lookup(coordinates.longitude, coordinates.latitude, locale)
     if (!district) return null
-    const province = getProvince(district.provinceCode)
-    const name = regionName(district, locale)
-    const parent = province && regionName(province, locale)
+    const { name, parent } = district
     return { code: district.code, label: districtLabel(name), area: parent && parent !== name ? `${parent} ${name}` : name }
-  }, [coordinates, regions, locale])
+  }, [coordinates, lookup, locale])
   return { data, error, retry }
 }
 

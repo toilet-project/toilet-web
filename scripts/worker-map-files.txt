@@ -10,3 +10,5 @@ src/lib/mapCells.ts
 src/lib/mapFilters.ts
 src/lib/mapClusters.ts
 src/lib/mapListOrder.ts
+src/lib/homeRankings.ts
+src/server/homePreviewHandler.ts

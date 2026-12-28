@@ -123,23 +123,23 @@ test('preview caches named home rectangles separately from anonymous coordinates
   }
 })
 
-test('home includes the closest 20 groups including all shared members and leaves the other points selectable', async t => {
-  // Reverse ID order relative to distance. ID 7 is the 18th closest group.
-  const rows = Array.from({ length: 24 }, (_, i) => marker(i + 1, 37.55 + (24 - i) / 4000))
-  rows.push(marker(25, rows[6].latitude))
+test('only home includes 32 name groups for the rounded centre, preserving shared members and other points', async t => {
+  // Reverse ID order relative to distance. ID 14 ranks 23rd at the rounded centre.
+  const rows = Array.from({ length: 36 }, (_, i) => marker(i + 1, 37.55 + (36 - i) / 5000))
+  rows.push(marker(37, rows[13].latitude))
   const { send, calls } = fixture(t, () => markers(rows))
   for (const state of ['fill', 'hit']) {
     const result = await send(home)
     assert.equal(result.headers.get('X-Map-Point-Cache'), state)
     assert.deepEqual(result.points.map(([id]) => id), rows.map(row => row.id))
-    assert.equal(new Set(result.toilets.map(row => row.latitude)).size, 20)
+    assert.equal(new Set(result.toilets.map(row => row.latitude)).size, 32)
     assert.deepEqual(result.toilets.map(row => row.id), rows.slice(4).map(row => row.id))
   }
-  // The device is near group 18, well away from the rounded centre. No
+  // The device is near group 23, well away from the rounded centre. No
   // follow-up names request should be necessary to show its actual top three.
-  const position = { latitude: rows[6].latitude + 0.00001, longitude: 127.05 }
+  const position = { latitude: rows[13].latitude + 0.00001, longitude: 127.05 }
   const results = await findNearestToilets(position, 'ko', new AbortController().signal)
-  assert.deepEqual(results.map(item => item.id), [7, 6, 8])
+  assert.deepEqual(results.map(item => item.id), [14, 13, 15])
   assert.equal(globalThis.fetch.mock.callCount(), 2) // one origin fill and one browser POST
   assert.equal(calls.length, 1)
 })

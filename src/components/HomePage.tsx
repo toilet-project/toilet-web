@@ -37,7 +37,7 @@ export function HomePage({ locale }: { locale: Locale }) {
   const path = (route: string) => localizedPublicPath(route, locale)!
   const map = path('/map')
   return <div className="region-site-shell">
-    <script dangerouslySetInnerHTML={{ __html: homeBootstrap }} />
+    <script data-home-start="" dangerouslySetInnerHTML={{ __html: homeBootstrap }} />
     <SiteHeader path="/" />
     <HomePreferences locale={locale} mapPath={map} />
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(homeStructuredData(locale)) }} />

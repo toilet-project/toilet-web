@@ -1,9 +1,12 @@
 type EarlyPosition = { started: number; fix: Promise<GeolocationPosition | null>; controller?: AbortController }
 type EarlyViewport = { started: number; body: string; response: Promise<Response | null>; controller: AbortController }
+type PopularStartup = { controller: AbortController } | (Omit<EarlyViewport, 'body'> & { url: string })
 
 declare global {
   interface Window {
     __homePosition?: EarlyPosition
+    __homeDistricts?: Promise<unknown>
+    __homePopular?: PopularStartup
     __homeViewport?: EarlyViewport
     __homeRanking?: Omit<EarlyViewport, 'body'>
   }
@@ -24,10 +27,26 @@ export function discardHomeViewport() {
   delete window.__homeViewport
 }
 
+export function takeHomePopular(url: string, signal: AbortSignal) {
+  if (typeof window === 'undefined') return
+  const entry = window.__homePopular
+  delete window.__homePopular
+  if (!entry) return
+  if (!('url' in entry) || entry.url !== url || signal.aborted || entry.controller.signal.aborted ||
+      Date.now() < entry.started || Date.now() - entry.started > 10_000) {
+    entry.controller.abort()
+    return
+  }
+  signal.addEventListener('abort', () => entry.controller.abort(), { once: true, signal: entry.controller.signal })
+  return entry
+}
+
 export function cancelHomeStartup() {
   if (typeof window === 'undefined') return
   window.__homePosition?.controller?.abort()
   delete window.__homePosition
+  window.__homePopular?.controller.abort()
+  delete window.__homePopular
   discardHomeViewport()
 }
 
