@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSessionProfile } from '../lib/useSessionProfile'
 import { loadPopular, loadRanking } from '../api/homeRankings'
@@ -17,6 +17,7 @@ import { HeaderIcon } from './HeaderIcon'
 import { HomeMapLink } from './HomeMapLink'
 import { HomeRankGuide } from './HomeRankGuide'
 import { HomePromotion } from './HomePromotion'
+import { HomeLocationBar } from './HomeLocationBar'
 import { RankIcon } from './growth/RankIcon'
 import { ReviewIcon } from './reviews/ReviewIcon'
 import { useHomeLocation } from './useHomeLocation'
@@ -118,23 +119,31 @@ function Nearest({ location }: { location: Location }) {
   </section>
 }
 
-function Popular({ location }: { location: Location }) {
-  const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
-  const [metric, select] = useState<Metric>('views')
-  const [page, setPage] = useState(0)
-  const { coordinates } = location
-  const read = useCallback(async (signal: AbortSignal) => {
-    if (!coordinates) return null
-    const { districtAt, regionName, getProvince } = await import('../lib/regions')
-    signal.throwIfAborted()
+function useDistrict(coordinates: Location['coordinates']) {
+  const locale = useLocale()
+  const read = useCallback(() => import('../lib/regions'), [])
+  const { data: regions, error, retry } = useCard(coordinates && read)
+  const data = useMemo(() => {
+    if (!coordinates || !regions) return undefined
+    const { districtAt, regionName, getProvince } = regions
     const district = districtAt(coordinates.longitude, coordinates.latitude)
     if (!district) return null
     const province = getProvince(district.provinceCode)
-    const area = [province && regionName(province, locale), regionName(district, locale)].filter(Boolean).join(' ')
-    return { area, rows: await loadPopular(district.code, signal) }
-  }, [coordinates, locale])
-  const { data, error, retry } = useCard(coordinates && read)
-  const rows = data?.rows[metric] ?? []
+    const name = regionName(district, locale)
+    const parent = province && regionName(province, locale)
+    return { code: district.code, area: parent && parent !== name ? `${parent} ${name}` : name }
+  }, [coordinates, regions, locale])
+  return { data, error, retry }
+}
+
+function Popular({ location, district }: { location: Location; district: ReturnType<typeof useDistrict> }) {
+  const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
+  const [metric, select] = useState<Metric>('views')
+  const [page, setPage] = useState(0)
+  const code = district.data?.code
+  const read = useMemo(() => code ? (signal: AbortSignal) => loadPopular(code, signal) : null, [code])
+  const { data, error, retry } = useCard(read)
+  const rows = data?.[metric] ?? []
   const current = rows.length > page * popularPerPage ? page : 0
   const start = current * popularPerPage
   return <section id="home-popular" aria-labelledby="popular-title">
@@ -146,14 +155,15 @@ function Popular({ location }: { location: Location }) {
       {popularMetrics.map(key => <button type="button" aria-pressed={metric === key} key={key}
         onClick={() => { select(key); setPage(0) }}>{copy[key]}</button>)}
     </div>
-    {!coordinates ? <div className={styles.notice}>
+    {!location.coordinates ? <div className={styles.notice}>
       <span className={styles.pin}><HeaderIcon name="map" /></span>
       <p>{location.status === 'locating' ? copy.locating : copy.district}</p>
       {location.status !== 'locating' && <Link prefetch={false} href={localizedPublicPath('/regions', locale)!}>{copy.regions} →</Link>}
-    </div> : error ? <Notice message={copy.failed} retry={retry} />
-      : !data ? <Notice message={data === null ? copy.noDistrict : t('common.loading')} />
+    </div> : district.error ? <Notice message={copy.noDistrict} retry={district.retry} />
+      : error ? <Notice message={copy.failed} retry={retry} />
+      : !district.data || !data ? <Notice message={district.data === null ? copy.noDistrict : t('common.loading')} />
         : <>
-          <div className={styles.caption}><span>{data.area}</span>{metric === 'views' && <span>{copy.days}</span>}</div>
+          <div className={styles.caption}><span>{district.data.area}</span>{metric === 'views' && <span>{copy.days}</span>}</div>
           {rows.length ? <ol start={start + 1} aria-label={copy[metric]}>
             {rows.slice(start, start + popularPerPage).map((item, index) => {
               const translations = Object.fromEntries(Object.entries(item.translations)
@@ -233,13 +243,15 @@ function Ranking() {
 
 export function HomeCards() {
   const location = useHomeLocation()
+  const district = useDistrict(location.coordinates)
   return <div className={styles.cards}>
     <div className={styles.highlights}>
       <div className={styles.banner}><HomePromotion /></div>
       <div className={styles.updates} aria-hidden="true" />
     </div>
+    <HomeLocationBar location={location} area={district.error || district.data === null ? null : district.data?.area} />
     <Nearest location={location} />
-    <Popular location={location} />
+    <Popular key={district.data?.code} location={location} district={district} />
     <Ranking />
   </div>
 }

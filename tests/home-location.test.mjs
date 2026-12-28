@@ -7,6 +7,8 @@ import { observeHomeLocation, useHomeLocation } from '../src/components/useHomeL
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 const fix = { coords: { latitude: 36.3, longitude: 127.3, accuracy: 25 }, timestamp: 123 }
+const ready = { status: 'ready', coordinates: { latitude: 36.3, longitude: 127.3 }, refreshing: false, refreshFailed: false }
+const empty = status => ({ status, coordinates: null, refreshing: false, refreshFailed: false })
 
 function setup(t, state, overrides = {}) {
   const calls = [], changes = []
@@ -27,8 +29,10 @@ function setup(t, state, overrides = {}) {
 
 test('home renders a neutral state before hydration, without using browser APIs', () => {
   function Home() {
-    const { status, coordinates, request } = useHomeLocation()
+    const { status, coordinates, request, refreshing, refreshFailed } = useHomeLocation()
     assert.equal(coordinates, null)
+    assert.equal(refreshing, false)
+    assert.equal(refreshFailed, false)
     assert.equal(typeof request, 'function')
     return status
   }
@@ -46,7 +50,7 @@ test('prompt or unavailable permission checks wait for an explicit click and coa
     assert.equal(changes.at(-1).status, 'locating')
     calls[0].ok(fix)
     await flush()
-    assert.deepEqual(changes.at(-1), { status: 'ready', coordinates: { latitude: 36.3, longitude: 127.3 } })
+    assert.deepEqual(changes.at(-1), ready)
   }
 })
 
@@ -59,15 +63,14 @@ test('a grant starts one fresh fix, revocation clears the fix and ignores any pe
   calls[0].ok(fix)
   await flush()
   change('denied')
-  assert.deepEqual(changes.at(-1), { status: 'denied', coordinates: null })
-  request()
+  assert.deepEqual(changes.at(-1), empty('denied'))
   assert.equal(calls.length, 1)
   change('granted')
   assert.equal(calls.length, 2)
   change('prompt')
   calls[1].ok(fix)
   await flush()
-  assert.deepEqual(changes.at(-1), { status: 'prompt', coordinates: null })
+  assert.deepEqual(changes.at(-1), empty('prompt'))
 })
 
 test('a click before the permission query returns survives prompt and grant events without a second fix', async t => {
@@ -86,20 +89,121 @@ test('denied and unsupported do not auto-prompt, and errors can be retried', asy
   unsupported.request()
   const { request, calls, changes, change } = setup(t, 'denied')
   await flush()
-  assert.deepEqual(unsupported.changes.at(-1), { status: 'unsupported', coordinates: null })
+  assert.deepEqual(unsupported.changes.at(-1), empty('unsupported'))
   assert.equal(calls.length, 0)
   assert.equal(changes.at(-1).status, 'denied')
   change('prompt')
   for (const [code, status] of [[1, 'denied'], [2, 'unavailable'], [3, 'unavailable']]) {
-    request()
+    const result = request()
     calls.at(-1).fail({ code })
-    await flush()
-    assert.deepEqual(changes.at(-1), { status, coordinates: null })
+    assert.equal(await result, code === 1 ? 'denied' : undefined)
+    assert.deepEqual(changes.at(-1), empty(status))
   }
   request()
   calls.at(-1).ok({ coords: { latitude: NaN, longitude: 0 } })
   await flush()
-  assert.deepEqual(changes.at(-1), { status: 'unavailable', coordinates: null })
+  assert.deepEqual(changes.at(-1), empty('unavailable'))
+})
+
+test('a blocked permission retries only on demand and returns the browser decision', async t => {
+  const { request, calls, changes, change } = setup(t, 'denied')
+  await flush()
+  assert.equal(calls.length, 0)
+  const denied = request()
+  assert.deepEqual(changes.at(-1), empty('locating'))
+  assert.equal(await request(), undefined)
+  assert.equal(calls.length, 1)
+  calls[0].fail({ code: 1 })
+  assert.equal(await denied, 'denied')
+  assert.deepEqual(changes.at(-1), empty('denied'))
+  const retried = request()
+  change('granted')
+  assert.equal(calls.length, 2)
+  calls[1].ok(fix)
+  assert.equal(await retried, undefined)
+  assert.deepEqual(changes.at(-1), ready)
+})
+
+test('a permission query settling after a click does not cancel the request or start another', async t => {
+  for (const state of ['prompt', 'denied', 'granted']) {
+    const { request, calls, changes } = setup(t, state)
+    const result = request()
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.deepEqual(changes.at(-1), empty('locating'))
+    if (state === 'denied') calls[0].fail({ code: 1 })
+    else calls[0].ok(fix)
+    assert.equal(await result, state === 'denied' ? 'denied' : undefined)
+    assert.deepEqual(changes.at(-1), state === 'denied' ? empty('denied') : ready)
+  }
+})
+
+test('a refresh keeps both cards mounted, shares unchanged coordinates and publishes a moved fix once', async t => {
+  const { request, calls, changes } = setup(t, 'granted')
+  await flush()
+  calls[0].ok(fix)
+  await flush()
+  const original = changes.at(-1).coordinates
+  const refresh = request()
+  assert.deepEqual(changes.at(-1), { ...ready, refreshing: true })
+  assert.equal(changes.at(-1).coordinates, original)
+  assert.equal(await request(), undefined)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].options.maximumAge, 0)
+  calls[1].ok({ coords: { ...fix.coords, accuracy: 2 } })
+  assert.equal(await refresh, undefined)
+  assert.equal(changes.at(-1).coordinates, original)
+  assert.deepEqual(changes.at(-1), ready)
+  const moved = request()
+  calls[2].ok({ coords: { ...fix.coords, latitude: 36.31 } })
+  await moved
+  assert.deepEqual(changes.at(-1), { ...ready, coordinates: { ...ready.coordinates, latitude: 36.31 } })
+  assert.notEqual(changes.at(-1).coordinates, original)
+})
+
+test('a transient refresh failure keeps the previous fix until success or refusal', async t => {
+  const { request, calls, changes } = setup(t, 'granted')
+  await flush()
+  calls[0].ok(fix)
+  await flush()
+  const original = changes.at(-1).coordinates
+  for (const code of [2, 3, null]) {
+    const refresh = request()
+    assert.deepEqual(changes.at(-1), { ...ready, refreshing: true })
+    if (code) calls.at(-1).fail({ code })
+    else calls.at(-1).ok({ coords: { ...fix.coords, latitude: NaN } })
+    assert.equal(await refresh, undefined)
+    assert.deepEqual(changes.at(-1), { ...ready, refreshFailed: true })
+    assert.equal(changes.at(-1).coordinates, original)
+  }
+  const recovered = request()
+  calls.at(-1).ok(fix)
+  await recovered
+  assert.deepEqual(changes.at(-1), ready)
+  const denied = request()
+  calls.at(-1).fail({ code: 1 })
+  assert.equal(await denied, 'denied')
+  assert.deepEqual(changes.at(-1), empty('denied'))
+})
+
+test('revocation during refresh clears the fix immediately and ignores late callbacks after a new grant', async t => {
+  for (const state of ['prompt', 'denied']) {
+    const { request, calls, changes, change } = setup(t, 'granted')
+    await flush()
+    calls[0].ok(fix)
+    await flush()
+    const refresh = request()
+    change(state)
+    assert.deepEqual(changes.at(-1), empty(state))
+    change('granted')
+    assert.equal(calls.length, 3)
+    calls[1].ok(fix)
+    assert.equal(await refresh, undefined)
+    assert.deepEqual(changes.at(-1), empty('locating'))
+    calls[2].ok(fix)
+    await flush()
+    assert.deepEqual(changes.at(-1), ready)
+  }
 })
 
 test('unmount cancels both pending permission setup and location callbacks', async t => {

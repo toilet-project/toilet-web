@@ -2,6 +2,8 @@ import type { Locale } from './locale'
 
 const ko = {
   nearest: '가까운 화장실', popular: '인기 화장실', ranking: '경험치 랭킹',
+  refreshLocation: '새로고침', allowLocation: '위치 허용', blocked: '위치 차단됨', requestAgain: '다시 요청',
+  settings: '위치 권한 설정', locationHelp: '브라우저의 사이트 설정에서 이 사이트의 위치 권한을 ‘허용’으로 바꿔 주세요. 휴대폰에서는 기기 설정의 브라우저 위치 권한도 확인해 주세요.', lastLocation: '갱신 실패 · 이전 위치',
   locate: '현재 위치로 찾기', locating: '위치를 확인하고 있어요.', prompt: '위치를 허용하면 주변 화장실을 가까운 순서로 보여드려요.',
   denied: '브라우저 설정에서 위치 접근을 허용해 주세요.', unavailable: '현재 위치를 확인하지 못했어요.', unsupported: '이 브라우저에서는 위치를 확인할 수 없어요.',
   noNearby: '5km 안에 등록된 화장실이 없어요.', district: '위치를 허용하면 우리 동네 인기 화장실을 볼 수 있어요.',
@@ -13,6 +15,8 @@ const ko = {
 type Copy = Record<keyof typeof ko, string>
 const en: Copy = {
   nearest: 'Nearby restrooms', popular: 'Popular restrooms', ranking: 'XP leaderboard',
+  refreshLocation: 'Refresh', allowLocation: 'Allow location', blocked: 'Location blocked', requestAgain: 'Try again',
+  settings: 'Location access', locationHelp: 'Allow location for this site in your browser settings. On a phone, also check the browser’s location permission in device settings.', lastLocation: 'Refresh failed · Last location',
   locate: 'Use my location', locating: 'Finding your location…', prompt: 'Allow location access to see nearby restrooms sorted by distance.',
   denied: 'Allow location access in your browser settings.', unavailable: 'Could not find your location.', unsupported: 'Location is unavailable in this browser.',
   noNearby: 'No restrooms listed within 5 km.', district: 'Allow location access to see popular restrooms in your district.',
@@ -23,6 +27,8 @@ const en: Copy = {
 }
 const ja: Copy = {
   nearest: '近くのトイレ', popular: '人気のトイレ', ranking: '経験値ランキング',
+  refreshLocation: '更新', allowLocation: '位置情報を許可', blocked: '位置情報がブロックされています', requestAgain: '再試行',
+  settings: '位置情報の設定', locationHelp: 'ブラウザのサイト設定で位置情報を許可してください。スマートフォンでは端末の設定でブラウザの位置情報の権限も確認してください。', lastLocation: '更新失敗 · 前回の位置',
   locate: '現在地から探す', locating: '現在地を確認中です。', prompt: '位置情報を許可すると、近くのトイレを距離順に表示します。',
   denied: 'ブラウザの設定で位置情報を許可してください。', unavailable: '現在地を取得できませんでした。', unsupported: 'このブラウザでは位置情報を利用できません。',
   noNearby: '5km以内に登録されたトイレはありません。', district: '位置情報を許可すると、地域で人気のトイレがわかります。',
@@ -33,6 +39,8 @@ const ja: Copy = {
 }
 const simplified: Copy = {
   nearest: '附近的卫生间', popular: '热门卫生间', ranking: '经验值排行',
+  refreshLocation: '刷新', allowLocation: '允许定位', blocked: '定位已被阻止', requestAgain: '重新请求',
+  settings: '定位权限设置', locationHelp: '请在浏览器的网站设置中允许此网站访问您的位置。使用手机时，请同时检查设备设置中的浏览器定位权限。', lastLocation: '刷新失败 · 上次位置',
   locate: '按当前位置查找', locating: '正在获取位置…', prompt: '允许定位后，即可查看附近的卫生间和距离。',
   denied: '请在浏览器设置中允许定位。', unavailable: '无法获取当前位置。', unsupported: '此浏览器不支持定位。',
   noNearby: '5公里内没有已登记的卫生间。', district: '允许定位后，即可查看本区的热门卫生间。',
@@ -43,6 +51,8 @@ const simplified: Copy = {
 }
 const traditional: Copy = {
   nearest: '附近的洗手間', popular: '熱門洗手間', ranking: '經驗值排行',
+  refreshLocation: '重新整理', allowLocation: '允許定位', blocked: '定位已遭封鎖', requestAgain: '重新請求',
+  settings: '定位權限設定', locationHelp: '請在瀏覽器的網站設定中允許此網站存取您的位置。使用手機時，也請確認裝置設定中的瀏覽器定位權限。', lastLocation: '更新失敗 · 上次位置',
   locate: '按目前位置搜尋', locating: '正在取得位置…', prompt: '允許定位後，即可查看附近的洗手間和距離。',
   denied: '請在瀏覽器設定中允許定位。', unavailable: '無法取得目前位置。', unsupported: '此瀏覽器不支援定位。',
   noNearby: '5公里內沒有已登記的洗手間。', district: '允許定位後，即可查看本區的熱門洗手間。',
