@@ -1,7 +1,7 @@
 import type { Locale } from '../i18n/locale'
 import { localizeToiletMapItem } from '../i18n/toiletTranslations.ts'
 import { calculateDistanceInMeters } from './mapListOrder.ts'
-import { createCompactViewportClient, fetchMapViewport } from './mapViewport.ts'
+import { createCompactViewportClient, fetchMapViewport, HOME_NEARBY_SPAN } from './mapViewport.ts'
 import { groupToiletsByCoordinate, representativeToilet } from './toiletGrouping.ts'
 
 type Coordinates = { latitude: number; longitude: number }
@@ -95,9 +95,9 @@ export async function findNearestToilets(coords: Coordinates, locale: Locale, si
   // The first box covers 1 km even after rounding. If fewer than three places
   // fit, reuse its safely covered fringe before paying for another viewport.
   // At 32–40° N a degree spans at least 85 km east/west and 111 km north/south.
-  const covered = Math.min((0.02 - Math.abs(lng - longitude)) * 85_000,
-    (0.02 - Math.abs(lat - latitude)) * 111_000)
-  let area = await search(0.02, covered, active)
+  const covered = Math.min((HOME_NEARBY_SPAN - Math.abs(lng - longitude)) * 85_000,
+    (HOME_NEARBY_SPAN - Math.abs(lat - latitude)) * 111_000)
+  let area = await search(HOME_NEARBY_SPAN, covered, active)
   if (area.selected.length < LIMIT) {
     if (!area.selected.length) area = await search(0.07, 5_000, active)
     else {

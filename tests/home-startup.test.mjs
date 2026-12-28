@@ -9,7 +9,7 @@ import { restoreAnonymousRanking, saveAnonymousRanking, restoreDistrict, saveDis
 
 const coords = { latitude: 37.6543, longitude: 127.0568, accuracy: 30 }
 const flush = () => new Promise(resolve => setImmediate(resolve))
-function setup(t) {
+function setup(t, stall = false) {
   const storage = new Map()
   globalThis.sessionStorage = {
     getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value),
@@ -22,6 +22,10 @@ function setup(t) {
   const calls = [], fixes = []
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push({ url, options })
+    if (stall && url === '/api/map-viewport') {
+      stall = false
+      return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)))
+    }
     const points = [1, 2, 3].map(id => [id, 37.654 + id / 1000, 127.057])
     return Response.json({ points, toilets: points.map(([id, latitude, longitude]) =>
       ({ id, latitude, longitude, name: 'Place ' + id })) })
@@ -55,6 +59,40 @@ test('a granted location starts a rounded viewport while scripts load and is con
   for (const { options } of calls) assert.equal(options.credentials, 'omit')
   assert.doesNotMatch(calls[1].options.body, /37\.6543|127\.0568|accuracy/)
   assert.equal(storage.size, 0)
+})
+
+for (const early of [true, false]) test('one stalled nearby read is replaced once, early=' + early, async t => {
+  const { run, fixes, calls, tick } = setup(t, true)
+  if (early) {
+    run()
+    await flush()
+    fixes[0].ok({ coords, timestamp: Date.now() })
+    tick(300)
+  }
+  const result = findNearestToilets(coords, 'ko', new AbortController().signal)
+  await flush()
+  const original = calls.at(-1)
+  tick(early ? 2199 : 2499)
+  assert.equal(original.options.signal.aborted, false)
+  tick(1)
+  assert.deepEqual((await result).map(row => row.id), [1, 2, 3])
+  assert.equal(original.options.signal.aborted, true)
+  assert.equal(calls.at(-1).options.body, original.options.body)
+  assert.equal(calls.filter(row => row.url === '/api/map-viewport').length, 2)
+})
+
+test('revoking access while waiting never retries the cancelled viewport', async t => {
+  const { run, fixes, calls, permission, tick } = setup(t, true)
+  run()
+  await flush()
+  fixes[0].ok({ coords, timestamp: Date.now() })
+  const result = findNearestToilets(coords, 'ko', new AbortController().signal)
+  await flush()
+  permission.state = 'denied'
+  permission.dispatchEvent(new Event('change'))
+  await assert.rejects(result)
+  tick(5000)
+  assert.equal(calls.filter(row => row.url === '/api/map-viewport').length, 1)
 })
 
 for (const state of ['denied', 'prompt']) test(state + ' never asks for location or opens a viewport', async t => {
