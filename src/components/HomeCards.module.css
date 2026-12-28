@@ -10,7 +10,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: inherit;
-  height: 196px;
+  height: 224px;
 }
 .banner, .updates { border: 1px solid #dce9e0; border-radius: 22px; }
 .banner { grid-column: span 2; }
@@ -33,15 +33,31 @@
 .cards h2 svg { color: var(--green); width: 23px; height: 23px; stroke-width: 2; }
 .cards p, .cards ol { margin: 0; padding: 0; list-style: none; }
 .nearest h2 svg { color: #d63731; }
-.nearest .nearCaption { margin: 7px 0 4px; font-size: 14px; color: #596f62; line-height: 1.5; }
-.nearList { display: grid; flex: 1; grid-template-rows: 1.45fr 1fr 1fr; }
-.nearList li { min-width: 0; }
-.nearList li + li { border-top: 1px solid #e3ebe6; }
-.nearList .place { height: 100%; padding: 4px 0; gap: 8px; font-size: 17px; }
-.nearList .order { min-width: 26px; }
+.nearest .nearCaption { margin: 7px 0 10px; font-size: 14px; color: #596f62; line-height: 1.5; }
+.nearList {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 1.35fr 1fr 1fr;
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+  column-gap: 8px;
+}
+.nearList li:nth-child(n+3) { border-top: 1px solid #e3ebe6; }
+.nearList li, .nearList .place {
+  display: grid;
+  min-width: 0;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.nearList .place { height: 100%; padding: 4px 10px; column-gap: normal; font-size: 17px; }
+.nearList .order { width: 26px; }
+@supports not (grid-template-columns: subgrid) {
+  .nearList .place { grid-template-columns: 26px minmax(0, 1fr) 78px 16px; column-gap: 6px; }
+}
 .nearList .name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.nearList b { white-space: nowrap; font-size: 18px; }
-.nearList svg { width: 16px; height: 16px; color: #708a7b; }
+.nearList b { white-space: nowrap; font-size: 18px; text-align: start; }
+.nearList .place svg { width: 16px; height: 16px; color: #708a7b; }
+.nearList li:first-child .place { background: #eaf7ef; border-radius: 14px; }
+.nearList li:first-child .place:hover { background: #daf0e2; }
 .nearList li:first-child .order {
   display: grid;
   place-items: center;
@@ -140,15 +156,18 @@
 }
 @media (max-width: 640px) {
   .cards { margin-top: 14px; grid-template-columns: minmax(0,1fr); gap: 14px; }
-  .highlights { display: block; height: 180px; }
+  .highlights { display: block; height: 196px; }
   .banner { height: 100%; }
   .updates:empty { display: none; }
 }
-@media (max-width: 370px) {
-  .cards > section { padding-inline: 14px; }
-  .nearList .place { gap: 5px; }
+@media (max-width: 370px), (min-width: 901px) and (max-width: 1024px) {
+  .nearList { column-gap: 5px; }
+  .nearList .place { padding-inline: 6px; }
   .nearList li:first-child .name { font-size: 19px; }
   .nearList li:first-child b { font-size: 23px; }
+}
+@media (max-width: 370px) {
+  .cards > section { padding-inline: 14px; }
   .member { gap: 5px; }
   .member:lang(en) .tier { display: none; }
 }
