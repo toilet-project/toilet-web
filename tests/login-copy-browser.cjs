@@ -12,6 +12,14 @@ async function assertProviderOrder(surface) {
  const google = await buttons.nth(0).boundingBox(), kakao = await buttons.nth(1).boundingBox()
  assert.ok(google && kakao && google.y + google.height <= kakao.y, 'Google must appear above Kakao')
 }
+async function assertMobileSearch(header) {
+ assert.equal(await header.locator('.site-header-login:visible').count(), 0)
+ const row = await header.locator('.site-topbar-inner, .topbar-inner').boundingBox()
+ const input = await header.locator('.place-search-input').boundingBox()
+ const flag = await header.locator('.language-selector-trigger').boundingBox()
+ const end = flag ? flag.x - 10 : row.x + row.width
+ assert.ok(Math.abs(input.x + input.width - end) <= 1, 'Search should occupy the entire space up to the language switch or right edge')
+}
 ;(async () => {
  const browser = await chromium.launch({ channel: 'chrome', headless: true })
  try {
@@ -44,7 +52,7 @@ async function assertProviderOrder(surface) {
    page.on('pageerror', error => errors.push(error.message))
    await page.goto(origin, { waitUntil: 'domcontentloaded' })
    const login = page.locator('button.site-header-login')
-   await login.waitFor()
+   await login.waitFor({ state: 'attached' })
    const rankCard = page.locator('#home-ranking')
    const guide = rankCard.getByRole('button', { name: '등급 안내' })
    const height = await rankCard.evaluate(el => el.offsetHeight)
@@ -61,22 +69,30 @@ async function assertProviderOrder(surface) {
     assert.equal(await rankCard.evaluate(el => el.offsetHeight), height)
     assert.equal(page.url(), origin + '/')
    }
-   await login.click()
-   const homeLogin = page.locator('dialog.login-page[open]')
-   await homeLogin.waitFor()
-   await assertProviderOrder(homeLogin)
-   const header = await page.locator('.site-topbar').boundingBox()
-   const body = await homeLogin.boundingBox()
-   const card = await homeLogin.locator('.login-modal').boundingBox()
-   assert.ok(header && body && card && Math.abs(header.y + header.height - body.y) <= 1)
-   assert.ok(Math.abs(card.x + card.width / 2 - width / 2) < 2)
-   assert.ok(Math.abs(card.y + card.height / 2 - (body.y + body.height / 2)) < 2)
-   assert.equal(await homeLogin.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)')
-   assert.equal(await page.locator('.site-mobile-nav').isVisible(), false)
-   await page.keyboard.press('Escape')
-   await homeLogin.waitFor({ state: 'detached' })
-   assert.equal(await login.evaluate(el => document.activeElement === el), true)
-   assert.equal(page.url(), origin + '/')
+   if (width < 600) {
+    await assertMobileSearch(page.locator('.site-topbar'))
+    await page.locator('.site-mobile-nav a[href="/map?tab=account"]').click()
+    const landing = page.locator('.mobile-login-landing')
+    await landing.waitFor()
+    await assertProviderOrder(landing)
+   } else {
+    await login.click()
+    const homeLogin = page.locator('dialog.login-page[open]')
+    await homeLogin.waitFor()
+    await assertProviderOrder(homeLogin)
+    const header = await page.locator('.site-topbar').boundingBox()
+    const body = await homeLogin.boundingBox()
+    const card = await homeLogin.locator('.login-modal').boundingBox()
+    assert.ok(header && body && card && Math.abs(header.y + header.height - body.y) <= 1)
+    assert.ok(Math.abs(card.x + card.width / 2 - width / 2) < 2)
+    assert.ok(Math.abs(card.y + card.height / 2 - (body.y + body.height / 2)) < 2)
+    assert.equal(await homeLogin.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)')
+    assert.equal(await page.locator('.site-mobile-nav').isVisible(), false)
+    await page.keyboard.press('Escape')
+    await homeLogin.waitFor({ state: 'detached' })
+    assert.equal(await login.evaluate(el => document.activeElement === el), true)
+    assert.equal(page.url(), origin + '/')
+   }
    assert.equal(writes, 0)
    assert.deepEqual(errors, [])
    if (process.argv.includes('--home-only')) {
@@ -85,6 +101,7 @@ async function assertProviderOrder(surface) {
     continue
    }
    await page.goto(origin + '/map#review-test=36.3663520,127.3149258', { waitUntil: 'networkidle' })
+   if (width < 600) await assertMobileSearch(page.locator('.topbar'))
    await page.locator('.place-card .review-entry').click()
    const dialog = page.getByRole('dialog', { name: '로그인 · 간편가입', exact: true })
    await dialog.waitFor()
