@@ -4,7 +4,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright')
 const origin = process.env.REVIEW_PREVIEW_ORIGIN || 'http://127.0.0.1:4195'
 assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/)
 
-const post = { id: 1, title: '[업데이트]26.12.28 신규 기능 추가 및 새로운 홈 화면 안내', publishedAt: '2026-12-28T09:00:00+09:00', viewCount: 3 }
+const post = { id: 1, title: '[업데이트]26.12.29 신규 기능 추가 및 새로운 홈 화면 안내', publishedAt: '2026-12-29T00:00:00+09:00', viewCount: 3 }
 const content = '가까운 화장실을 찾아보세요.\n\n'.repeat(40) + '![홈 화면](/notices/home-20261228/nearest.png)'
 const headers = {
   'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true',

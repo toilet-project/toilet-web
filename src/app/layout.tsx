@@ -4,6 +4,7 @@ import { ServiceAnalytics } from '../components/ServiceAnalytics'
 import { LocaleDocument } from '../i18n/LocaleDocument'
 import { BRAND_ASSET_BASE, BRAND_MANIFEST_URL, BRAND_SOCIAL_IMAGE } from '../lib/brand'
 import '../fonts/wordmark.css'
+import '../fonts/body.css'
 import '../index.css'
 
 export const metadata: Metadata = {
@@ -27,5 +28,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#17683A', colorScheme: 'light' }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <LocaleDocument><body><ServiceAnalytics /><div id="root">{children}</div></body></LocaleDocument>
+  return <LocaleDocument>
+    <head>
+      <link rel="preload" as="font" type="font/woff2" href="/fonts/body/v1/core.woff2" crossOrigin="anonymous" />
+    </head>
+    <body><ServiceAnalytics /><div id="root">{children}</div></body>
+  </LocaleDocument>
 }

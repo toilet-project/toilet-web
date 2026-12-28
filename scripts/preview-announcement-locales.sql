@@ -1,4 +1,5 @@
--- Only update the original, unchanged guide. Preserve its date and all editorial changes.
+-- Localize the original guide first. The final statements also handle existing
+-- previews whose six localized launch titles are still dated December 28.
 UPDATE announcement
 SET title = '[업데이트]26.12.28 신규 기능 추가',
     content = '이제 급똥을 열면 홈에서 가까운 화장실 3곳을 바로 볼 수 있어요. 우리 동네에서 사람들이 많이 찾은 화장실과 내가 모은 업적, 경험치 순위도 한곳에 모았어요.
@@ -442,3 +443,38 @@ PC에서는 화면 상단에서 ‘지도’를 누르면 지도를 움직여 �
 
 ![상단의 지도와 지역별 지도 버튼](/notices/home-20261228/nav.png)', CHAR(13), '')
   AND NOT EXISTS (SELECT 1 FROM announcement_translation WHERE announcement_id = 1);
+
+-- 2026-12-29 00:00 KST. Do not reinsert the article, reset views, or expose a draft.
+UPDATE announcement
+SET title = '[업데이트]26.12.29 신규 기능 추가', published_at = '2026-12-28T15:00:00Z'
+WHERE announcement_id = 1 AND visible = TRUE
+  AND title = '[업데이트]26.12.28 신규 기능 추가'
+  AND content LIKE '%](/notices/home-20261228/nearest.png)%'
+  AND 5 = (
+      SELECT COUNT(*) FROM announcement_translation
+      WHERE announcement_id = 1 AND image_alt IS NULL
+        AND content LIKE '%](/notices/home-20261228/nearest.png)%'
+        AND title = CASE locale
+            WHEN 'en' THEN '[Update] Dec 28, 2026 · New features'
+            WHEN 'ja' THEN '[アップデート] 2026年12月28日 新機能の追加'
+            ELSE '[更新] 2026年12月28日 新增功能'
+        END
+  );
+
+UPDATE announcement_translation
+SET title = CASE locale
+    WHEN 'en' THEN '[Update] Dec 29, 2026 · New features'
+    WHEN 'ja' THEN '[アップデート] 2026年12月29日 新機能の追加'
+    ELSE '[更新] 2026年12月29日 新增功能'
+END
+WHERE announcement_id = 1
+  AND title = CASE locale
+      WHEN 'en' THEN '[Update] Dec 28, 2026 · New features'
+      WHEN 'ja' THEN '[アップデート] 2026年12月28日 新機能の追加'
+      ELSE '[更新] 2026年12月28日 新增功能'
+  END
+  AND EXISTS (
+      SELECT 1 FROM announcement WHERE announcement_id = 1 AND visible = TRUE
+        AND title = '[업데이트]26.12.29 신규 기능 추가'
+        AND published_at = '2026-12-28T15:00:00Z'
+  );
