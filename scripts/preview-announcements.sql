@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS announcement (
 );
 CREATE INDEX IF NOT EXISTS idx_announcement_public ON announcement(visible, published_at, announcement_id);
 INSERT INTO announcement (announcement_id, title, content, visible, published_at)
-VALUES (1, '가까운 화장실 3곳을 홈에서 바로 확인하세요',
+VALUES (1, '[업데이트]26.12.28 신규 기능 추가',
 '급할 땐 홈에서 가장 가까운 화장실을 눌러 보세요. 위치를 허용하면 직선거리 순으로 3곳이 표시돼요.
 
 위치가 다르게 나오나요?

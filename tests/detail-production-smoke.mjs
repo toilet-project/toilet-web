@@ -126,6 +126,7 @@ try {
   assert.match(homeHtml, /id="home-ranking"/)
   assert.match(homeHtml, /id="home-announcements"/)
   assert.match(homeHtml, /공지사항/)
+  assert.match(homeHtml, /전체 보기/)
   for (const [kind, rows] of Object.entries({ nearest: 3, popular: 5, ranking: 7 })) {
     const card = homeHtml.match(new RegExp('<section[^>]*id="home-' + kind + '"[^>]*>[\\s\\S]*?</section>'))?.[0] ?? ''
     assert.match(card, /aria-busy="true"/)

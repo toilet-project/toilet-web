@@ -1,4 +1,6 @@
 export type Announcement = { id: number; title: string; publishedAt: string }
+export type NoticeFilters = { q: string; from: string; to: string }
+export const noticePageSize = 8
 
 function summary(item: unknown): Announcement {
   const { id, title, publishedAt } = (item ?? {}) as Partial<Announcement>
@@ -12,7 +14,26 @@ function summary(item: unknown): Announcement {
 
 export function decodeAnnouncements(data: unknown) {
   if (!Array.isArray(data) || data.length > 20) throw Error('Invalid announcements')
-  return data.map(summary)
+  return data.map(summary).sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || b.id - a.id)
+}
+
+export function announcementQuery(filters: NoticeFilters, page: number) {
+  const params = new URLSearchParams({ page: String(page), size: String(noticePageSize) })
+  const { q, from, to } = filters
+  if (q.trim()) params.set('q', q.trim())
+  if (from) params.set('from', from)
+  if (to) params.set('to', to)
+  return params.toString()
+}
+
+export function decodeAnnouncementPage(data: unknown, expectedPage: number) {
+  const { items, page, size, totalElements, totalPages } = (data ?? {}) as Record<string, unknown>
+  if (page !== expectedPage || size !== noticePageSize || typeof totalElements !== 'number' ||
+      !Number.isSafeInteger(totalElements) || totalElements < 0 || typeof totalPages !== 'number' ||
+      totalPages !== Math.ceil(totalElements / noticePageSize) || !Array.isArray(items) || items.length > noticePageSize) {
+    throw Error('Invalid announcement page')
+  }
+  return { items: decodeAnnouncements(items), totalElements, totalPages }
 }
 
 export function decodeAnnouncement(data: unknown, expectedId: number) {

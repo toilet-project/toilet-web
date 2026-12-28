@@ -1,20 +1,28 @@
 import { createApiUrl } from '../config/api'
-import { decodeAnnouncement, decodeAnnouncements } from '../lib/announcements'
+import { announcementQuery, decodeAnnouncement, decodeAnnouncementPage, decodeAnnouncements, type NoticeFilters } from '../lib/announcements'
 
-async function read(signal: AbortSignal, id?: number): Promise<unknown> {
-  const path = '/api/v1/announcements' + (id === undefined ? '' : '/' + id)
+async function read(signal: AbortSignal, suffix = ''): Promise<Response> {
+  const path = '/api/v1/announcements' + suffix
   const url = location.origin === 'https://preview.geupddong.com' ? path : createApiUrl(path)
-  const result = await fetch(url, { credentials: 'omit', cache: 'no-store', signal })
-  if (id && result.status === 404) return null
-  if (!result.ok) throw Error('Announcements unavailable')
-  return result.json()
+  return fetch(url, { credentials: 'omit', cache: 'no-store', signal })
+}
+
+async function json(response: Response): Promise<unknown> {
+  if (!response.ok) throw Error('Announcements unavailable')
+  return response.json()
 }
 
 export async function loadAnnouncements(signal: AbortSignal) {
-  return decodeAnnouncements(await read(signal))
+  const response = await read(signal)
+  return decodeAnnouncements(await json(response))
+}
+
+export async function searchAnnouncements(filters: NoticeFilters, page: number, signal: AbortSignal) {
+  const response = await read(signal, '/search?' + announcementQuery(filters, page))
+  return decodeAnnouncementPage(await json(response), page)
 }
 
 export async function loadAnnouncement(id: number, signal: AbortSignal) {
-  const data = await read(signal, id)
-  return data === null ? null : decodeAnnouncement(data, id)
+  const response = await read(signal, '/' + id)
+  return response.status === 404 ? null : decodeAnnouncement(await json(response), id)
 }
