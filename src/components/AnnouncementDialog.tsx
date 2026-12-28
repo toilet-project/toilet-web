@@ -256,13 +256,12 @@ export default function AnnouncementDialog({ initial, close }: Props) {
           <svg aria-hidden="true" viewBox="0 0 20 20"><path d="m12 5-5 5 5 5" /></svg>
           {copy.noticeList}
         </button> : <div className={styles.heading}>
-          {wide && <button type="button" aria-label={toggleLabel}
+          {wide && <button type="button" aria-label={toggleLabel} title={toggleLabel}
             aria-controls={sidebarId} aria-expanded={showList} onClick={() => setCollapsed(value => !value)}>
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M4 6h9M4 12h9M4 18h9" />
               <path className={styles.chevron} d="m17 8 4 4-4 4" />
             </svg>
-            <span className={styles.toggleLabel}>{toggleLabel}</span>
           </button>}
           <h2 id="announcement-title">{copy.announcements}</h2>
         </div>}

@@ -60,6 +60,16 @@ async function verify(browser, mobile) {
   await card.locator('header button').click()
 
   const dialog = page.locator('dialog[open][aria-labelledby="announcement-title"]')
+  if (!mobile) {
+    const toggle = dialog.locator('header button[aria-controls]')
+    assert.equal((await toggle.innerText()).trim(), '')
+    assert.equal(await toggle.getAttribute('aria-label'), '목록 숨기기')
+    const openColor = await toggle.evaluate(el => getComputedStyle(el).backgroundColor)
+    await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-label'), '목록 열기')
+    assert.notEqual(await toggle.evaluate(el => getComputedStyle(el).backgroundColor), openColor)
+    await toggle.click()
+  }
   const search = dialog.getByRole('searchbox')
   await search.fill('화장실')
   assert.notEqual(await search.evaluate(el => getComputedStyle(el).userSelect), 'none')
