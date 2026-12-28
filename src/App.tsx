@@ -1801,9 +1801,8 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         <PlaceSearchField id="place-search-input" placeholder={isDesktop ? t('map.search') : t('map.searchShort')}
           search={search} ready={isMapReady} disabled={mapUnavailable} onPick={moveToSearchPlace} />
         {isDesktop && <PrimaryNavigation className="desktop-primary-nav" active="map" regionsPrefetch={false} />}
-        {!isDesktop && <div className="mobile-header-actions">
-          {!authProfile && <HeaderLogin locale={locale} onClick={isAuthLoading ? undefined : openLogin} />}
-          {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => onLocaleChange(next, testToilet ? null : selectedToilet?.id ?? expandedCoordinateToilet?.id ?? null)} />}
+        {!isDesktop && ENGLISH_UI_ENABLED && <div className="mobile-header-actions">
+          <LanguageSelector locale={locale} onSelect={next => onLocaleChange(next, testToilet ? null : selectedToilet?.id ?? expandedCoordinateToilet?.id ?? null)} />
         </div>}
         {isDesktop && <div className="desktop-header-actions">
           <NotificationMenu owner={authProfile?.userId ?? null} open={isNotificationsOpen} onOpenChange={setIsNotificationsOpen} unread={unreadNotificationCount} onLogin={openLogin} onCountChange={refreshNotificationCount} onSessionExpired={handleSessionExpired} onOpenReport={showReportHistory} />

@@ -71,7 +71,21 @@ test('coordinate group keeps its title visible while only the detail list scroll
   assert.doesNotMatch(css, /\.coordinate-group-distance\s*\{[^}]*position: absolute/)
 })
 
-test('anonymous headers share a compact localized login pill and the same accessible dialog', async () => {
+test('mobile headers give the login space to search from first paint and keep account sign-in accessible', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  const mobile = chrome.slice(chrome.indexOf('@media (max-width: 640px)'))
+  assert.match(mobile, /\.site-header-login \{ display: none; \}/)
+  assert.match(mobile, /\.site-header-actions \{ display: contents; \}/)
+  assert.match(mobile, /\.site-header-search, \.has-mobile-navigation \.place-search \{ flex: 1;[^}]*max-width: none;/)
+  assert.match(await source('../src/components/HeaderLogin.tsx'), /className="site-header-login header-login-placeholder"/)
+  assert.match(await source('../src/components/SiteHeader.tsx'), /\?tab=account`\}[^\n]+t\('nav.account'\)/)
+  assert.match(await source('../src/components/MobilePage.tsx'), /className="mobile-login-landing"/)
+  const app = await source('../src/App.tsx')
+  assert.match(app, /!isDesktop && ENGLISH_UI_ENABLED && <div className="mobile-header-actions">\s*<LanguageSelector/)
+  assert.equal((app.match(/<HeaderLogin locale=/g) ?? []).length, 1)
+})
+
+test('anonymous desktop headers share a compact localized login pill and the same accessible dialog', async () => {
   const button = await source('../src/components/HeaderLogin.tsx')
   const site = await source('../src/components/SiteHeader.tsx')
   const dialog = await source('../src/components/LoginDialog.tsx')
@@ -83,7 +97,7 @@ test('anonymous headers share a compact localized login pill and the same access
   }
   assert.match(button, /aria-label=\{title\} title=\{title\} aria-haspopup="dialog"/)
   assert.match(site, /<LoginDialog purpose="general" returnHome/)
-  assert.equal((app.match(/<HeaderLogin locale=/g) ?? []).length, 2)
+  assert.match(app, /isDesktop && <div className="desktop-header-actions">[\s\S]*?<ProfileMenu[\s\S]*?<HeaderLogin locale=/)
   assert.match(app, /<LoginDialog purpose=\{loginPurpose\}/)
   assert.match(dialog, /element\.showModal\(\)/)
   assert.match(dialog, /onCancel=\{[^\n]+onClose\(\)/)
@@ -172,9 +186,21 @@ test('entering the map from home cannot load a late desktop hide rule for the bo
 test('compact navigation retains readable labels, touch targets and safe-area padding', async () => {
   const nav = await source('../src/components/site-chrome.css')
   assert.match(nav, /\.mobile-navigation\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/)
-  assert.match(nav, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*min-height: 52px/)
-  assert.match(nav, /max\(2px, env\(safe-area-inset-bottom\)\)/)
+  assert.match(nav, /--mobile-nav-target: 52px/)
+  assert.match(nav, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*min-height: var\(--mobile-nav-target\)/)
+  assert.match(nav, /--mobile-nav-bottom: max\(2px, env\(safe-area-inset-bottom\)\)/)
+  assert.match(nav, /\.mobile-navigation\s*\{[^}]*padding:[^;]*var\(--mobile-nav-bottom\)/)
   assert.match(nav, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*font-size: 11px/)
+})
+
+test('the map follows browser controls and fixed pages reserve the same safe area once', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  const mobile = await source('../src/components/mobile-navigation.css')
+  // A more specific selector must win even if .map-startup loads after the mobile stylesheet.
+  assert.match(mobile, /\.app-shell\.has-mobile-navigation\s*\{[^}]*height: 100dvh;/)
+  assert.match(chrome, /--mobile-nav-height: calc\(1px \+ 2px \+ var\(--mobile-nav-target\) \+ var\(--mobile-nav-bottom\)\)/)
+  assert.match(chrome, /\.region-site-shell\s*\{[^}]*min-height: 100dvh;[^}]*padding-bottom: var\(--mobile-nav-height\);/)
+  assert.match(mobile, /\.route-card-stage\s*\{[^}]*inset: 60px 0 var\(--mobile-nav-height\);/)
 })
 
 test('toilet metrics center labels and values in equal columns, with a separate 44px action', async () => {
