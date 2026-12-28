@@ -50,16 +50,13 @@ export const homeBootstrap = `(() => {
     navigator.permissions.query({ name: 'geolocation' }).then(permission => {
       if (done || permission.state !== 'granted' || document.hidden) return finish(null)
       permission.addEventListener('change', clear, { once: true, signal: controller.signal })
-      // Turbopack loads classic scripts with no crossorigin attribute. Match
-      // those requests while the browser locates the user, without running JS.
-      const chunks = document.querySelector?.('meta[name="home-region-chunks"]')?.content
-      if (chunks) for (const href of chunks.split(' ')) {
-        if (!/^\\/_next\\/static\\/chunks\\/[\\w-]+\\.js\\?dpl=[\\w-]+$/.test(href)) continue
-        const hint = document.createElement('link')
-        hint.rel = 'preload'
-        hint.as = 'script'
-        hint.href = href
-        document.head.appendChild(hint)
+      // Public boundaries only. Never send the device coordinates to locate its district.
+      const href = document.querySelector?.('meta[name="home-districts"]')?.content
+      if (href && /^\\/home-districts\\/[0-9a-f]{16}\\.json$/.test(href)) {
+        const district = new AbortController()
+        const limit = setTimeout(() => district.abort(), 3000)
+        window.__homeDistricts = fetch(href, { credentials: 'omit', signal: district.signal })
+          .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => clearTimeout(limit))
       }
       entry.started = Date.now()
       navigator.geolocation.getCurrentPosition(position => {

@@ -4,6 +4,7 @@ type EarlyViewport = { started: number; body: string; response: Promise<Response
 declare global {
   interface Window {
     __homePosition?: EarlyPosition
+    __homeDistricts?: Promise<unknown>
     __homeViewport?: EarlyViewport
     __homeRanking?: Omit<EarlyViewport, 'body'>
   }

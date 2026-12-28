@@ -30,29 +30,37 @@ function setup(t, stall = false) {
     return Response.json({ points, toilets: points.map(([id, latitude, longitude]) =>
       ({ id, latitude, longitude, name: 'Place ' + id })) })
   })
-  const hints = []
-  const run = (hidden = false, chunks) => runInNewContext(homeBootstrap, {
+  const run = (hidden = false, href) => runInNewContext(homeBootstrap, {
     navigator: { permissions: { query: async () => permission }, geolocation: {
       getCurrentPosition: (ok, fail, options) => fixes.push({ ok, fail, options }),
     } },
     document: {
       hidden,
-      querySelector: selector => selector === 'meta[name="home-region-chunks"]' && chunks ? { content: chunks } : null,
-      createElement: tag => ({ tag }), head: { appendChild: link => hints.push(link) },
+      querySelector: selector => selector === 'meta[name="home-districts"]' && href ? { content: href } : null,
     }, location: { origin: 'https://preview.geupddong.com' },
     window, fetch, AbortController, Date, setTimeout, clearTimeout, sessionStorage,
   })
-  return { run, storage, permission, fixes, calls, hints, tick: ms => t.mock.timers.tick(ms) }
+  return { run, storage, permission, fixes, calls, tick: ms => t.mock.timers.tick(ms) }
 }
 
-test('only a visible grant preloads the public region scripts before the first fix', async t => {
-  const { run, fixes, calls, hints } = setup(t)
-  const file = '/_next/static/chunks/district-1.js?dpl=current-preview'
+test('only a visible grant loads the district asset before the first fix', async t => {
+  const { run, fixes, calls } = setup(t)
+  const file = '/home-districts/0123456789abcdef.json'
   run(true, file)
-  run(false, [file, '/_next/static/chunks/../bad.js?dpl=v1', 'https://invalid.example/' + file, '/api/private'].join(' '))
-  assert.equal(hints.length, 0)
+  assert.equal(window.__homeDistricts, undefined)
+  run(false, file)
   await flush()
-  assert.deepEqual(hints, [{ tag: 'link', rel: 'preload', as: 'script', href: file }])
+  assert.ok(await window.__homeDistricts)
+  assert.equal(fixes.length, 1)
+  assert.deepEqual(calls.map(row => row.url), ['/api/home-preview?ranking=1', file])
+  assert.equal(calls[1].options.credentials, 'omit')
+})
+
+test('ignores a foreign district asset without delaying the location fix', async t => {
+  const { run, fixes, calls } = setup(t)
+  run(false, 'https://invalid.example/home-districts/0123456789abcdef.json')
+  await flush()
+  assert.equal(window.__homeDistricts, undefined)
   assert.equal(fixes.length, 1)
   assert.deepEqual(calls.map(row => row.url), ['/api/home-preview?ranking=1'])
 })
@@ -113,12 +121,12 @@ test('revoking access while waiting never retries the cancelled viewport', async
 })
 
 for (const state of ['denied', 'prompt']) test(state + ' never asks for location or opens a viewport', async t => {
-  const { run, fixes, calls, permission, hints } = setup(t)
+  const { run, fixes, calls, permission } = setup(t)
   permission.state = state
-  run(false, '/_next/static/chunks/district-1.js?dpl=current-preview')
+  run(false, '/home-districts/0123456789abcdef.json')
   await flush()
   assert.equal(fixes.length, 0)
-  assert.equal(hints.length, 0)
+  assert.equal(window.__homeDistricts, undefined)
   assert.equal(await takeHomePosition().fix, null)
   assert.deepEqual(calls.map(row => row.url), ['/api/home-preview?ranking=1'])
 })

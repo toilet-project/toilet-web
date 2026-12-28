@@ -6,6 +6,7 @@ import { placeSearchResponse } from './place-search-worker.mjs'
 import { mapProviderConfigResponse } from './map-provider-worker.mjs'
 import { regionMarkersResponse } from './region-markers-worker.ts'
 import { mapViewportResponse } from './src/server/mapViewportHandler.ts'
+import { homePreviewResponse } from './src/server/homePreviewHandler.ts'
 import { runScheduledIndexNow } from './indexnow-dispatch.mjs'
 import { withHomeServerTiming } from './home-server-timing.mjs'
 
@@ -14,6 +15,9 @@ export default {
     ctx.waitUntil(runScheduledIndexNow(env, request => handler.fetch(request, env, ctx)))
   },
   async fetch(request, env, ctx) {
+    if (env.SITE_INDEXABLE === 'false' && request.method === 'GET' && new URL(request.url).pathname === '/api/home-preview') {
+      return homePreviewResponse(request, env)
+    }
     if (request.method === 'POST' && new URL(request.url).pathname === '/api/map-viewport') {
       return mapViewportResponse(request, env, () => ({
         bucket: env.PUBLIC_TOILET_DATA_CACHE_R2,
