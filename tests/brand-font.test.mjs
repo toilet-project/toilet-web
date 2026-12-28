@@ -60,7 +60,19 @@ test('the atlas uses measured text and screen dimensions for its first interacti
   assert.match(read('src/components/regions/regions.css'), /@media \(scripting: enabled\)\s*\{\s*\.region-atlas-labels\[data-measured="false"\] \{ visibility: hidden;/)
 })
 
-test('both atlas layouts ship every Korean title, label and control before dynamic facility names', () => {
+test('only fixed Korean labels use Jua so names like 통일전망타워(1층) stay in the body font', () => {
+  const css = read('src/components/regions/regions.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const scopes = [...css.matchAll(/([^{}]+)\{[^{}]*font-family:[^;}]*Jua/g)]
+  assert.equal(scopes.length, 1)
+  const [, labels] = scopes[0][1].trim().match(/^\.region-main:lang\(ko\) :is\(([^)]+)\)$/)
+  assert.match(labels, /\.region-atlas-wrap\b/)
+  assert.match(labels, /\.region-hero\b/)
+  assert.doesNotMatch(labels, /\.region-main\b|\.region-district-(?:layout|map-card)|\.district-map-(?:wrap|selection)|\.district-selection-|\.region-map-marker/)
+  assert.doesNotMatch(labels, /\.region-facility-directory(?! > summary)/)
+  assert.match(css, /\.region-map-marker\s*\{[^}]*font-family: var\(--font-body\)/)
+})
+
+test('both atlas layouts ship every Korean title, label and control in the first CSS', () => {
   for (const path of ['src/app/regions/layout.tsx', 'src/app/[language]/regions/layout.tsx']) {
     assert.match(read(path), /import '[./]+fonts\/regions\.css'/)
   }

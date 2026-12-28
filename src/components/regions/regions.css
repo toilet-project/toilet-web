@@ -1,6 +1,13 @@
 .region-site-shell.is-region-page { height: 100dvh; min-height: 0; overflow: hidden; }
-.region-main { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: calc(var(--site-content-width) + 48px); margin: 0 auto; padding: 14px 24px 18px; font-family: 'Jua', Pretendard, sans-serif; font-weight: 400; }
-.region-main :is(h1, h2, strong, button) { font-weight: 400; }
+.region-main { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: calc(var(--site-content-width) + 48px); margin: 0 auto; padding: 14px 24px 18px; }
+/* Only these Korean labels are covered by the inline Jua subset. Facility
+   names, details and reviews inherit the same body font as the main map. */
+.region-main:lang(ko) :is(
+  .region-breadcrumbs, .region-hero, .region-atlas-wrap, .region-card-heading,
+  .region-source, .region-facility-directory > summary, .region-loading-label,
+  .region-district-loading, .district-map-error, .district-map-fallback > p
+) { font-family: 'Jua', var(--font-body); }
+.region-main:lang(ko) :is(.region-atlas-picker strong, .region-card-heading h2) { font-weight: 400; }
 .region-breadcrumbs { display: flex; flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 9px; color: #98a99d; font-size: 11px; }
 .region-breadcrumbs a { color: #71927d; text-decoration: none; }
 .region-breadcrumbs a:hover { color: #236442; text-decoration: underline; text-underline-offset: 3px; }
@@ -98,7 +105,7 @@
 .district-selection-link:hover { background: #e0eee4; }
 .district-selection-facilities { margin-top: 12px; }
 .district-selection-facilities > button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 12px 0; border: 0; border-top: 1px solid #e8f0e9; background: transparent; color: #284e37; font: inherit; text-align: left; cursor: pointer; }
-.district-selection-facilities strong { font-size: 15px; line-height: 1.4; }
+.district-selection-facilities strong { min-width: 0; font-size: 15px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .district-selection-facilities > button > span { flex: 0 0 auto; color: #60856c; font-size: 12px; }
 .district-selection-back { min-height: 36px; margin: -6px 0 4px; padding: 0; border: 0; background: transparent; color: #648672; font: inherit; font-size: 13px; cursor: pointer; }
 .district-selection-error { color: #895427; font-size: 13px; }
@@ -107,7 +114,7 @@
 .district-selection-actions { position:absolute; top:6px; right:6px; display:flex; align-items:center; gap:6px; }
 .district-selection-actions .region-selection-close { position:static; }
 .district-map-selection.is-facility .district-selection-heading { padding-right:82px; }
-.region-map-marker { display: flex; flex-direction: column; align-items: center; }
+.region-map-marker { display: flex; flex-direction: column; align-items: center; font-family: var(--font-body); }
 .region-map-cluster { display: grid; place-items: center; min-width: 46px; height: 46px; padding: 0 10px; border: 4px solid #ffffffb8; border-radius: 50%; background: #267b53; background-clip: padding-box; color: #fff; box-shadow: 0 3px 12px #184b332e; font: inherit; font-size: 14px; font-weight: 750; cursor: pointer; }
 .region-map-cluster:hover, .region-map-cluster:focus-visible { background-color: #155b3a; outline: 3px solid #75b29180; }
 .region-marker-count { position: absolute; top: -5px; right: -8px; min-width: 18px; padding: 2px 4px; border: 1px solid white; border-radius: 10px; background: #1c6745; color: #fff; font-size: 10px; font-weight: 700; }
