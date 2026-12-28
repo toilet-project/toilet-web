@@ -24,10 +24,13 @@
   font-size: 14px;
   line-height: 1.4;
 }
-.locationBar > svg { color: var(--green); width: 18px; height: 18px; }
-.locationBar > span { min-width: 0; }
+.locationBar > svg { color: var(--green); width: 18px; height: 18px; flex: none; }
+.locationBar > span { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
 .locationBar > span span { color: #607468; margin-inline-end: 8px; }
 .locationBar strong { font-weight: 700; }
+.locationBar small { color: #607468; font-size: 12px; white-space: nowrap; margin-left: 3px; }
+.locationBar .setPlace { color: var(--green); background: transparent; padding-inline: 6px; white-space: nowrap; }
+.locationBar .setPlace:hover { background: #f1f7f3; }
 .locationBar button {
   display: inline-flex;
   align-items: center;
@@ -50,7 +53,7 @@
   .refresh[aria-busy=true] svg { animation: rotateLocation .9s linear infinite; }
 }
 @keyframes rotateLocation { to { transform: rotate(1turn); } }
-.locationHelp {
+.locationHelp, .picker {
   width: min(360px, 100% - 32px);
   padding: 0;
   border: none;
@@ -59,10 +62,30 @@
   color: #172f27;
   box-shadow: 0 18px 60px #143b292c;
 }
-.locationHelp::backdrop { background: #10281e59; }
-.locationHelp > div { padding: 24px; }
-.locationHelp h2 { margin: 0; font-size: 19px; }
-.locationHelp p { margin: 12px 0 20px; color: #53695e; font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.locationHelp::backdrop, .picker::backdrop { background: #10281e59; }
+.locationHelp > div, .picker > div { padding: 24px; }
+.locationHelp h2, .picker h2 { margin: 0; font-size: 19px; }
+.locationHelp p, .picker p { margin: 12px 0 20px; color: #53695e; font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.picker { width: min(420px, 100% - 32px); max-height: calc(100dvh - 40px); }
+.picker > div { position: relative; }
+.picker h2 { padding-right: 28px; }
+.picker > div > button {
+  position: absolute; top: 16px; right: 16px; width: 36px; height: 36px;
+  display: grid; place-items: center; border-radius: 50%; color: #425b50;
+  border: none; background: transparent; cursor: pointer;
+}
+.picker > div > button:hover { background: #eaf5ee; }
+.picker svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; }
+.picker input {
+  width: 100%; height: 46px; border: 1px solid #c7ddcf; border-radius: 12px;
+  background: #f6f8f6; color: #172f27; padding: 0 12px; font: inherit; font-size: 16px;
+}
+.picker input:focus { outline: 2px solid #278459; outline-offset: 1px; }
+.picker :global(.place-search-results) {
+  position: static; margin-top: 8px; width: 100%; max-height: min(36dvh, 260px);
+  box-shadow: none; overscroll-behavior: contain;
+}
+.picker :global(.place-search-status) { margin: 0; font-size: 14px; }
 .locationHelp button {
   width: 100%;
   min-height: 42px;
@@ -219,6 +242,8 @@
   .locationBar { font-size: 13px; gap: 4px; margin-block: -5px; }
   .locationBar > span span { margin-inline-end: 5px; }
   .locationBar button { min-height: 36px; padding-inline: 9px; }
+  .locationBar .setPlace { padding-inline: 4px; }
+  .locationBar small { font-size: 11px; margin-left: 0; }
 }
 @media (max-width: 370px), (min-width: 901px) and (max-width: 1024px) {
   .nearList { column-gap: 5px; }

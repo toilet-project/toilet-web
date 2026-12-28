@@ -94,14 +94,15 @@ function Nearest({ location }: { location: Location }) {
     return findNearestToilets(coordinates, locale, signal)
   }, [coordinates, locale])
   const { data, error, retry } = useCard(coordinates && read)
+  const orderLabel = t(status === 'ready' && location.selected ? 'map.nearestPoint' : 'map.nearest')
   const waiting = status === 'locating' || (status === 'ready' && !error && !data)
   const hint = status === 'ready' ? (error ? copy.failed : data ? copy.noNearby : t('common.loading')) : copy[status]
   const map = localizedPublicPath('/map', locale)!
   return <section id="home-nearest" aria-labelledby="nearest-title" className={styles.nearest}>
     <h2 id="nearest-title"><ReviewIcon name="siren" />{copy.nearest}</h2>
     {data?.length ? <>
-      <p className={styles.nearCaption}>{t('map.nearest')} {t('map.straightLine')}</p>
-      <ol className={styles.nearList} aria-label={t('map.nearest')}>
+      <p className={styles.nearCaption}>{orderLabel} {t('map.straightLine')}</p>
+      <ol className={styles.nearList} aria-label={orderLabel}>
         {data.map(({ id, name, distance }, index) =>
           <PlaceRow key={id} id={id} index={index} name={name}>
             <b>{formatDistance(distance)}</b>

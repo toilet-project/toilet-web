@@ -5,7 +5,9 @@ import { searchPlaces } from './placeSearch'
 import { createPlaceSearchRequest } from './placeSearchRequest'
 import type { PlaceSearchResult } from './placeSearchTypes'
 
-export function usePlaceSearch(locale: Locale, initialQuery: string, selectedName = '') {
+export function usePlaceSearch(locale: Locale, initialQuery: string, selection: string | { includeAddresses: boolean } = '') {
+  const selectedName = typeof selection === 'string' ? selection : ''
+  const includeAddresses = typeof selection !== 'string' && selection.includeAddresses
   const [placeSearchKeyword, setPlaceSearchKeyword] = useState(initialQuery || selectedName)
   const [placeSearchResults, setPlaceSearchResults] = useState<PlaceSearchResult[]>([])
   const [placeSearchMessage, setPlaceSearchMessage] = useState<string | null>(null)
@@ -57,7 +59,7 @@ export function usePlaceSearch(locale: Locale, initialQuery: string, selectedNam
       submittedQuery.current = ''
       setIsPlaceSearching(true)
       try {
-        const places = await searchPlaces(keyword, locale, request.signal)
+        const places = await searchPlaces(keyword, locale, request.signal, includeAddresses)
         if (!request.isCurrent()) return
         setPlaceSearchResults(places)
         setActivePlaceSearchIndex(places.length ? 0 : -1)
@@ -75,7 +77,7 @@ export function usePlaceSearch(locale: Locale, initialQuery: string, selectedNam
       }
     }, delay)
     return () => { window.clearTimeout(timer); gate.cancel() }
-  }, [placeSearchKeyword, locale, isPlaceSearchFocused, clearResults])
+  }, [placeSearchKeyword, locale, isPlaceSearchFocused, clearResults, includeAddresses])
 
   return {
     placeSearchKeyword, placeSearchResults, placeSearchMessage, isPlaceSearching,

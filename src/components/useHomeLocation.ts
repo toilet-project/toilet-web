@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserLocationError, requestBrowserLocation } from '../lib/browserLocation.ts'
+import type { PlaceSearchResult } from '../lib/placeSearchTypes'
 
+type Place = Pick<PlaceSearchResult, 'latitude' | 'longitude' | 'name'>
 type HomeLocation =
-  | { status: 'ready'; coordinates: { latitude: number; longitude: number } }
+  | { status: 'ready'; coordinates: { latitude: number; longitude: number }; accuracy?: number; selected?: string }
   | { status: 'prompt' | 'denied' | 'locating' | 'unavailable' | 'unsupported'; coordinates: null }
 
 type HomeState = HomeLocation & { refreshing: boolean; refreshFailed: boolean }
@@ -27,24 +29,26 @@ export function observeHomeLocation(browser: Pick<Navigator, 'permissions' | 'ge
     if (disposed || active || !browser.geolocation) return
     const controller = new AbortController()
     active = controller
-    const previous = location.coordinates
-    if (previous) update({ status: 'ready', coordinates: previous }, 'pending')
+    const previous = location
+    if (previous.coordinates) update(previous, 'pending')
     else update({ status: 'locating', coordinates: null })
     try {
-      const { coords: { latitude, longitude } } = await requestBrowserLocation(browser.geolocation, controller.signal, false)
+      const { coords: { latitude, longitude, accuracy } } = await requestBrowserLocation(browser.geolocation, controller.signal)
       if (controller.signal.aborted) return
       if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180)
         throw new BrowserLocationError(2)
       // Both cards depend on this reference. An unchanged fix should not repeat their requests.
-      const coordinates = previous?.latitude === latitude && previous.longitude === longitude ? previous : { latitude, longitude }
-      update({ status: 'ready', coordinates })
+      const last = previous.coordinates
+      const coordinates = last?.latitude === latitude && last.longitude === longitude ? last : { latitude, longitude }
+      update({ status: 'ready', coordinates, accuracy: Number.isFinite(accuracy) && accuracy > 0 ? accuracy : undefined })
     } catch (error) {
       if (controller.signal.aborted) return
       if (error instanceof BrowserLocationError && error.code === 1) {
-        update({ status: 'denied', coordinates: null })
+        if (previous.status === 'ready' && previous.selected) update(previous, 'failed')
+        else update({ status: 'denied', coordinates: null })
         return 'denied'
       }
-      if (previous) update({ status: 'ready', coordinates: previous }, 'failed')
+      if (previous.coordinates) update(previous, 'failed')
       else update({ status: 'unavailable', coordinates: null })
     } finally {
       if (active === controller) active = undefined
@@ -59,7 +63,8 @@ export function observeHomeLocation(browser: Pick<Navigator, 'permissions' | 'ge
     }
     active?.abort()
     active = undefined
-    update({ status: permission.state, coordinates: null })
+    if (location.status === 'ready' && location.selected) update(location)
+    else update({ status: permission.state, coordinates: null })
   }
 
   async function observe() {
@@ -79,6 +84,13 @@ export function observeHomeLocation(browser: Pick<Navigator, 'permissions' | 'ge
   return {
     // Only the button can retry a previously denied request.
     request: locate,
+    // An explicit choice wins over a late browser fix. Never persist the address.
+    select({ name, latitude, longitude }: Place) {
+      if (disposed || !name.trim() || !(latitude >= 32 && latitude <= 40 && longitude >= 124 && longitude <= 132)) return
+      active?.abort()
+      active = undefined
+      update({ status: 'ready', coordinates: { latitude, longitude }, selected: name })
+    },
     dispose() {
       disposed = true
       permission?.removeEventListener('change', permissionChanged)
@@ -99,5 +111,6 @@ export function useHomeLocation() {
     }
   }, [])
   const request = useCallback(async () => session.current?.request(), [])
-  return { ...location, request }
+  const select = useCallback((place: Place) => session.current?.select(place), [])
+  return { ...location, request, select }
 }

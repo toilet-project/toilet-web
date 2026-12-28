@@ -7,7 +7,7 @@ import { observeHomeLocation, useHomeLocation } from '../src/components/useHomeL
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 const fix = { coords: { latitude: 36.3, longitude: 127.3, accuracy: 25 }, timestamp: 123 }
-const ready = { status: 'ready', coordinates: { latitude: 36.3, longitude: 127.3 }, refreshing: false, refreshFailed: false }
+const ready = { status: 'ready', coordinates: { latitude: 36.3, longitude: 127.3 }, accuracy: 25, refreshing: false, refreshFailed: false }
 const empty = status => ({ status, coordinates: null, refreshing: false, refreshFailed: false })
 
 function setup(t, state, overrides = {}) {
@@ -58,7 +58,7 @@ test('a grant starts one fresh fix, revocation clears the fix and ignores any pe
   const { calls, changes, change, request } = setup(t, 'granted')
   await flush()
   assert.equal(calls.length, 1)
-  assert.equal(calls[0].options.enableHighAccuracy, false)
+  assert.equal(calls[0].options.enableHighAccuracy, true)
   assert.equal(calls[0].options.maximumAge, 0)
   calls[0].ok(fix)
   await flush()
@@ -96,6 +96,10 @@ test('denied and unsupported do not auto-prompt, and errors can be retried', asy
   for (const [code, status] of [[1, 'denied'], [2, 'unavailable'], [3, 'unavailable']]) {
     const result = request()
     calls.at(-1).fail({ code })
+    if (code !== 1) {
+      assert.equal(calls.at(-1).options.enableHighAccuracy, false)
+      calls.at(-1).fail({ code })
+    }
     assert.equal(await result, code === 1 ? 'denied' : undefined)
     assert.deepEqual(changes.at(-1), empty(status))
   }
@@ -150,10 +154,11 @@ test('a refresh keeps both cards mounted, shares unchanged coordinates and publi
   assert.equal(await request(), undefined)
   assert.equal(calls.length, 2)
   assert.equal(calls[1].options.maximumAge, 0)
+  assert.equal(calls[1].options.enableHighAccuracy, true)
   calls[1].ok({ coords: { ...fix.coords, accuracy: 2 } })
   assert.equal(await refresh, undefined)
   assert.equal(changes.at(-1).coordinates, original)
-  assert.deepEqual(changes.at(-1), ready)
+  assert.deepEqual(changes.at(-1), { ...ready, accuracy: 2 })
   const moved = request()
   calls[2].ok({ coords: { ...fix.coords, latitude: 36.31 } })
   await moved
@@ -170,7 +175,10 @@ test('a transient refresh failure keeps the previous fix until success or refusa
   for (const code of [2, 3, null]) {
     const refresh = request()
     assert.deepEqual(changes.at(-1), { ...ready, refreshing: true })
-    if (code) calls.at(-1).fail({ code })
+    if (code) {
+      calls.at(-1).fail({ code })
+      calls.at(-1).fail({ code })
+    }
     else calls.at(-1).ok({ coords: { ...fix.coords, latitude: NaN } })
     assert.equal(await refresh, undefined)
     assert.deepEqual(changes.at(-1), { ...ready, refreshFailed: true })
@@ -204,6 +212,38 @@ test('revocation during refresh clears the fix immediately and ignores late call
     await flush()
     assert.deepEqual(changes.at(-1), ready)
   }
+})
+
+test('an explicit place takes priority over pending fixes until a deliberate successful refresh', async t => {
+  const { calls, changes, select, request, change } = setup(t, 'granted')
+  await flush()
+  select({ name: '시청', latitude: 36.35, longitude: 127.38 })
+  const manual = { status: 'ready', coordinates: { latitude: 36.35, longitude: 127.38 }, selected: '시청', refreshing: false, refreshFailed: false }
+  calls[0].ok(fix)
+  await flush()
+  assert.deepEqual(changes.at(-1), manual)
+  change('denied')
+  assert.deepEqual(changes.at(-1), manual)
+  const retry = request()
+  calls.at(-1).fail({ code: 1 })
+  assert.equal(await retry, 'denied')
+  assert.deepEqual(changes.at(-1), { ...manual, refreshFailed: true })
+  change('granted')
+  assert.equal(calls.length, 2)
+  const automatic = request()
+  calls.at(-1).ok(fix)
+  await automatic
+  assert.deepEqual(changes.at(-1), ready)
+})
+
+test('manual lookup works without permission and rejects invalid positions', async t => {
+  const { calls, changes, select } = setup(t, 'prompt')
+  select({ name: '역', latitude: NaN, longitude: 127 })
+  assert.equal(changes.length, 0)
+  select({ name: '역', latitude: 36.3, longitude: 127.3 })
+  await flush()
+  assert.equal(changes.at(-1).selected, '역')
+  assert.equal(calls.length, 0)
 })
 
 test('unmount cancels both pending permission setup and location callbacks', async t => {
