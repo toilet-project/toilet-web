@@ -1,7 +1,7 @@
 import type { Locale } from '../i18n/locale'
 import { localizeToiletMapItem } from '../i18n/toiletTranslations.ts'
 import { calculateDistanceInMeters } from './mapListOrder.ts'
-import { fetchMapViewport } from './mapViewport.ts'
+import { createCompactViewportClient, fetchMapViewport } from './mapViewport.ts'
 import { groupToiletsByCoordinate, representativeToilet } from './toiletGrouping.ts'
 
 type Coordinates = { latitude: number; longitude: number }
@@ -9,7 +9,19 @@ type NearbyToilet = { id: number; name: string; distance: number }
 const LIMIT = 3
 const TIMEOUT_MS = 5_000
 
-export async function findNearestToilets(coords: Coordinates, locale: Locale, signal: AbortSignal): Promise<NearbyToilet[]> {
+// One mounted card owns the public viewport cache. A new position always
+// computes its own distances and ordering, even inside the same rounded box.
+export function createNearestLookup({ now = Date.now } = {}) {
+  const client = createCompactViewportClient({ now })
+  return {
+    find: (coords: Coordinates, locale: Locale, signal: AbortSignal) =>
+      findNearestToilets(coords, locale, signal, client.fetch),
+    clear: client.clear,
+  }
+}
+
+export async function findNearestToilets(coords: Coordinates, locale: Locale, signal: AbortSignal,
+  fetchViewport = fetchMapViewport): Promise<NearbyToilet[]> {
   signal.throwIfAborted()
   const { latitude, longitude } = coords
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
@@ -24,7 +36,7 @@ export async function findNearestToilets(coords: Coordinates, locale: Locale, si
   async function search(span: number, radius: number, request: AbortSignal) {
     // Keep precise coordinates on the device. The viewport service handles
     // expired preview connections. Don't retry this optional card via a GET.
-    const view = await fetchMapViewport({
+    const view = await fetchViewport({
       southLat: Math.max(32, lat - span), northLat: Math.min(40, lat + span),
       westLng: Math.max(124, lng - span), eastLng: Math.min(132, lng + span),
       zoom: 6, includeList: false,

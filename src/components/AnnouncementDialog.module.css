@@ -1,5 +1,6 @@
 .dialog {
-  width: min(620px, 100% - 32px);
+  width: min(660px, 100% - 32px);
+  height: min(720px, 100dvh - 40px);
   max-width: none;
   max-height: none;
   padding: 0;
@@ -11,7 +12,7 @@
   overflow: hidden;
 }
 .dialog::backdrop { background: #10281e59; }
-.panel { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); padding: 18px 26px 22px; }
+.panel { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 18px 26px 20px; overflow-y: auto; overscroll-behavior: contain; }
 .dialog button, .dialog input { font: inherit; letter-spacing: inherit; color: inherit; border: 0; background: none; }
 .dialog button { cursor: pointer; }
 .dialog button:disabled { cursor: default; opacity: .42; }
@@ -23,7 +24,6 @@
 .header button:first-child { margin-left: -6px; padding: 0 10px 0 3px; }
 .header button:last-child { width: 36px; background: #f1f6f2; color: #3e5949; }
 .header button:hover { background: #e2efe6; }
-.list:not([hidden]) { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .filters { font-size: 14px; padding: 2px 3px 16px; }
 .keyword, .dates { display: flex; gap: 8px; align-items: center; }
 .filters input {
@@ -44,17 +44,17 @@
 .dates button { margin-left: auto; min-height: 36px; padding: 0 6px; color: #146941; }
 .dates button:hover, .state button:hover { text-decoration: underline; }
 .filters p { margin: 6px 0 0; color: #af2926; font-size: 13px; }
-.tableHead, .rows button {
+.tableHead, .rows button, .skeletonRow {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) 86px;
   align-items: center;
   gap: 10px;
   padding: 0 8px;
 }
-.tableHead { flex: none; height: 34px; border-radius: 8px; font-size: 13px; font-weight: 650; color: #486553; background: #f1f6f2; }
+.tableHead { flex: none; height: 34px; border-bottom: 1px solid #d6e4db; font-size: 13px; font-weight: 650; color: #486553; }
 .tableHead span:first-child, .number { text-align: center; }
 .tableHead span:last-child, .rows time { text-align: right; }
-.rows { min-height: 84px; max-height: 352px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #bed4c6 transparent; }
+.rows { flex: 1 1 0; min-height: 84px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #bed4c6 transparent; }
 .rows ol { margin: 0; padding: 0; list-style: none; }
 .rows li { border-bottom: 1px solid #e3ebe6; }
 .rows li button { width: 100%; min-height: 43px; font-size: 14px; font-weight: 600; text-align: left; }
@@ -64,16 +64,30 @@
 .number { overflow-wrap: anywhere; }
 .state { display: grid; place-content: center; gap: 8px; min-height: 84px; font-size: 14px; color: #53695e; text-align: center; }
 .state button { display: block; padding: 4px; color: #146941; font-weight: 650; }
-.pager { display: flex; flex: none; justify-content: center; gap: 4px; margin-top: 14px; padding-bottom: 2px; }
+.pager { display: flex; flex: none; justify-content: center; gap: 4px; padding-top: 10px; }
 .pager button { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 6px; color: #53695e; font-size: 14px; font-weight: 600; border-radius: 10px; }
 .pager button:enabled:hover { background: #eff7f1; color: #146941; }
 .pager button[aria-current=page] { background: #146941; color: white; }
-.detail { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; word-break: keep-all; }
+.pagination { height: 44px; flex: none; }
+.rows button[aria-current] { color: #10633e; background: #edf7f1; font-weight: 750; }
+.rows button[aria-current] .number { color: #10633e; font-weight: 700; }
+.detail { flex: 0 0 49%; min-height: 115px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #bed4c6 transparent; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; word-break: keep-all; }
 .meta { display: flex; align-items: center; gap: 12px; color: #5c7065; margin-top: 8px; font-size: 13px; }
-.detail p, .detail .state { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid #e3ebe6; font-size: 15px; line-height: 1.75; white-space: pre-wrap; }
+.detail p, .detail .state, .preview { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid #e3ebe6; font-size: 15px; line-height: 1.75; white-space: pre-wrap; }
+.adjacent { display: flex; align-items: center; justify-content: space-between; height: 52px; flex: none; border-block: 1px solid #e3ebe6; margin-block: 10px 6px; }
+.adjacent button { display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 9px; min-height: 38px; font-size: 14px; font-weight: 650; color: #146941; border-radius: 10px; }
+.adjacent button:last-child { flex-direction: row-reverse; }
+.adjacent button:enabled:hover { background: #edf7f1; }
+.skeletonRow { height: 44px; border-bottom: 1px solid #e3ebe6; }
+.placeholder, .skeletonRow span { display: block; height: 12px; width: 78%; border-radius: 5px; background: #edf3ef; }
+.skeletonRow span:first-child { width: 40%; justify-self: center; }
+.skeletonRow span:last-child { width: 85%; justify-self: end; }
+.skeletonRow:nth-child(even) span:nth-child(2), .preview .placeholder:last-child { width: 55%; }
+.preview .placeholder { margin: 8px 0 14px; }
+.detail h2 .placeholder { width: 68%; height: 20px; margin: 6px 0 38px; }
 @media (max-width: 560px) {
-  .dialog { width: calc(100% - 24px); border-radius: 18px; }
-  .panel { padding: 14px 14px 18px; max-height: calc(100dvh - 24px); }
+  .dialog { width: calc(100% - 24px); height: min(720px, 100dvh - 24px); border-radius: 18px; }
+  .panel { padding: 12px 14px; }
   .header { margin-bottom: 10px; }
   .dialog h2 { font-size: 19px; }
   .filters { padding-bottom: 12px; }
@@ -83,8 +97,20 @@
   .dates button { grid-column: 3; grid-row: 1; min-height: 30px; padding: 0 2px; }
   .dates input { width: 100%; padding: 0 6px; text-align: center; }
   .dates > span:first-child { grid-column: 1 / 3; }
-  .tableHead, .rows button { grid-template-columns: 34px minmax(0, 1fr) 74px; padding: 0 4px; gap: 6px; }
+  .tableHead, .rows button, .skeletonRow { grid-template-columns: 34px minmax(0, 1fr) 74px; padding: 0 4px; gap: 6px; }
   .rows time { font-size: 12px; }
   .pager { gap: 2px; }
+  .adjacent { height: 46px; margin-block: 6px; }
   .pager button { min-width: 30px; padding: 0 3px; }
+}
+@media (max-height: 620px) {
+  .detail { flex-basis: 40%; }
+  .header { margin-bottom: 6px; }
+  .adjacent { height: 42px; margin-block: 4px; }
+  .panel { padding-block: 10px; }
+}
+@media (max-height: 440px) {
+  .panel { display: block; }
+  .detail { height: 42dvh; }
+  .rows { max-height: 52dvh; }
 }

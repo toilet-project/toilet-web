@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
-import { announcementDate, announcementQuery, decodeAnnouncement, decodeAnnouncementPage, decodeAnnouncements } from '../src/lib/announcements.ts'
+import { adjacentNotice, announcementDate, announcementQuery, decodeAnnouncement, decodeAnnouncementPage, decodeAnnouncements } from '../src/lib/announcements.ts'
 import { previewAnnouncements } from '../src/server/previewAnnouncements.ts'
 
 const path = 'https://preview.geupddong.com/api/v1/announcements'
@@ -95,6 +95,10 @@ test('search pages use publication time then ID, include totals beyond the last 
   add.run(22, '과거 공지', '2024-10-12T10:00:00Z')
   const list = await (await get()).json()
   assert.equal(list.length, 20)
+  assert.deepEqual(await (await get('?size=4')).json(), list.slice(0, 4))
+  for (const size of ['0', '21', '-1', '2&size=3', '', '4&extra=x']) {
+    assert.equal((await get('?size=' + size)).status, 400)
+  }
   const response = await get('/search')
   assert.equal(response.status, 200)
   assert.match(response.headers.get('cache-control'), /no-store/)
@@ -143,4 +147,17 @@ test('invalid announcement filters fail before opening the preview store', async
     assert.equal(res.status, 400, query)
   }
   assert.equal(connections, 0)
+})
+
+test('notice navigation uses the displayed order even with gaps and crosses pages only on demand', () => {
+  const items = [31, 9, 4].map(id => ({ ...item, id }))
+  const result = { items, totalPages: 3 }
+  assert.deepEqual(adjacentNotice(result, 0, 31, 'older'), { page: 0, item: items[1] })
+  assert.deepEqual(adjacentNotice(result, 0, 9, 'newer'), { page: 0, item: items[0] })
+  assert.deepEqual(adjacentNotice(result, 0, 4, 'older'), { page: 1, edge: 'first' })
+  assert.deepEqual(adjacentNotice(result, 1, 31, 'newer'), { page: 0, edge: 'last' })
+  assert.equal(adjacentNotice(result, 0, 31, 'newer'), null)
+  assert.equal(adjacentNotice(result, 2, 4, 'older'), null)
+  assert.equal(adjacentNotice(result, 0, 6, 'older'), null)
+  assert.equal(adjacentNotice(undefined, 0, 31, 'older'), null)
 })
