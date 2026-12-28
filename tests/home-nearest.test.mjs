@@ -18,6 +18,7 @@ function viewport(t, respond) {
     assert.equal(options.credentials, 'omit')
     assert.equal(options.cache, 'no-store')
     const body = JSON.parse(options.body)
+    if (!body.groups) assert.equal(options.priority, 'high')
     assert.ok(parseMapViewportInput(body))
     assert.equal(body.includeList, false)
     assert.equal(body.firstPage, body.groups ? undefined : 'nearby')

@@ -233,7 +233,7 @@ function Popular({ location, district }: { location: Location; district: ReturnT
   const code = district.data?.code
   const { data, error, retry } = usePopularFeed(code)
   useEffect(() => {
-    if (location.status === 'denied' || location.status === 'prompt') {
+    if (location.status === 'denied' || location.status === 'prompt' || location.status === 'unsupported') {
       clearDistrict()
       recentDistrict?.feed.invalidate()
       recentDistrict = undefined

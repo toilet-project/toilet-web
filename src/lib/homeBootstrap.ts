@@ -60,7 +60,7 @@ export const homeBootstrap = `(() => {
           zoom: 6, includeList: false, firstPage: 'nearby'
         })
         const response = fetch('/api/map-viewport', {
-          method: 'POST', credentials: 'omit', cache: 'no-store', signal: controller.signal,
+          method: 'POST', credentials: 'omit', cache: 'no-store', priority: 'high', signal: controller.signal,
           headers: { 'Content-Type': 'application/json' }, body
         }).catch(() => null)
         window.__homeViewport = { body, controller, response, started: Date.now() }

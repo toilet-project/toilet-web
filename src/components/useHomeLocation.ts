@@ -62,6 +62,7 @@ export function observeHomeLocation(browser: Pick<Navigator, 'permissions' | 'ge
 
   async function locate(initialGrant = false): Promise<'denied' | undefined> {
     if (disposed || active || !browser.geolocation) return
+    if (!initialGrant) cancelHomeStartup()
     const controller = new AbortController()
     active = controller
     const startup = initialGrant ? takeStartup() : undefined
@@ -70,7 +71,7 @@ export function observeHomeLocation(browser: Pick<Navigator, 'permissions' | 'ge
     else update({ status: 'locating', coordinates: null })
     try {
       if (initialGrant) {
-        const started = startup?.started ?? Date.now()
+        const requestedAt = Date.now()
         const position = await (startup?.fix ?? requestBrowserLocation(browser.geolocation, controller.signal, true, RECENT_MS))
         if (controller.signal.aborted) return
         if (permission?.state !== 'granted') {
@@ -78,7 +79,8 @@ export function observeHomeLocation(browser: Pick<Navigator, 'permissions' | 'ge
           return
         }
         if (position) {
-          const kind = initialFix(position, started)
+          // The startup script sets the actual request time after its permission check.
+          const kind = initialFix(position, startup?.started ?? requestedAt)
           if (kind === 'fresh') {
             showPosition(position)
             return

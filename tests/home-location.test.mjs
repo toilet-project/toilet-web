@@ -201,6 +201,41 @@ test('home consumes the in-flight startup lookup once without restarting it duri
   assert.equal(calls.length, 0)
 })
 
+test('an explicit click before permission settles cancels the startup lookup and viewport', async t => {
+  const controller = new AbortController()
+  const { calls, changes, request } = setup(t, 'granted', {}, { started: Date.now(), controller, fix: Promise.resolve(fix) })
+  window.__homeViewport = { controller }
+  const pending = request()
+  assert.equal(controller.signal.aborted, true)
+  assert.equal(window.__homePosition, undefined)
+  assert.equal(window.__homeViewport, undefined)
+  await flush()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].options.maximumAge, 0)
+  calls[0].ok(fix)
+  await pending
+  assert.deepEqual(changes.at(-1), ready)
+})
+
+test('a grant racing the startup permission check uses the actual geolocation request time', async t => {
+  const { promise, resolve } = Promise.withResolvers()
+  const now = Date.now()
+  const startup = { started: now - 4_000, fix: promise }
+  const { calls, changes } = setup(t, 'granted', {}, startup)
+  await flush()
+  assert.equal(calls.length, 0)
+  // The inline permission check completes after hydration has taken the slot.
+  startup.started = now - 1_000
+  resolve({ timestamp: now - 2_000, coords: { ...fix.coords, accuracy: 180 } })
+  await flush()
+  assert.deepEqual(changes, [empty('locating')])
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].options.maximumAge, 0)
+  calls[0].ok(fix)
+  await flush()
+  assert.deepEqual(changes.at(-1), ready)
+})
+
 test('a position older than the startup request is provisional even if hydration is still fast', async t => {
   const { calls, changes } = setup(t, 'granted', {}, { started: Date.now(), fix: Promise.resolve(recent()) })
   await flush()

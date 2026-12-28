@@ -32,6 +32,7 @@ async function requestViewport(query: Query, signal: AbortSignal, groups?: Point
   signal.throwIfAborted()
   const response = pending ?? await fetch('/api/map-viewport', {
     method: 'POST', credentials: 'omit', cache: 'no-store',
+    priority: query.firstPage === 'nearby' ? 'high' : 'auto',
     signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
     headers: { 'Content-Type': 'application/json' },
     body,
