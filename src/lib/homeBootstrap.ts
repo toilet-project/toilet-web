@@ -2,6 +2,13 @@
 // Hand the initial fix and the matching *public*, rounded viewport to React once.
 // The native prompt remains exclusively behind the user's location button.
 export const homeBootstrap = `(() => {
+  if (document.currentScript?.hasAttribute('data-home-early')) {
+    window.__homeStartedEarly = true
+    document.currentScript.remove()
+  } else if (window.__homeStartedEarly) {
+    delete window.__homeStartedEarly
+    return
+  }
   if (document.hidden || document.prerendering) return
   if (location.origin === 'https://preview.geupddong.com') {
     let cached
@@ -43,6 +50,17 @@ export const homeBootstrap = `(() => {
     navigator.permissions.query({ name: 'geolocation' }).then(permission => {
       if (done || permission.state !== 'granted' || document.hidden) return finish(null)
       permission.addEventListener('change', clear, { once: true, signal: controller.signal })
+      // Turbopack loads classic scripts with no crossorigin attribute. Match
+      // those requests while the browser locates the user, without running JS.
+      const chunks = document.querySelector?.('meta[name="home-region-chunks"]')?.content
+      if (chunks) for (const href of chunks.split(' ')) {
+        if (!/^\\/_next\\/static\\/chunks\\/[\\w-]+\\.js\\?dpl=[\\w-]+$/.test(href)) continue
+        const hint = document.createElement('link')
+        hint.rel = 'preload'
+        hint.as = 'script'
+        hint.href = href
+        document.head.appendChild(hint)
+      }
       entry.started = Date.now()
       navigator.geolocation.getCurrentPosition(position => {
         if (done || permission.state !== 'granted') return finish(null)

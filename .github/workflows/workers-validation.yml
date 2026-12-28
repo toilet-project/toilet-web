@@ -68,6 +68,7 @@ jobs:
       - run: pnpm run test:detail-production
       - run: node tests/detail-production-smoke.mjs --indexable
       - run: pnpm exec opennextjs-cloudflare build --config ${{ matrix.config }}
+      - run: node scripts/compact-worker-regions.mjs
       - if: matrix.target == 'production-candidate'
         run: node scripts/verify-indexnow-worker.mjs
       - if: matrix.target == 'production-candidate'

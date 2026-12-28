@@ -30,15 +30,32 @@ function setup(t, stall = false) {
     return Response.json({ points, toilets: points.map(([id, latitude, longitude]) =>
       ({ id, latitude, longitude, name: 'Place ' + id })) })
   })
-  const run = (hidden = false) => runInNewContext(homeBootstrap, {
+  const hints = []
+  const run = (hidden = false, chunks) => runInNewContext(homeBootstrap, {
     navigator: { permissions: { query: async () => permission }, geolocation: {
       getCurrentPosition: (ok, fail, options) => fixes.push({ ok, fail, options }),
     } },
-    document: { hidden }, location: { origin: 'https://preview.geupddong.com' },
+    document: {
+      hidden,
+      querySelector: selector => selector === 'meta[name="home-region-chunks"]' && chunks ? { content: chunks } : null,
+      createElement: tag => ({ tag }), head: { appendChild: link => hints.push(link) },
+    }, location: { origin: 'https://preview.geupddong.com' },
     window, fetch, AbortController, Date, setTimeout, clearTimeout, sessionStorage,
   })
-  return { run, storage, permission, fixes, calls, tick: ms => t.mock.timers.tick(ms) }
+  return { run, storage, permission, fixes, calls, hints, tick: ms => t.mock.timers.tick(ms) }
 }
+
+test('only a visible grant preloads the public region scripts before the first fix', async t => {
+  const { run, fixes, calls, hints } = setup(t)
+  const file = '/_next/static/chunks/district-1.js?dpl=current-preview'
+  run(true, file)
+  run(false, [file, '/_next/static/chunks/../bad.js?dpl=v1', 'https://invalid.example/' + file, '/api/private'].join(' '))
+  assert.equal(hints.length, 0)
+  await flush()
+  assert.deepEqual(hints, [{ tag: 'link', rel: 'preload', as: 'script', href: file }])
+  assert.equal(fixes.length, 1)
+  assert.deepEqual(calls.map(row => row.url), ['/api/home-preview?ranking=1'])
+})
 
 test('a granted location starts a rounded viewport while scripts load and is consumed exactly once', async t => {
   const { run, fixes, calls, storage } = setup(t)
@@ -96,11 +113,12 @@ test('revoking access while waiting never retries the cancelled viewport', async
 })
 
 for (const state of ['denied', 'prompt']) test(state + ' never asks for location or opens a viewport', async t => {
-  const { run, fixes, calls, permission } = setup(t)
+  const { run, fixes, calls, permission, hints } = setup(t)
   permission.state = state
-  run()
+  run(false, '/_next/static/chunks/district-1.js?dpl=current-preview')
   await flush()
   assert.equal(fixes.length, 0)
+  assert.equal(hints.length, 0)
   assert.equal(await takeHomePosition().fix, null)
   assert.deepEqual(calls.map(row => row.url), ['/api/home-preview?ranking=1'])
 })
