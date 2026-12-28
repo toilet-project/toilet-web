@@ -7,7 +7,7 @@ import { sanitizeMapCellOriginResponse, type fetchMapCellOrigin } from './mapCel
 import type { R2BucketLike } from './sharedToiletCache'
 
 type ViewportPoint = [id: number, latitude: number, longitude: number]
-type ViewportInput = MapFilterInput & { cells: MapCell[]; groups?: Map<string, number>; firstPage?: InitialPageHint }
+type ViewportInput = MapFilterInput & { cells: MapCell[]; groups?: Map<string, number>; firstPage?: InitialPageHint | 'nearby' }
 type ViewportResponse = { points: ViewportPoint[]; toilets: ToiletMapItemResponse[] }
 const inputFields = new Set(['southLat', 'northLat', 'westLng', 'eastLng', 'zoom', 'includeList', 'filterFlags', 'likedIds', 'groups', 'firstPage'])
 
@@ -26,6 +26,10 @@ export function parseMapViewportInput(value: unknown): ViewportInput | null {
   if (!cells) return null
   // No caller-provided reference coordinates. GPS and searched places stay local.
   if (raw.firstPage !== undefined) {
+    if (raw.firstPage === 'nearby') {
+      if (input.includeList || input.likedIds || input.filterFlags || input.zoom !== 6 || raw.groups !== undefined) return null
+      return { ...input, cells, firstPage: raw.firstPage }
+    }
     if (raw.firstPage !== 'seoul-station' && raw.firstPage !== 'viewport-center') return null
     if (!input.includeList || input.likedIds || raw.groups !== undefined) return null
     return { ...input, cells, firstPage: raw.firstPage }
@@ -64,7 +68,7 @@ function fitsListPage(markers: ToiletMapItemResponse[]) {
 }
 
 function initialSummaries(markers: ToiletMapItemResponse[], input: ViewportInput) {
-  if (!input.includeList) return []
+  if (!input.includeList && input.firstPage !== 'nearby') return []
   if (fitsListPage(markers)) return markers
   if (!input.firstPage) return []
   // Keep the same stable ID tie-breaker and all co-located facilities. The
@@ -100,7 +104,7 @@ export async function readMapViewport(bucket: R2BucketLike, input: ViewportInput
   if (input.likedIds?.length === 0) return { response: { points: [], toilets: [] }, source: 'empty', originReads: 0 }
   const { results, source, originReads } = await readMapSourceRecords(bucket, input.cells, readOrigin, options)
   const candidates: ToiletMapItemResponse[] = []
-  const sourceCells = source !== 'points' && (input.includeList || input.groups)
+  const sourceCells = source !== 'points' && (input.includeList || input.groups || input.firstPage === 'nearby')
     ? new Map<ToiletMapItemResponse, MapCell>() : null
   for (const [index, result] of results.entries()) {
     const cell = input.cells[index]

@@ -61,6 +61,7 @@ export function parseMapSourceCellsInput(value: unknown): MapCell[] | null {
 export type MapSourceReadOptions = {
   isPreview?: boolean
   pointsOnly?: boolean
+  homeNames?: boolean
   fetchBatch?: typeof fetchMapCellBatch
   pointCache?: PointCacheOptions
 }
@@ -79,7 +80,7 @@ export async function readMapSourceRecords(bucket: R2BucketLike, cells: MapCell[
       : { groups: await load(), originReads: 1 }
     if (groups.length !== cells.length) throw new Error('Incomplete map point batch')
     const results: CellReadResult[] = groups.map(toilets => ({ toilets, source: 'miss' }))
-    return { results, originReads, source: 'points' }
+    return { results, originReads, source: options.homeNames ? 'home' : 'points' }
   }
   let originReads = 0
   const results = await readThroughMapCells({

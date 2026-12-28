@@ -1,22 +1,49 @@
-// The Korean map index is the same prerendered document for every visitor.
-// Load it from the assets bound to this deployment. The browser owns location,
-// query and account state. Never forward these to the asset binding.
+// Only deployment-bound public documents. The browser owns location and
+// account state. Never forward these or incoming headers to the asset binding.
 export const mapDocumentPath = '/_map-shell.txt'
+export const homeDocuments = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW', 'zh-HK'].map(locale => {
+  const name = locale === 'ko' ? 'index' : locale.toLowerCase()
+  return { locale, route: locale === 'ko' ? '/' : '/' + name, cache: name + '.cache', asset: '/_home-shell/' + name + '.txt' }
+})
+
+function isHtmlNavigation(request) {
+  return request.headers.get('accept')?.includes('text/html') && ![
+    'RSC', 'Next-Action', 'Next-Router-Prefetch', 'Next-Router-Segment-Prefetch',
+    'Next-Router-State-Tree', 'Next-Url', 'X-Prerender-Revalidate', 'X-Deployment-Id',
+    'Authorization', 'Upgrade', 'Range', 'Purpose', 'Sec-Purpose',
+  ].some(name => request.headers.has(name))
+}
+
+export function homeDocument(request, env) {
+  if (request.method !== 'GET' || !env.ASSETS) return null
+  const url = new URL(request.url)
+  // Leave every query (including login, search and diagnostics) to Next.
+  if (url.search) return null
+  const home = homeDocuments.find(item => item.route === url.pathname)
+  if (!home || !isHtmlNavigation(request)) return null
+  const preview = env.SITE_INDEXABLE === 'false' && url.origin === 'https://preview.geupddong.com'
+  const production = env.SITE_INDEXABLE === 'true' && url.origin === 'https://geupddong.com'
+  if (!preview && !production) return null
+  if (request.headers.has('X-Nextjs-Data') || request.headers.has('X-Middleware-Prefetch')
+    || /(?:^|;\s*)(?:__prerender_bypass|__next_preview_data)=/.test(request.headers.get('cookie') || '')) return null
+  return assetDocument(env, url.origin, home.asset, 'X-Home-Document')
+}
 
 export async function mapDocument(request, env) {
   if (request.method !== 'GET' || !env.ASSETS) return null
   const url = new URL(request.url)
-  if (url.pathname !== '/map' || !request.headers.get('accept')?.includes('text/html')) return null
-  if (['RSC', 'Next-Action', 'Next-Router-Prefetch', 'Next-Router-Segment-Prefetch',
-    'Next-Router-State-Tree', 'Next-Url', 'X-Prerender-Revalidate', 'X-Deployment-Id',
-    'Authorization', 'Upgrade', 'Range', 'Purpose', 'Sec-Purpose'].some(name => request.headers.has(name))) return null
+  if (url.pathname !== '/map' || !isHtmlNavigation(request)) return null
   for (const key of url.searchParams.keys()) {
     if (!['nearby', 'q', 'map-server-timing', 'map-timing'].includes(key)) return null
   }
+  return assetDocument(env, url.origin, mapDocumentPath, 'X-Map-Document')
+}
+
+async function assetDocument(env, origin, path, marker) {
   try {
-    const asset = await env.ASSETS.fetch(new Request(new URL(mapDocumentPath, url.origin)))
-    if (asset.status !== 200 || !asset.headers.get('content-type')?.startsWith('text/plain')
-      || asset.headers.get('X-Map-Document') !== 'v1') {
+    const asset = await env.ASSETS.fetch(new Request(new URL(path, origin)))
+    if (asset.status !== 200 || !asset.body || !asset.headers.get('content-type')?.startsWith('text/plain')
+      || asset.headers.get(marker) !== 'v1') {
       await asset.body?.cancel()
       return null
     }
@@ -25,7 +52,7 @@ export async function mapDocument(request, env) {
     const headers = new Headers({
       'Content-Type': 'text/html; charset=utf-8',
       'Vary': 'RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url',
-      'X-Map-Document': 'v1',
+      [marker]: 'v1',
     })
     for (const name of ['Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options',
       'Referrer-Policy', 'Permissions-Policy']) {

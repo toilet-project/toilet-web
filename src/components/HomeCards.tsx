@@ -5,6 +5,10 @@ import Link from 'next/link'
 import { useSessionProfile } from '../lib/useSessionProfile'
 import { homePreview, loadPopular, loadRanking } from '../api/homeRankings'
 import { createHomeFeed } from '../lib/homeFeed'
+import { clearRecentNearest, createNearestLookup } from '../lib/homeNearest'
+import { discardHomeViewport } from '../lib/homeStartup'
+import { clearAnonymousRanking, clearDistrict, restoreAnonymousRanking, restoreDistrict,
+  saveAnonymousRanking, saveDistrict } from '../lib/homePublicCache'
 import { RANKING_CONSENT_CHANGED, rankingChanges } from '../api/rankingConsent'
 import { browserSession } from '../lib/browserSession'
 import { useLocale, useMessages } from '../i18n/context'
@@ -106,14 +110,17 @@ function PopularPager({ count, page, select }: { count: number; page: number; se
 function Nearest({ location }: { location: Location }) {
   const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
   const { coordinates, status, request } = location
-  const lookup = useRef<ReturnType<typeof import('../lib/homeNearest').createNearestLookup> | null>(null)
-  const hasCoordinates = !!coordinates
+  const lookup = useRef<ReturnType<typeof createNearestLookup> | null>(null)
+  useEffect(() => () => lookup.current?.release(), [])
   useEffect(() => {
-    if (hasCoordinates) return () => lookup.current?.clear()
-  }, [hasCoordinates])
+    if (status === 'denied' || status === 'prompt' || status === 'unsupported') {
+      discardHomeViewport()
+      if (lookup.current) lookup.current.clear()
+      else clearRecentNearest()
+    }
+  }, [status])
   const read = useCallback(async (signal: AbortSignal) => {
     if (!coordinates) return null
-    const { createNearestLookup } = await import('../lib/homeNearest')
     signal.throwIfAborted()
     lookup.current ??= createNearestLookup()
     return lookup.current.find(coordinates, locale, signal)
@@ -145,10 +152,10 @@ function Nearest({ location }: { location: Location }) {
   </section>
 }
 
-function useDistrict(coordinates: Location['coordinates']) {
+function useDistrict({ coordinates, status }: Location) {
   const locale = useLocale()
   const read = useCallback(() => import('../lib/regions'), [])
-  const { data: regions, error, retry } = useCard(coordinates && read)
+  const { data: regions, error, retry } = useCard(coordinates || status === 'locating' ? read : null)
   const data = useMemo(() => {
     if (!coordinates || !regions) return undefined
     const { districtAt, regionName, getProvince } = regions
@@ -162,11 +169,20 @@ function useDistrict(coordinates: Location['coordinates']) {
   return { data, error, retry }
 }
 
-const publicRanks = new Map(rankRanges.map(range => [range, createHomeFeed(signal => loadRanking(false, range, signal))]))
+const publicRanks = new Map(rankRanges.map(range => [range, createHomeFeed(async signal => {
+  const result = await loadRanking(false, range, signal)
+  signal.throwIfAborted()
+  if (result.value.preview) saveAnonymousRanking(result.value, result.expiresAt)
+  return result
+})]))
 // Public rows may outlive a home mount. Forget them even if the change came from
 // an account page or another tab while the ranking card was not on screen.
 if (typeof window !== 'undefined') {
-  const forget = () => publicRanks.forEach(feed => feed.invalidate())
+  if (homePreview()) publicRanks.get('1-10')!.restore(restoreAnonymousRanking())
+  const forget = () => {
+    clearAnonymousRanking()
+    publicRanks.forEach(feed => feed.invalidate())
+  }
   window.addEventListener(RANKING_CONSENT_CHANGED, forget)
   rankingChanges()?.addEventListener('message', forget)
   let previous = browserSession.profile()
@@ -178,7 +194,12 @@ if (typeof window !== 'undefined') {
   })
 }
 function createPopular(code: string) {
-  return createHomeFeed(signal => loadPopular(code, signal))
+  return createHomeFeed(async signal => {
+    const result = await loadPopular(code, signal)
+    signal.throwIfAborted()
+    saveDistrict(code, result.value, result.expiresAt)
+    return result
+  })
 }
 // Keep only the most recent public district feed. A mount must first resolve
 // coordinates again before it can select the same district.
@@ -195,6 +216,7 @@ function usePopularFeed(code?: string) {
   useEffect(() => {
     if (!feed || !code) return
     clearTimeout(forgetDistrict)
+    feed.restore(restoreDistrict(code))
     recentDistrict = { code, feed }
     return () => {
       forgetDistrict = setTimeout(() => { recentDistrict = undefined }, 60_000)
@@ -212,6 +234,7 @@ function Popular({ location, district }: { location: Location; district: ReturnT
   const { data, error, retry } = usePopularFeed(code)
   useEffect(() => {
     if (location.status === 'denied' || location.status === 'prompt') {
+      clearDistrict()
       recentDistrict?.feed.invalidate()
       recentDistrict = undefined
     }
@@ -336,7 +359,7 @@ function Ranking() {
 
 export function HomeCards() {
   const location = useHomeLocation()
-  const district = useDistrict(location.coordinates)
+  const district = useDistrict(location)
   return <div className={styles.cards}>
     <div className={styles.highlights}>
       <div className={styles.banner}><HomePromotion /></div>

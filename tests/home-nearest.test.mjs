@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createNearestLookup, findNearestToilets } from '../src/lib/homeNearest.ts'
+import { clearRecentNearest, createNearestLookup, findNearestToilets } from '../src/lib/homeNearest.ts'
 import { calculateDistanceInMeters } from '../src/lib/mapListOrder.ts'
 import { parseMapViewportInput } from '../src/server/mapViewport.ts'
 
@@ -20,6 +20,7 @@ function viewport(t, respond) {
     const body = JSON.parse(options.body)
     assert.ok(parseMapViewportInput(body))
     assert.equal(body.includeList, false)
+    assert.equal(body.firstPage, body.groups ? undefined : 'nearby')
     assert.ok(!options.body.includes(String(here.latitude)) && !options.body.includes(String(here.longitude)))
     calls.push(body)
     const result = await respond(body, calls.length, options.signal)
@@ -62,6 +63,25 @@ test('three distinct locations within the already loaded fringe do not trigger a
 
 const closePoints = count => Array.from({ length: count }, (_, i) => [i + 1, 36.365 + i * 0.0001, 127.345])
 
+test('inline names for all three selected groups finish the card in one compact request', async t => {
+  const points = closePoints(5)
+  const calls = viewport(t, () => ({ points, toilets: points.slice(0, 3).map(row) }))
+  const results = await findNearestToilets(here, 'en', signal)
+  assert.deepEqual(results.map(item => item.id), [1, 2, 3])
+  assert.ok(results.every(item => item.name === 'Park restroom'))
+  assert.equal(calls.length, 1)
+})
+
+test('approximate inline groups never override device ordering and only missing names are fetched', async t => {
+  const points = [[1, 36.3648, 127.3446], [2, 36.364, 127.344], [3, 36.363, 127.343], [4, 36.36, 127.34]]
+  const calls = viewport(t, ({ groups }) => groups ? { points: [], toilets: groups.map(row) }
+    : { points, toilets: points.slice(1).map(row) })
+  const results = await findNearestToilets(here, 'ko', signal)
+  assert.deepEqual(results.map(item => item.id), [1, 2, 3])
+  assert.deepEqual(calls[1].groups, [points[0]])
+  assert.equal(calls.length, 2)
+})
+
 test('a new position in the same box recomputes distances and only fetches newly selected public groups', async t => {
   const points = [36.3648, 36.3646, 36.3644, 36.3642].map((lat, i) => [i + 1, lat, 127.3446])
   const calls = viewport(t, ({ groups }) => groups ? { points: [], toilets: groups.map(row) } : { points, toilets: [] })
@@ -79,7 +99,7 @@ test('a new position in the same box recomputes distances and only fetches newly
   assert.ok(!JSON.stringify(calls).includes(String(moved.latitude)))
   assert.deepEqual(await client.find(here, 'ko', signal), first)
   assert.equal(calls.length, 3)
-  // No sharing across home instances, including a new visit to the same box.
+  // Two active instances must still own separate clients.
   await createNearestLookup().find(here, 'ko', signal)
   assert.equal(calls.length, 5)
   client.clear()
@@ -87,16 +107,84 @@ test('a new position in the same box recomputes distances and only fetches newly
   assert.equal(calls.length, 7)
 })
 
+test('a remount reuses public data but recomputes distances, order and localized names without extending expiry', async t => {
+  t.after(clearRecentNearest)
+  let time = 0
+  const now = () => time
+  const points = [36.3648, 36.3646, 36.3644].map((lat, i) => [i + 1, lat, 127.3446])
+  const calls = viewport(t, ({ groups }) => groups ? { points: [], toilets: groups.map(row) } : { points, toilets: [] })
+  const first = createNearestLookup({ now })
+  assert.deepEqual((await first.find(here, 'ko', signal)).map(item => item.id), [1, 2, 3])
+  time = 14_999
+  first.release()
+  const moved = { ...here, latitude: 36.36438 }
+  const second = createNearestLookup({ now })
+  const results = await second.find(moved, 'en', signal)
+  assert.deepEqual(results.map(item => item.id), [3, 2, 1])
+  assert.equal(results[0].distance, calculateDistanceInMeters(moved, row(points[2])))
+  assert.ok(results.every(item => item.name === 'Park restroom'))
+  assert.equal(calls.length, 2)
+  second.release()
+  time = 15_000
+  await createNearestLookup({ now }).find(moved, 'en', signal)
+  assert.equal(calls.length, 4)
+  assert.ok(!JSON.stringify(calls).includes(String(moved.latitude)))
+})
+
+test('a different region or revoking permission requires fresh viewport data after release', async t => {
+  t.after(clearRecentNearest)
+  const calls = viewport(t, ({ northLat }) => {
+    const points = closePoints(3).map(([id, lat, lng]) => [id, lat + (northLat > 37 ? 1 : 0), lng])
+    return { points, toilets: points.map(row) }
+  })
+  const first = createNearestLookup()
+  await first.find(here, 'ko', signal)
+  first.release()
+  const second = createNearestLookup()
+  assert.equal((await second.find({ ...here, latitude: here.latitude + 1 }, 'ko', signal)).length, 3)
+  assert.equal(calls.length, 2)
+  second.release()
+  clearRecentNearest()
+  const third = createNearestLookup()
+  await third.find(here, 'ko', signal)
+  assert.equal(calls.length, 3)
+  third.release()
+  third.clear()
+  await createNearestLookup().find(here, 'ko', signal)
+  assert.equal(calls.length, 4)
+})
+
+test('release cancels pending names and only lends completed public data', async t => {
+  t.after(clearRecentNearest)
+  const first = createNearestLookup()
+  let cancelled
+  const calls = viewport(t, ({ groups }, count, transport) => {
+    if (count === 2) {
+      cancelled = transport
+      first.release()
+    }
+    return groups ? { points: [], toilets: groups.map(row) } : { points: closePoints(3), toilets: [] }
+  })
+  await assert.rejects(first.find(here, 'ko', signal), { name: 'AbortError' })
+  assert.ok(cancelled.aborted)
+  const next = createNearestLookup()
+  assert.equal((await next.find(here, 'ko', signal)).length, 3)
+  assert.deepEqual(calls.map(call => !!call.groups), [false, true, true])
+})
+
 test('home reuse honors the original shorter point lifetime and the 15 second group lifetime', async t => {
   let time = 0
-  const client = createNearestLookup({ now: () => time })
+  const now = () => time
+  t.after(clearRecentNearest)
   const calls = viewport(t, ({ groups }, count) => groups
     ? { points: [], toilets: groups.map(row) }
     : Response.json({ points: closePoints(3), toilets: [] },
       { headers: { 'X-Map-Point-Ttl-Ms': count === 1 ? '500' : '600000' } }))
   for (const [at, count] of [[0, 2], [499, 2], [500, 3], [14999, 3], [15000, 4], [15500, 5]]) {
     time = at
+    const client = createNearestLookup({ now })
     await client.find(here, 'ko', signal)
+    client.release()
     assert.equal(calls.length, count)
   }
   assert.deepEqual(calls.map(call => !!call.groups), [false, true, false, true, false])

@@ -49,10 +49,12 @@ export function createHomeFeed<T>(read: HomeRead<T>, personal = false) {
     // Discard a cached value even when the reader left the page.
     timer = setTimeout(sync, Math.max(0, due - Date.now()))
   }
-  function accept(value: T, expiresAt: number) {
+  function accept(value: T, expiresAt: number, restored = false) {
     const received = Date.now()
     if (expiresAt <= received) return failed()
-    due = Math.min(received + interval, expiresAt)
+    // A restored public result keeps its original deadline. Start the next
+    // request before it runs out so a slow refresh need not blank the card.
+    due = restored ? Math.max(received, expiresAt - timeout) : Math.min(received + interval, expiresAt)
     expires = Math.min(due + timeout, expiresAt)
     publish({ data: value })
     schedule()
@@ -112,6 +114,12 @@ export function createHomeFeed<T>(read: HomeRead<T>, personal = false) {
     prime(value: T, expiresAt: number) {
       cancel()
       accept(value, expiresAt)
+    },
+    restore(cached: { value: T; expiresAt: number } | undefined) {
+      if (!personal && !snapshot.data && !request && cached && cached.expiresAt > Date.now()
+        && cached.expiresAt <= Date.now() + interval) {
+        accept(cached.value, cached.expiresAt, true)
+      }
     },
     getSnapshot: (): Snapshot<T> => Date.now() < expires ? snapshot : empty,
     getServerSnapshot: (): Snapshot<T> => empty,

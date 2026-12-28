@@ -7,6 +7,7 @@ import { homeCopy, homeStructuredData } from '../i18n/pageSeo'
 import { localizedPublicPath } from '../i18n/routes'
 import { localizedRegionPath, provinces, regionName } from '../lib/regions'
 import { safeJsonLd } from '../lib/seo'
+import { homeBootstrap } from '../lib/homeBootstrap'
 import { HeaderIcon } from './HeaderIcon'
 import { HomePreferences } from './HomePreferences'
 import './site-chrome.css'
@@ -36,6 +37,7 @@ export function HomePage({ locale }: { locale: Locale }) {
   const path = (route: string) => localizedPublicPath(route, locale)!
   const map = path('/map')
   return <div className="region-site-shell">
+    <script dangerouslySetInnerHTML={{ __html: homeBootstrap }} />
     <SiteHeader path="/" />
     <HomePreferences locale={locale} mapPath={map} />
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(homeStructuredData(locale)) }} />

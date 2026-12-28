@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { mapDocumentPath } from '../worker-cache-policy.mjs'
+import { homeDocuments, mapDocumentPath } from '../worker-cache-policy.mjs'
 
 // The map is imported on demand so the home and facility pages can render
 // independently. For direct /map visits, let the browser fetch that same
@@ -69,4 +69,47 @@ export async function writeMapDocument(root, version) {
 export async function verifyMapDocument(root, version) {
   const { path, html } = await mapShell(root, version)
   assert.ok(await readFile(path, 'utf8') === html, 'Map document differs from the current build')
+}
+
+// Copy the original prerender byte for byte. Only the Korean production
+// homepage is indexable. All locales keep their own canonical URL.
+async function homeShells(root, { appVersion, indexable }) {
+  assert.match(appVersion, /^[A-Za-z0-9_-]{1,160}$/)
+  assert.equal(typeof indexable, 'boolean')
+  const directory = join(root, '.open-next')
+  const headers = await readFile(join(directory, 'assets', '_headers'), 'utf8')
+  const rules = headers.replaceAll('\r\n', '\n').split(/\n(?=\S)/).filter(rule => rule.startsWith('/_home-shell/'))
+  assert.deepEqual(rules.map(rule => rule.trim()), [[
+    '/_home-shell/*',
+    '  Cache-Control: no-store, max-age=0',
+    '  CDN-Cache-Control: no-store',
+    '  Cloudflare-CDN-Cache-Control: no-store',
+    '  X-Robots-Tag: noindex, nofollow',
+    '  X-Home-Document: v1',
+  ].join('\n')], 'Invalid home document headers')
+  return Promise.all(homeDocuments.map(async ({ locale, route, cache, asset }) => {
+    const { type, html, meta } = JSON.parse(await readFile(join(directory, 'cache', appVersion, cache), 'utf8'))
+    const robots = indexable && route === '/' ? 'index, follow' : 'noindex, nofollow'
+    const canonical = 'https://geupddong.com' + (route === '/' ? '' : route)
+    assert.ok(type === 'app' && meta?.headers?.['x-nextjs-prerender'] === '1' && (meta.status ?? 200) === 200
+      && !Object.keys(meta.headers).some(name => name.toLowerCase() === 'set-cookie')
+      && html.startsWith('<!DOCTYPE html><html data-dpl-id="' + appVersion + '" lang="' + locale + '">')
+      && html.includes('<link rel="canonical" href="' + canonical + '"')
+      && html.includes('<meta name="robots" content="' + robots + '"')
+      && ['home-nearest', 'home-popular', 'home-ranking'].every(id => html.includes('id="' + id + '"')),
+      'Invalid static home document for ' + route)
+    return { path: join(directory, 'assets', asset), html }
+  }))
+}
+
+export async function writeHomeDocuments(root, manifest) {
+  const documents = await homeShells(root, manifest)
+  await mkdir(join(root, '.open-next/assets/_home-shell'), { recursive: true })
+  await Promise.all(documents.map(({ path, html }) => writeFile(path, html)))
+}
+
+export async function verifyHomeDocuments(root, manifest) {
+  for (const { path, html } of await homeShells(root, manifest)) {
+    assert.ok(await readFile(path, 'utf8') === html, 'Home document differs from the current build')
+  }
 }

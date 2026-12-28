@@ -1,0 +1,123 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { runInNewContext } from 'node:vm'
+import { homeBootstrap } from '../src/lib/homeBootstrap.ts'
+import { takeHomePosition, takeHomeRanking, cancelHomeStartup } from '../src/lib/homeStartup.ts'
+import { findNearestToilets } from '../src/lib/homeNearest.ts'
+import { restoreAnonymousRanking, saveAnonymousRanking, restoreDistrict, saveDistrict,
+  clearDistrict, clearAnonymousRanking } from '../src/lib/homePublicCache.ts'
+
+const coords = { latitude: 37.6543, longitude: 127.0568, accuracy: 30 }
+const flush = () => new Promise(resolve => setImmediate(resolve))
+function setup(t) {
+  const storage = new Map()
+  globalThis.sessionStorage = {
+    getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key),
+  }
+  globalThis.window = new EventTarget()
+  t.after(() => { delete globalThis.window; delete globalThis.sessionStorage })
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 200_000 })
+  const permission = Object.assign(new EventTarget(), { state: 'granted' })
+  const calls = [], fixes = []
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, options })
+    const points = [1, 2, 3].map(id => [id, 37.654 + id / 1000, 127.057])
+    return Response.json({ points, toilets: points.map(([id, latitude, longitude]) =>
+      ({ id, latitude, longitude, name: 'Place ' + id })) })
+  })
+  const run = (hidden = false) => runInNewContext(homeBootstrap, {
+    navigator: { permissions: { query: async () => permission }, geolocation: {
+      getCurrentPosition: (ok, fail, options) => fixes.push({ ok, fail, options }),
+    } },
+    document: { hidden }, location: { origin: 'https://preview.geupddong.com' },
+    window, fetch, AbortController, Date, setTimeout, clearTimeout, sessionStorage,
+  })
+  return { run, storage, permission, fixes, calls, tick: ms => t.mock.timers.tick(ms) }
+}
+
+test('a granted location starts a rounded viewport while scripts load and is consumed exactly once', async t => {
+  const { run, fixes, calls, storage } = setup(t)
+  run()
+  await flush()
+  assert.equal(fixes.length, 1)
+  assert.equal(fixes[0].options.maximumAge, 15000)
+  fixes[0].ok({ coords, timestamp: Date.now() })
+  assert.equal((await takeHomePosition().fix).coords, coords)
+  assert.equal(takeHomePosition(), undefined)
+  const signal = new AbortController().signal
+  assert.ok(await takeHomeRanking(signal).response)
+  assert.equal(takeHomeRanking(signal), undefined)
+  const result = await findNearestToilets(coords, 'ko', signal)
+  assert.deepEqual(result.map(row => row.id), [1, 2, 3])
+  assert.deepEqual(calls.map(row => row.url), ['/api/home-preview?ranking=1', '/api/map-viewport'])
+  for (const { options } of calls) assert.equal(options.credentials, 'omit')
+  assert.doesNotMatch(calls[1].options.body, /37\.6543|127\.0568|accuracy/)
+  assert.equal(storage.size, 0)
+})
+
+for (const state of ['denied', 'prompt']) test(state + ' never asks for location or opens a viewport', async t => {
+  const { run, fixes, calls, permission } = setup(t)
+  permission.state = state
+  run()
+  await flush()
+  assert.equal(fixes.length, 0)
+  assert.equal(await takeHomePosition().fix, null)
+  assert.deepEqual(calls.map(row => row.url), ['/api/home-preview?ranking=1'])
+})
+
+test('hidden documents, timeout and cancellation never send a late fix', async t => {
+  const { run, fixes, calls, tick } = setup(t)
+  run(true)
+  assert.equal(calls.length, 0)
+  run()
+  await flush()
+  tick(8000)
+  assert.equal(await takeHomePosition().fix, null)
+  fixes[0].ok({ coords, timestamp: Date.now() })
+  tick(8000)
+  run()
+  await flush()
+  cancelHomeStartup()
+  fixes[1].ok({ coords, timestamp: Date.now() })
+  assert.equal(window.__homeViewport, undefined)
+  assert.equal(calls.filter(row => row.url.includes('viewport')).length, 0)
+})
+
+test('withdrawal cancels a preloaded viewport, and an imprecise cached fix never triggers one', async t => {
+  const { run, fixes, calls, permission } = setup(t)
+  run()
+  await flush()
+  fixes[0].ok({ coords: { ...coords, accuracy: 120 }, timestamp: Date.now() - 1000 })
+  assert.equal(window.__homeViewport, undefined)
+  run()
+  await flush()
+  fixes[1].ok({ coords, timestamp: Date.now() })
+  permission.state = 'denied'
+  permission.dispatchEvent(new Event('change'))
+  assert.equal(window.__homeViewport, undefined)
+  assert.equal(window.__homePosition, undefined)
+  assert.equal(calls.at(-1).options.signal.aborted, true)
+})
+
+test('public tab cache strips extra fields, scopes a single district and respects the preview deadline', t => {
+  const { storage, tick, run, calls } = setup(t)
+  const data = { views: [{ id: 1, name: '공원', count: 5, private: 4 }], likes: [], reviews: [] }
+  saveDistrict('11350', data, Infinity)
+  assert.equal(restoreDistrict('11350').value.views.length, 1)
+  assert.equal(restoreDistrict('30170'), undefined)
+  saveDistrict('30170', data, Infinity)
+  const ranking = { items: [{ rank: 1, level: 3, nickname: '토**', isMe: false, private: 4 }] }
+  saveAnonymousRanking(ranking, Date.now() + 9000)
+  assert.equal(restoreAnonymousRanking().value.items[0].nickname, '사용자')
+  assert.doesNotMatch([...storage.values()].join(''), /private|토\*\*|11350/)
+  run()
+  assert.equal(calls.length, 0)
+  tick(9000)
+  assert.equal(restoreAnonymousRanking(), undefined)
+  tick(51_000)
+  assert.equal(restoreDistrict('30170'), undefined)
+  clearDistrict()
+  clearAnonymousRanking()
+  assert.equal(storage.size, 0)
+})

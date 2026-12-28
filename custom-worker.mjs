@@ -1,5 +1,5 @@
 import handler from './.open-next/worker.js'
-import { protectNavigationResponse, mapDocument } from './worker-cache-policy.mjs'
+import { protectNavigationResponse, homeDocument, mapDocument } from './worker-cache-policy.mjs'
 import { reviewVerificationResponse } from './review-verification-proxy.mjs'
 import { reportPreviewResponse } from './report-preview-proxy.mjs'
 import { placeSearchResponse } from './place-search-worker.mjs'
@@ -30,8 +30,10 @@ export default {
     if (placeSearch) return placeSearch
     const verification = await reviewVerificationResponse(request, env)
     if (verification) return verification
-    const response = await withHomeServerTiming(request, env, ctx, async (input, bindings, context) =>
-      await mapDocument(input, bindings) ?? handler.fetch(input, bindings, context))
+    const response = await withHomeServerTiming(request, env, ctx, async (input, bindings, context) => {
+      const document = homeDocument(input, bindings) ?? mapDocument(input, bindings)
+      return await document ?? handler.fetch(input, bindings, context)
+    })
     // OpenNext initializes this from the compiled deploymentId during fetch.
     // Never use the client's x-deployment-id to identify a server response.
     return protectNavigationResponse(request, response, process.env.DEPLOYMENT_ID)

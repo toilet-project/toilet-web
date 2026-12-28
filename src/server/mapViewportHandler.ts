@@ -1,4 +1,4 @@
-import { canBatchMapCells, fetchMapCellBatch } from './mapCellBatch.ts'
+import { canBatchMapCells, fetchMapCellBatch, fetchPreviewRectangle } from './mapCellBatch.ts'
 import { DEFAULT_MAP_API_ORIGIN, fetchMapCellOrigin } from './mapCellCache.ts'
 import { withMapSourceMemo } from './mapSourceMemo.ts'
 import { getMapPreview } from './mapPreview.ts'
@@ -92,23 +92,31 @@ export async function mapViewportResponse(request: Request, env: NodeJS.ProcessE
     const apiOrigin = env.TOILET_API_ORIGIN ?? DEFAULT_MAP_API_ORIGIN
     const fromOrigin = <T>(read: () => Promise<T>) => timing ? timing.measure('origin', read) : read()
     const bucket = withMapSourceMemo(binding, Date.now, timing?.reused)
-    // The general list API returns translated addresses. Keep compact single
-    // cells until each smaller batch endpoint is available independently.
+    // Preview may use the public marker endpoint while the new API is staged.
+    // Keep broad views, private requests and production behind their original gates.
     const preview = input.likedIds === undefined ? getMapPreview(request, env) : null
-    const pointsOnly = (preview !== null || env.MAP_CELL_POINTS_ENABLED === 'true') && !input.includeList
+    const legacy = isPreview && env.MAP_PREVIEW_RECTANGLE_ENABLED === 'true' && input.cells.length <= 4
+      && !preview && env.MAP_CELL_POINTS_ENABLED !== 'true'
+      && new URL(request.url).origin === 'https://preview.geupddong.com'
+    const pointsOnly = (legacy || preview !== null || env.MAP_CELL_POINTS_ENABLED === 'true') && !input.includeList
       && !input.groups && input.likedIds === undefined && canBatchMapCells(input.cells, true)
+    const homeNames = legacy && pointsOnly && input.firstPage === 'nearby'
     const allowBatch = preview !== null || pointsOnly || env.MAP_CELL_BATCH_NAMES_ENABLED === 'true'
     let batchMode = 'none'
     let pointState = 'off'
     let remaining: number | undefined
+    const pointCache = pointsOnly ? await pointCacheOptions((state, ttl) => {
+      pointState = state
+      remaining = ttl
+    }, waitUntil, isPreview ? 'preview' : 'production') : undefined
     const options = {
-      isPreview,
-      pointsOnly,
-      pointCache: pointsOnly ? await pointCacheOptions((state, ttl) => {
-        pointState = state
-        remaining = ttl
-      }, waitUntil, isPreview ? 'preview' : 'production') : undefined,
+      isPreview, pointsOnly, homeNames,
+      pointCache: pointCache && { ...pointCache, homeNames },
       fetchBatch: !allowBatch ? undefined : (cells: typeof input.cells, points: boolean) => {
+        if (points && legacy) {
+          batchMode = homeNames ? 'nearby' : 'rectangle'
+          return fromOrigin(() => fetchPreviewRectangle(cells, apiOrigin))
+        }
         batchMode = points ? 'points' : 'names'
         return fromOrigin(() => fetchMapCellBatch(cells, points, preview ?? undefined, apiOrigin))
       },
@@ -122,7 +130,7 @@ export async function mapViewportResponse(request: Request, env: NodeJS.ProcessE
     try {
       result = await readMapViewport(measured, input, single, options)
     } catch (error) {
-      if (!preview || batchMode === 'none') throw error
+      if ((!preview && !(legacy && pointsOnly)) || batchMode === 'none') throw error
       // A short-lived origin may go away before the binding expires. Leases
       // are released by the cell reader before retrying the existing path.
       batchMode = 'fallback'

@@ -6,17 +6,28 @@ import { renderToString } from 'react-dom/server'
 import { observeHomeLocation, useHomeLocation } from '../src/components/useHomeLocation.ts'
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
-const fix = { coords: { latitude: 36.3, longitude: 127.3, accuracy: 25 }, timestamp: 123 }
+const fix = { coords: { latitude: 36.3, longitude: 127.3, accuracy: 25 }, get timestamp() { return Date.now() } }
+const recent = () => ({ ...fix, timestamp: Date.now() - 3_000 })
 const ready = { status: 'ready', coordinates: { latitude: 36.3, longitude: 127.3 }, refreshing: false, refreshFailed: false }
 const empty = status => ({ status, coordinates: null, refreshing: false, refreshFailed: false })
 
-function setup(t, state, overrides = {}) {
+function setup(t, state, overrides = {}, startup) {
   const calls = [], changes = []
   const permission = Object.assign(new EventTarget(), { state })
   const browser = {
     permissions: { query: async () => permission },
     geolocation: { getCurrentPosition(ok, fail, options) { calls.push({ ok, fail, options }) } },
     ...overrides,
+  }
+  if (startup) {
+    for (const [key, value] of Object.entries({ navigator: browser, window: { __homePosition: startup } })) {
+      const original = Object.getOwnPropertyDescriptor(globalThis, key)
+      Object.defineProperty(globalThis, key, { configurable: true, value })
+      t.after(() => {
+        if (original) Object.defineProperty(globalThis, key, original)
+        else delete globalThis[key]
+      })
+    }
   }
   const session = observeHomeLocation(browser, value => changes.push(value))
   t.after(session.dispose)
@@ -64,23 +75,106 @@ test('a late permission query failure preserves a manually chosen place', async 
   assert.equal(changes.at(-1).selected, '공원')
 })
 
-test('a grant starts one fresh fix, revocation clears the fix and ignores any pending callback', async t => {
-  const { calls, changes, change, request } = setup(t, 'granted')
+test('an existing grant uses one lookup on a browser cache miss and never reuses a fix after revocation', async t => {
+  const { calls, changes, change } = setup(t, 'granted')
   await flush()
   assert.equal(calls.length, 1)
   assert.equal(calls[0].options.enableHighAccuracy, true)
-  assert.equal(calls[0].options.maximumAge, 0)
+  assert.equal(calls[0].options.maximumAge, 15_000)
   calls[0].ok(fix)
   await flush()
+  assert.deepEqual(changes.at(-1), ready)
   change('denied')
   assert.deepEqual(changes.at(-1), empty('denied'))
   assert.equal(calls.length, 1)
   change('granted')
   assert.equal(calls.length, 2)
+  assert.equal(calls[1].options.maximumAge, 0)
   change('prompt')
   calls[1].ok(fix)
   await flush()
   assert.deepEqual(changes.at(-1), empty('prompt'))
+})
+
+test('a recent browser fix fills both cards during a fresh check, reusing the point if unchanged', async t => {
+  const { request, calls, changes } = setup(t, 'granted')
+  await flush()
+  calls[0].ok(recent())
+  await flush()
+  assert.deepEqual(changes.at(-1), { ...ready, refreshing: true })
+  const first = changes.at(-1).coordinates
+  assert.equal(calls[1].options.maximumAge, 0)
+  assert.equal(calls[1].options.enableHighAccuracy, true)
+  await request()
+  assert.equal(calls.length, 2)
+  calls[1].ok(fix)
+  await flush()
+  assert.deepEqual(changes.at(-1), ready)
+  assert.equal(changes.at(-1).coordinates, first)
+})
+
+test('a fresh location replaces a recent position only once when the device moved', async t => {
+  const { calls, changes } = setup(t, 'granted')
+  await flush()
+  calls[0].ok(recent())
+  await flush()
+  calls[1].ok({ ...fix, coords: { ...fix.coords, longitude: 127.32 } })
+  await flush()
+  assert.deepEqual(changes.map(change => change.coordinates?.longitude), [undefined, 127.3, 127.32])
+  assert.equal(changes.at(-1).refreshing, false)
+})
+
+test('expired, coarse, future and invalid cached positions never reach either card', async t => {
+  for (const candidate of [
+    { ...fix, timestamp: Date.now() - 15_001 }, { ...fix, timestamp: Number.NaN },
+    { ...fix, timestamp: Date.now() + 60_000 }, { ...recent(), coords: { ...fix.coords, accuracy: 101 } },
+    { ...recent(), coords: { ...fix.coords, accuracy: -1 } }, { ...recent(), coords: { ...fix.coords, accuracy: NaN } },
+    { ...recent(), coords: { ...fix.coords, latitude: NaN } }, { ...recent(), coords: { ...fix.coords, latitude: 45 } },
+  ]) {
+    const { calls, changes } = setup(t, 'granted')
+    await flush()
+    calls[0].ok(candidate)
+    await flush()
+    assert.deepEqual(changes, [empty('locating')])
+    assert.equal(calls[1].options.maximumAge, 0)
+    calls[1].ok(fix)
+    await flush()
+    assert.deepEqual(changes.at(-1), ready)
+  }
+})
+
+test('a background check cannot override manual selection, revocation or unmount', async t => {
+  for (const action of ['select', 'denied', 'prompt', 'dispose']) {
+    const { calls, changes, select, change, dispose } = setup(t, 'granted')
+    await flush()
+    calls[0].ok(recent())
+    await flush()
+    if (action === 'select') select({ name: '역', latitude: 36.35, longitude: 127.38 })
+    else if (action === 'dispose') dispose()
+    else change(action)
+    const before = changes.at(-1)
+    calls[1].ok(fix)
+    await flush()
+    assert.equal(changes.at(-1), before)
+    if (action === 'select') assert.equal(before.selected, '역')
+    if (action === 'denied' || action === 'prompt') assert.deepEqual(before, empty(action))
+  }
+})
+
+test('permission denial during recheck removes the provisional point and errors never publish it as fresh', async t => {
+  for (const code of [1, 2]) {
+    const { calls, changes } = setup(t, 'granted')
+    await flush()
+    calls[0].ok(recent())
+    await flush()
+    calls[1].fail({ code })
+    if (code === 2) {
+      assert.equal(calls[2].options.maximumAge, 0)
+      calls[2].fail({ code })
+    }
+    await flush()
+    assert.deepEqual(changes.at(-1), code === 1 ? empty('denied') : { ...ready, refreshFailed: true })
+  }
 })
 
 test('a click before the permission query returns survives prompt and grant events without a second fix', async t => {
@@ -88,10 +182,107 @@ test('a click before the permission query returns survives prompt and grant even
   request()
   await flush()
   change('granted')
+  assert.equal(calls[0].options.maximumAge, 0)
   calls[0].ok(fix)
   await flush()
   assert.equal(calls.length, 1)
   assert.equal(changes.at(-1).status, 'ready')
+})
+
+test('home consumes the in-flight startup lookup once without restarting it during hydration', async t => {
+  const { promise, resolve } = Promise.withResolvers()
+  const { calls, changes } = setup(t, 'granted', {}, { started: Date.now(), fix: promise })
+  await flush()
+  assert.equal(window.__homePosition, undefined)
+  assert.equal(calls.length, 0)
+  resolve(fix)
+  await flush()
+  assert.deepEqual(changes.at(-1), ready)
+  assert.equal(calls.length, 0)
+})
+
+test('a position older than the startup request is provisional even if hydration is still fast', async t => {
+  const { calls, changes } = setup(t, 'granted', {}, { started: Date.now(), fix: Promise.resolve(recent()) })
+  await flush()
+  assert.deepEqual(changes.at(-1), { ...ready, refreshing: true })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].options.maximumAge, 0)
+  calls[0].ok(fix)
+  await flush()
+  assert.deepEqual(changes.at(-1), ready)
+})
+
+test('an early failure retries only if the browser still grants access', async t => {
+  let checks = 0
+  const permissions = { query: async () => Object.assign(new EventTarget(), { state: ++checks === 1 ? 'granted' : 'denied' }) }
+  const { calls, changes } = setup(t, 'granted', { permissions }, { started: Date.now(), fix: Promise.resolve(null) })
+  await flush()
+  assert.equal(checks, 2)
+  assert.equal(calls.length, 0)
+  assert.deepEqual(changes.at(-1), empty('denied'))
+})
+
+test('an early failure with permission still granted falls back to a fresh request', async t => {
+  const { calls, changes } = setup(t, 'granted', {}, { started: Date.now(), fix: Promise.resolve(null) })
+  await flush()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].options.maximumAge, 0)
+  calls[0].ok(fix)
+  await flush()
+  assert.deepEqual(changes.at(-1), ready)
+})
+
+test('a late startup position cannot replace a manually chosen place', async t => {
+  const { promise, resolve } = Promise.withResolvers()
+  const { calls, changes, select } = setup(t, 'granted', {}, { started: Date.now(), fix: promise })
+  await flush()
+  select({ name: '시청', latitude: 36.35, longitude: 127.38 })
+  resolve(recent())
+  await flush()
+  assert.equal(calls.length, 0)
+  assert.equal(changes.at(-1).selected, '시청')
+})
+
+test('revocation during startup takes priority over a pending lookup, even after a new grant', async t => {
+  const { promise, resolve } = Promise.withResolvers()
+  const { calls, changes, change } = setup(t, 'granted', {}, { started: Date.now(), fix: promise })
+  await flush()
+  change('denied')
+  assert.deepEqual(changes.at(-1), empty('denied'))
+  change('granted')
+  resolve(fix)
+  await flush()
+  assert.deepEqual(changes.at(-1), empty('locating'))
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].options.maximumAge, 0)
+  calls[0].ok(fix)
+  await flush()
+  assert.deepEqual(changes.at(-1), ready)
+})
+
+test('a denied visit discards the startup position without reading it', async t => {
+  const { calls, changes } = setup(t, 'denied', {}, { started: Date.now(), fix: Promise.resolve(fix) })
+  await flush()
+  assert.equal(window.__homePosition, undefined)
+  assert.equal(calls.length, 0)
+  assert.deepEqual(changes, [empty('denied')])
+})
+
+test('a manual place at the same coordinates keeps the shared reference and uses fresh refreshes', async t => {
+  const { calls, changes, select, request } = setup(t, 'granted')
+  await flush()
+  calls[0].ok(fix)
+  await flush()
+  const first = changes.at(-1).coordinates
+  select({ ...ready.coordinates, name: '공원' })
+  assert.equal(changes.at(-1).coordinates, first)
+  assert.equal(changes.at(-1).selected, '공원')
+  const result = request()
+  assert.equal(calls[1].options.maximumAge, 0)
+  calls[1].ok(fix)
+  await result
+  assert.deepEqual(changes.at(-1), ready)
+  assert.equal(changes.at(-1).coordinates, first)
 })
 
 test('denied and unsupported do not auto-prompt, and errors can be retried', async t => {

@@ -50,6 +50,8 @@ export function validateWorkerConfig(config, target, {deploy = false, stage = fa
   assert.equal(config.vars?.CACHE_RUNTIME, 'workers')
   indexNowReleaseFeature(config, target)
   assert.equal(config.vars?.MAP_CELL_CACHE_ENABLED, 'true', 'Map cell R2 cache must be enabled in both targets')
+  if (production) assert.equal(config.vars?.MAP_PREVIEW_RECTANGLE_ENABLED, undefined,
+    'Legacy public rectangle reads are restricted to preview')
   assert.equal(config.vars?.MAP_CLUSTER_CACHE_ENABLED, 'true', 'Map cluster R2 cache must be enabled in both targets')
   assert.equal(config.vars?.MAP_CLUSTER_LEGACY_SOURCE_FALLBACK, production ? undefined : 'true',
     'Full-marker source fallback is allowed only on preview')

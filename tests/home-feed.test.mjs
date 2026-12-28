@@ -4,6 +4,31 @@ import { createHomeFeed } from '../src/lib/homeFeed.ts'
 
 const flush = () => new Promise(resolve => queueMicrotask(resolve))
 
+test('restoration does not extend the public deadline or start another foreground read', async t => {
+  const { feed, requests, tick } = setup(t)
+  const stop = feed.subscribe(() => {})
+  feed.restore({ value: 'expired', expiresAt: Date.now() })
+  feed.restore({ value: 'invalid', expiresAt: Infinity })
+  assert.deepEqual(feed.getSnapshot(), {})
+  feed.restore({ value: 'cached', expiresAt: Date.now() + 15_000 })
+  await flush()
+  assert.equal(feed.getSnapshot().data, 'cached')
+  assert.equal(requests.length, 0)
+  tick(5000)
+  assert.equal(requests.length, 1)
+  assert.equal(feed.getSnapshot().data, 'cached')
+  tick(10_000)
+  assert.equal(feed.getSnapshot().data, undefined)
+  assert.ok(requests[0].signal.aborted)
+  stop()
+})
+
+test('authenticated feeds never adopt an anonymous snapshot', async t => {
+  const { feed } = setup(t, true)
+  feed.restore({ value: 'anonymous', expiresAt: Date.now() + 1000 })
+  assert.deepEqual(feed.getSnapshot(), {})
+})
+
 function setup(t, personal = false) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
   globalThis.document = Object.assign(new EventTarget(), { hidden: false })

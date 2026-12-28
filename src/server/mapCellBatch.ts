@@ -50,6 +50,27 @@ export function splitPoints(cells: MapCell[], points: unknown, headers?: Headers
   return splitMarkers(cells, points, true)
 }
 
+// Named home entries use a separate namespace from coordinate tuples. Validate
+// the same public fields on both sides of the cache, including shared borders.
+export function splitHomeMarkers(cells: MapCell[], rows: unknown) {
+  if (!Array.isArray(rows) || rows.length > 20_000) throw new Error('Invalid nearby marker count')
+  return splitMarkers(cells, rows, false)
+}
+
+// Until compact batch support reaches the API, the preview can read a small
+// public rectangle using the existing marker contract. No user query is forwarded.
+export async function fetchPreviewRectangle(cells: MapCell[], origin: string) {
+  const bounds = batchBounds(cells, false)
+  if (!bounds || cells.length > 4) throw new Error('Invalid preview rectangle')
+  const query = new URLSearchParams({ southLat: String(bounds.south), northLat: String(bounds.north),
+    westLng: String(bounds.west), eastLng: String(bounds.east), zoom: '8', includeList: 'false' })
+  const response = await fetch(origin.replace(/\/$/, '') + '/api/v1/toilets?' + query, {
+    cache: 'no-store', credentials: 'omit', redirect: 'manual', signal: AbortSignal.timeout(2_500),
+  })
+  if (response.status !== 200) throw new Error('Preview rectangle unavailable')
+  return splitHomeMarkers(cells, namedMarkers(await response.json()))
+}
+
 function splitMarkers(cells: MapCell[], rows: unknown[], pointsOnly: boolean) {
   const parts = cells.map(cell => ({ bounds: cellBounds(cell), toilets: [] as ToiletMapItemResponse[] }))
   const ids = new Set<number>()

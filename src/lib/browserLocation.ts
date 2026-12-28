@@ -15,7 +15,7 @@ export class BrowserLocationError extends Error {
 }
 
 /** The browser timeout alone may never fire after a suspended iOS tab resumes. */
-export function requestBrowserLocation(geolocation: Locator, signal: AbortSignal, highAccuracy = true): Promise<GeolocationPosition> {
+export function requestBrowserLocation(geolocation: Locator, signal: AbortSignal, highAccuracy = true, maximumAge = 0): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
     let finished = false, attempt = 0
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -38,12 +38,12 @@ export function requestBrowserLocation(geolocation: Locator, signal: AbortSignal
         if (accurate && code !== 1) run(false)
         else finish(undefined, new BrowserLocationError(code))
       }
-      // One fresh lower-accuracy retry for unavailable GPS; never reuse a saved fix as success.
+      // A lower-accuracy retry always asks for a new fix, even if the first attempt allowed a recent one.
       timer = setTimeout(() => fail(3), accurate ? 8000 : 5000)
       try {
         geolocation.getCurrentPosition(position => {
           if (!finished && token === attempt) finish(position)
-        }, error => fail(error.code), { enableHighAccuracy: accurate, maximumAge: 0, timeout: accurate ? 8000 : 5000 })
+        }, error => fail(error.code), { enableHighAccuracy: accurate, maximumAge: accurate ? maximumAge : 0, timeout: accurate ? 8000 : 5000 })
       } catch { fail(2) }
     }
     run(highAccuracy)
