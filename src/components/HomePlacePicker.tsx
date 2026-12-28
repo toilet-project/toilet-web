@@ -69,8 +69,7 @@ export function HomePlacePicker({ location, close }: Props) {
     close()
   }
   return <dialog ref={dialog} className={styles.picker} aria-labelledby="home-picker-title"
-    aria-describedby="home-picker-hint" onCancel={close}
-    onClick={event => { if (event.target === event.currentTarget) close() }}>
+    aria-describedby="home-picker-hint" closedby="none" onCancel={event => event.preventDefault()}>
     <div>
       <h2 id="home-picker-title">{copy.pickTitle}</h2>
       <p id="home-picker-hint">{copy.pickHint}</p>
@@ -94,9 +93,6 @@ export function HomePlacePicker({ location, close }: Props) {
         <button type="button" onClick={close}>{t('common.cancel')}</button>
         <button type="button" disabled={!valid} onClick={confirm}>{copy.applyPoint}</button>
       </div>
-      <button type="button" aria-label={t('common.close')} onClick={close}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
-      </button>
     </div>
   </dialog>
 }

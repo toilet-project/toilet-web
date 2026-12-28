@@ -127,12 +127,14 @@ export function QuickReportModal({ toilet, latitude, longitude, identity, onClos
   const close = () => { if (!flight.current) onClose() }
   if (typeof document === 'undefined') return null
   return createPortal(<dialog ref={dialog} className="report-modal-backdrop" aria-labelledby="quick-report-title" aria-modal="true"
-    onCancel={event => { event.preventDefault(); close() }} onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
+    closedby="none" onCancel={event => event.preventDefault()}>
     <section className="report-modal quick-report">
       <header className="report-modal-toolbar">
         {kind && !receipt && <button type="button" className="report-back" disabled={busy} onClick={back} aria-label={t('common.back')}>‹</button>}
         <h2 id="quick-report-title" className="report-modal-step-title">{receipt ? q('complete') : kind ? q(kind) : q('title')}</h2>
-        <button type="button" className="report-modal-close" disabled={busy} onClick={close} aria-label={t('report.close')}>×</button>
+        <button type="button" className="report-modal-close" disabled={busy} onClick={close} aria-label={receipt ? t('report.close') : undefined}>
+          {receipt ? t('common.close') : t('common.cancel')}
+        </button>
       </header>
       <div className="report-modal-content" ref={content} aria-busy={busy}>
         {!receipt && kind !== 'new' && <div className="quick-report-target"><span>{q('target')}</span><strong>{toilet.name}</strong></div>}

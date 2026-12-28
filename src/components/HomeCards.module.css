@@ -23,12 +23,10 @@
   font-size: 14px;
   line-height: 1.4;
 }
-.locationBar > svg { color: var(--green); width: 18px; height: 18px; flex: none; }
 .locationBar > span { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
-.locationBar > span span { color: #607468; margin-inline-end: 8px; }
 .locationBar strong { font-weight: 700; }
-.locationBar .setPlace { color: var(--green); background: transparent; padding-inline: 6px; white-space: nowrap; }
-.locationBar .setPlace:hover { background: #f1f7f3; }
+.locationBar .setPlace { color: #586c60; font-weight: 400; background: transparent; padding-inline: 4px; white-space: nowrap; }
+.locationBar .setPlace:is(:hover, :focus-visible) { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
 .locationBar button {
   display: inline-flex;
   align-items: center;
@@ -68,16 +66,8 @@
 .locationHelp h2, .picker h2 { margin: 0; font-size: 19px; }
 .locationHelp p, .picker p { margin: 12px 0 20px; color: #53695e; font-size: 15px; line-height: 1.6; word-break: keep-all; }
 .picker { width: min(530px, 100% - 24px); max-height: calc(100dvh - 28px); overscroll-behavior: contain; }
-.picker > div { position: relative; padding: clamp(16px, 4vw, 24px); }
-.picker h2 { padding-right: 28px; }
+.picker > div { padding: clamp(16px, 4vw, 24px); }
 .picker p { margin: 6px 0 14px; font-size: 14px; }
-.picker > div > button {
-  position: absolute; top: 16px; right: 16px; width: 36px; height: 36px;
-  display: grid; place-items: center; border-radius: 50%; color: #425b50;
-  border: none; background: transparent; cursor: pointer;
-}
-.picker > div > button:hover { background: #eaf5ee; }
-.picker > div > button svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; }
 .picker input {
   width: 100%; height: 46px; border: 1px solid #c7ddcf; border-radius: 12px;
   background: #f6f8f6; color: #172f27; padding: 0 12px; font: inherit; font-size: 16px;
@@ -160,7 +150,7 @@
 .popularTitle, .rankTitle { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .popularTitle { position: relative; height: 30px; flex: none; }
 .popularTitle h2 { flex: none; }
-.popularTitle + .tabs { flex: none; }
+.popularTitle + .tabs { flex: none; margin-bottom: 6px; }
 .rankTitle button { color: #456351; font-size: 13px; font-weight: 550; padding: 3px 0 3px 4px; flex: none; }
 .rankTitle button:hover { color: var(--green); }
 .rankTitle button span { font-size: 16px; }
@@ -201,28 +191,23 @@
 .pager svg { width: 17px; height: 17px; }
 .pager button:enabled:hover { background: #e4f4e9; border-color: #99c4ac; }
 .cards .pager button:disabled { opacity: .45; cursor: default; }
-.place, .member, .columns { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
-.columns {
-  flex: none; height: 28px; padding: 2px 6px 0; box-shadow: inset 0 -1px #dbe9df;
-  color: #52695c; font-size: 12px; font-weight: 600;
-}
-.columns span:first-child, .popularList .order { flex: 0 0 24px; text-align: center; white-space: nowrap; }
-.columns span:last-child { margin-inline-start: auto; }
+.place, .member { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .place { min-height: 36px; padding: 6px; border-radius: 8px; }
 .place:hover { color: var(--green); background: #f1f8f3; }
-.popularList li + li { box-shadow: inset 0 1px #e3ebe6; }
+.metric { display: flex; justify-content: flex-end; gap: 8px; white-space: nowrap; }
+.metric b { font-weight: inherit; color: inherit; }
 .member { min-height: 33px; padding: 3px 4px; }
 .member + .member { border-top: 1px solid #e3ebe6; }
 .member img { flex: none; }
 .member[data-me=true] { border-radius: 8px; background: #e7f6ec; color: #105832; }
 .member em { font-size: 11px; font-weight: 700; font-style: normal; color: white; background: #197343; padding: 2px 6px; border-radius: 6px; }
 .order { min-width: 22px; text-align: center; font-size: 14px; font-weight: 700; color: #617369; }
-.cards ol[start="1"] li:nth-child(-n+3) .order, .members li[data-top=true] .order { color: #127443; font-weight: 800; }
+.members li[data-top=true] .order { color: #127443; font-weight: 800; }
 .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
 .tier, .place small { font-size: 12px; color: #5b7163; }
 .member b { font-size: 13px; min-width: 40px; color: var(--green); text-align: end; }
 .member b, .member em, .tier { white-space: nowrap; }
-.place b { color: var(--green); }
+.nearList b { color: var(--green); }
 
 /* Share the real list grids, row heights and dividers while each card loads. */
 .cards [data-skeleton] { pointer-events: none; overflow: hidden; }
@@ -254,7 +239,7 @@
   @keyframes breathe { to { opacity: .58; } }
 }
 @media (min-width: 901px) and (max-width: 1100px) {
-  .member, .place, .columns { gap: 5px; padding-inline: 0; }
+  .member, .place { gap: 5px; padding-inline: 0; }
   .member:lang(en) .tier { display: none; }
   .cards h2 { font-size: 18px; }
 }
@@ -279,12 +264,11 @@
   .highlights { grid-template-columns: minmax(0,1fr); height: auto; }
   .banner { grid-column: auto; height: 196px; }
   .locationBar { font-size: 13px; gap: 4px; margin-block: -5px; }
-  .locationBar > span span { margin-inline-end: 5px; }
   .locationBar button { min-height: 36px; padding-inline: 9px; }
   .locationBar .refresh { width: 36px; }
-  .locationBar .setPlace { padding-inline: 4px; }
 }
 @media (max-width: 370px), (min-width: 901px) and (max-width: 1024px) {
+  .cards > .popular { padding-inline: 12px; }
   .popularTitle h2:lang(en) { font-size: 15px; gap: 4px; }
   .nearList { column-gap: 5px; }
   .nearList .place { padding-inline: 6px; }

@@ -132,13 +132,14 @@ export function ToiletReportModal({ toilet, latitude, longitude, onClose, onView
 
   if (typeof document === 'undefined') return null
   return createPortal(<dialog ref={backdropRef} className="report-modal-backdrop" aria-modal="true" aria-labelledby="report-modal-title"
-    onCancel={event => { event.preventDefault(); onClose() }}
-    onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <section className="report-modal">
+    closedby="none" onCancel={event => event.preventDefault()}>
+    <section className="report-modal" aria-busy={isSubmitting}>
       <header className="report-modal-toolbar">
-        {step !== 'choice' && step !== 'complete' && <button type="button" className="report-back" onClick={() => setStep(step === 'locationConfirm' ? 'location' : 'choice')} aria-label={t('common.back')}>‹</button>}
+        {step !== 'choice' && step !== 'complete' && <button type="button" className="report-back" disabled={isSubmitting} onClick={() => setStep(step === 'locationConfirm' ? 'location' : 'choice')} aria-label={t('common.back')}>‹</button>}
         <span className="report-modal-step-title">{t(({ choice: 'report.title', location: 'report.location', locationConfirm: 'report.confirmLocation', openTime: 'report.hours', complete: 'report.received' } as const)[step])}</span>
-        <button type="button" className="report-modal-close" onClick={onClose} aria-label={t('report.close')}>×</button>
+        <button type="button" className="report-modal-close" disabled={isSubmitting} onClick={onClose} aria-label={step === 'complete' ? t('report.close') : undefined}>
+          {step === 'complete' ? t('common.close') : t('common.cancel')}
+        </button>
       </header>
       <div ref={contentRef} className="report-modal-content">
       {step === 'choice' && <>
@@ -168,14 +169,14 @@ export function ToiletReportModal({ toilet, latitude, longitude, onClose, onView
           <div><span>{t('detail.address')}</span><strong>{roadAddress}</strong></div>
         </div>
         {error && <p className="report-error" role="alert">{error}</p>}
-        <div className="report-confirm-actions"><button type="button" className="report-edit-button" onClick={() => setStep('location')}>{t('common.edit')}</button><button type="button" className="report-submit" disabled={isSubmitting} onClick={() => void submit()}>{t(isSubmitting ? 'report.submitting' : 'report.confirmSubmit')}</button></div>
+        <div className="report-confirm-actions"><button type="button" className="report-edit-button" disabled={isSubmitting} onClick={() => setStep('location')}>{t('common.edit')}</button><button type="button" className="report-submit" disabled={isSubmitting} onClick={() => void submit()}>{t(isSubmitting ? 'report.submitting' : 'report.confirmSubmit')}</button></div>
       </>}
       {step === 'openTime' && <>
         <h1 id="report-modal-title">{t('report.hoursHeading')}</h1>
         <p className="report-target"><span>{t('report.target')}</span><strong>{toilet.name}</strong></p>
         <p className="report-modal-description">{t('report.currentHours')} <strong>{formatOpenTime(toilet, locale)}</strong></p>
-        <label className="report-field"><span>{t('report.updatedHours')}</span><input value={openTime} maxLength={50} onChange={(event) => setOpenTime(event.target.value)} placeholder={t('report.hoursExample')} /></label>
-        <label className="report-field"><span>{t('report.reason')}</span><textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} placeholder={t('report.reasonExample')} /></label>
+        <label className="report-field"><span>{t('report.updatedHours')}</span><input value={openTime} disabled={isSubmitting} maxLength={50} onChange={(event) => setOpenTime(event.target.value)} placeholder={t('report.hoursExample')} /></label>
+        <label className="report-field"><span>{t('report.reason')}</span><textarea value={reason} disabled={isSubmitting} maxLength={500} onChange={(event) => setReason(event.target.value)} placeholder={t('report.reasonExample')} /></label>
         {error && <p className="report-error" role="alert">{error}</p>}
         <button type="button" className="report-submit" disabled={isSubmitting} onClick={() => void submit()}>{t(isSubmitting ? 'report.submitting' : 'report.submitHours')}</button>
       </>}

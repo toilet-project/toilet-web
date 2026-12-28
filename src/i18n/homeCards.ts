@@ -1,7 +1,7 @@
 import type { Locale } from './locale'
 
 const ko = {
-  changePlace: '직접 설정', chosen: '선택 위치', estimated: '추정 위치', pickTitle: '기준 위치 설정',
+  changePlace: '직접 설정', chosen: '선택 위치', pickTitle: '기준 위치 설정',
   pickHint: '주소나 장소를 검색하거나 지도를 눌러 핀을 옮겨 보세요.',
   mapPoint: '지도에서 선택한 위치', applyPoint: '이 위치로 설정', pickMapError: '지도를 불러오지 못했어요.',
   returnToDevice: '현재 위치로 돌아가기',
@@ -17,14 +17,14 @@ const ko = {
   denied: '브라우저 설정에서 위치 접근을 허용해 주세요.', unavailable: '현재 위치를 확인하지 못했어요.', unsupported: '이 브라우저에서는 위치를 확인할 수 없어요.',
   noNearby: '5km 안에 등록된 화장실이 없어요.', district: '위치를 허용하면 우리 동네 인기 화장실을 볼 수 있어요.',
   noDistrict: '현재 위치의 시·군·구를 찾지 못했어요.', views: '조회수', reviews: '리뷰 수', likes: '좋아요',
-  order: '순번', place: '화장실명', districtBadge: '동네 배지', badgeHint: '이 지역 화장실에 남긴 첫 인정 리뷰로 받을 수 있어요.',
+  place: '화장실명', districtBadge: '동네 배지', badgeHint: '이 지역 화장실에 남긴 첫 인정 리뷰로 받을 수 있어요.',
   empty: '아직 집계된 기록이 없어요.', failed: '목록을 불러오지 못했어요.', guide: '등급 안내', me: '나', member: '사용자', participant: '참여자',
   previous: '이전 페이지', next: '다음 페이지', guideDetail: '상세 정보 보기',
   rangeSuffix: '위', publicOnly: '프리뷰에서는 상위 10명까지만 볼 수 있어요.', map: '지도 열기', regions: '지역별 지도',
 }
 type Copy = Record<keyof typeof ko, string>
 const en: Copy = {
-  changePlace: 'Set location', chosen: 'Selected', estimated: 'Estimated location', pickTitle: 'Set a location',
+  changePlace: 'Set location', chosen: 'Selected', pickTitle: 'Set a location',
   pickHint: 'Search for an address or place, or tap the map to move the pin.',
   mapPoint: 'Pinned location', applyPoint: 'Set this location', pickMapError: 'Could not load the map.',
   returnToDevice: 'Use my current location',
@@ -40,13 +40,13 @@ const en: Copy = {
   denied: 'Allow location access in your browser settings.', unavailable: 'Could not find your location.', unsupported: 'Location is unavailable in this browser.',
   noNearby: 'No restrooms listed within 5 km.', district: 'Allow location access to see popular restrooms in your district.',
   noDistrict: 'We couldn’t identify your district.', views: 'Views', reviews: 'Reviews', likes: 'Likes',
-  order: 'No.', place: 'Restroom', districtBadge: 'Neighborhood badge', badgeHint: 'Earn this badge with your first qualifying restroom review in this district.',
+  place: 'Restroom', districtBadge: 'Neighborhood badge', badgeHint: 'Earn this badge with your first qualifying restroom review in this district.',
   empty: 'No activity yet.', failed: 'Could not load the list.', guide: 'Rank guide', me: 'Me', member: 'Member', participant: 'Participant',
   previous: 'Previous page', next: 'Next page', guideDetail: 'View details',
   rangeSuffix: '', publicOnly: 'Preview shows the top 10 only.', map: 'Open map', regions: 'Regional map',
 }
 const ja: Copy = {
-  changePlace: '手動設定', chosen: '選択地点', estimated: '推定位置', pickTitle: '基準点を設定',
+  changePlace: '手動設定', chosen: '選択地点', pickTitle: '基準点を設定',
   pickHint: '住所や場所を検索するか、地図をタップしてピンを移動してください。',
   mapPoint: '地図で選んだ地点', applyPoint: 'この位置に設定', pickMapError: '地図を読み込めませんでした。',
   returnToDevice: '現在地に戻る',
@@ -62,13 +62,13 @@ const ja: Copy = {
   denied: 'ブラウザの設定で位置情報を許可してください。', unavailable: '現在地を取得できませんでした。', unsupported: 'このブラウザでは位置情報を利用できません。',
   noNearby: '5km以内に登録されたトイレはありません。', district: '位置情報を許可すると、地域で人気のトイレがわかります。',
   noDistrict: '現在の地域を特定できませんでした。', views: '閲覧数', reviews: 'レビュー数', likes: 'いいね',
-  order: '順位', place: 'トイレ名', districtBadge: '街のバッジ', badgeHint: 'この地域で初めてトイレのレビューが認められると獲得できます。',
+  place: 'トイレ名', districtBadge: '街のバッジ', badgeHint: 'この地域で初めてトイレのレビューが認められると獲得できます。',
   empty: 'まだ記録がありません。', failed: '一覧を取得できませんでした。', guide: 'ランク案内', me: '自分', member: 'ユーザー', participant: '参加者',
   previous: '前のページ', next: '次のページ', guideDetail: '詳しく見る',
   rangeSuffix: '位', publicOnly: 'プレビューは上位10人のみ表示します。', map: '地図を開く', regions: '地域別地図',
 }
 const simplified: Copy = {
-  changePlace: '手动设置', chosen: '所选地点', estimated: '估计位置', pickTitle: '设置参考位置',
+  changePlace: '手动设置', chosen: '所选地点', pickTitle: '设置参考位置',
   pickHint: '搜索地址或地点，或点按地图移动图钉。',
   mapPoint: '地图选点', applyPoint: '设为当前位置', pickMapError: '无法加载地图。',
   returnToDevice: '返回当前位置',
@@ -84,13 +84,13 @@ const simplified: Copy = {
   denied: '请在浏览器设置中允许定位。', unavailable: '无法获取当前位置。', unsupported: '此浏览器不支持定位。',
   noNearby: '5公里内没有已登记的卫生间。', district: '允许定位后，即可查看本区的热门卫生间。',
   noDistrict: '无法识别当前地区。', views: '浏览量', reviews: '评论数', likes: '点赞数',
-  order: '排名', place: '卫生间名称', districtBadge: '街区徽章', badgeHint: '在本区发布首条有效的卫生间评价即可获得。',
+  place: '卫生间名称', districtBadge: '街区徽章', badgeHint: '在本区发布首条有效的卫生间评价即可获得。',
   empty: '暂无记录。', failed: '无法加载列表。', guide: '等级说明', me: '我', member: '用户', participant: '参与者',
   previous: '上一页', next: '下一页', guideDetail: '查看详情',
   rangeSuffix: '名', publicOnly: '预览版仅显示前10名。', map: '打开地图', regions: '地区地图',
 }
 const traditional: Copy = {
-  changePlace: '手動設定', chosen: '所選地點', estimated: '估計位置', pickTitle: '設定參考位置',
+  changePlace: '手動設定', chosen: '所選地點', pickTitle: '設定參考位置',
   pickHint: '搜尋地址或地點，或點按地圖移動圖釘。',
   mapPoint: '地圖選點', applyPoint: '設定為此位置', pickMapError: '無法載入地圖。',
   returnToDevice: '返回目前位置',
@@ -106,7 +106,7 @@ const traditional: Copy = {
   denied: '請在瀏覽器設定中允許定位。', unavailable: '無法取得目前位置。', unsupported: '此瀏覽器不支援定位。',
   noNearby: '5公里內沒有已登記的洗手間。', district: '允許定位後，即可查看本區的熱門洗手間。',
   noDistrict: '無法識別目前地區。', views: '瀏覽次數', reviews: '評論數', likes: '讚好數',
-  order: '排名', place: '洗手間名稱', districtBadge: '街區徽章', badgeHint: '在本區發表首則有效的洗手間評論即可獲得。',
+  place: '洗手間名稱', districtBadge: '街區徽章', badgeHint: '在本區發表首則有效的洗手間評論即可獲得。',
   empty: '暫無紀錄。', failed: '無法載入清單。', guide: '等級說明', me: '我', member: '用戶', participant: '參與者',
   previous: '上一頁', next: '下一頁', guideDetail: '查看詳情',
   rangeSuffix: '名', publicOnly: '預覽版只顯示前10名。', map: '開啟地圖', regions: '地區地圖',

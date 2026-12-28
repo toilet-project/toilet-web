@@ -7,7 +7,7 @@ import { observeHomeLocation, useHomeLocation } from '../src/components/useHomeL
 
 const flush = () => new Promise(resolve => setImmediate(resolve))
 const fix = { coords: { latitude: 36.3, longitude: 127.3, accuracy: 25 }, timestamp: 123 }
-const ready = { status: 'ready', coordinates: { latitude: 36.3, longitude: 127.3 }, accuracy: 25, refreshing: false, refreshFailed: false }
+const ready = { status: 'ready', coordinates: { latitude: 36.3, longitude: 127.3 }, refreshing: false, refreshFailed: false }
 const empty = status => ({ status, coordinates: null, refreshing: false, refreshFailed: false })
 
 function setup(t, state, overrides = {}) {
@@ -165,10 +165,10 @@ test('a refresh keeps both cards mounted, shares unchanged coordinates and publi
   assert.equal(calls.length, 2)
   assert.equal(calls[1].options.maximumAge, 0)
   assert.equal(calls[1].options.enableHighAccuracy, true)
-  calls[1].ok({ coords: { ...fix.coords, accuracy: 2 } })
+  calls[1].ok({ coords: { ...fix.coords, accuracy: 187 } })
   assert.equal(await refresh, undefined)
   assert.equal(changes.at(-1).coordinates, original)
-  assert.deepEqual(changes.at(-1), { ...ready, accuracy: 2 })
+  assert.deepEqual(changes.at(-1), ready)
   const moved = request()
   calls[2].ok({ coords: { ...fix.coords, latitude: 36.31 } })
   await moved

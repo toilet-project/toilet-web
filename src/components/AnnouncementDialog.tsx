@@ -88,7 +88,7 @@ function AnnouncementList({ choose, hidden }: { choose: (selected: Selection) =>
   return <div hidden={hidden} className={styles.list}>
     <Filters initial={filters} apply={search} />
     <div className={styles.tableHead} aria-hidden="true">
-      <span>{copy.noticeNumber}</span><span>{copy.noticeTitle}</span><span>{copy.noticeDate}</span>
+      <span>No.</span><span>{copy.noticeTitle}</span><span>{copy.noticeDate}</span>
     </div>
     <div ref={rows} className={styles.rows} aria-busy={!data && !error}>
       {error ? <LoadError retry={retry} /> : !data ? <div role="status" className={styles.state}>{t('common.loading')}</div>

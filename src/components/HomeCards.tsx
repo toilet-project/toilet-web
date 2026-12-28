@@ -18,6 +18,8 @@ import { HomeMapLink } from './HomeMapLink'
 import { HomeRankGuide } from './HomeRankGuide'
 import { HomePromotion } from './HomePromotion'
 import { DistrictBadge } from './DistrictBadge'
+import { HomeListHeader } from './HomeList'
+import list from './HomeList.module.css'
 import { HomeAnnouncements } from './HomeAnnouncements'
 import { useCard } from './useHomeCard'
 import { HomeLocationBar } from './HomeLocationBar'
@@ -45,7 +47,7 @@ function Notice({ message, retry }: { message: string; retry?: () => void }) {
 
 const loadingLists = {
   nearest: { className: styles.nearList, rows: 3 },
-  popular: { className: styles.popularList, rows: popularPerPage },
+  popular: { className: list.rows, rows: popularPerPage },
   ranking: { className: styles.members, rows: 7 },
 }
 
@@ -162,7 +164,7 @@ function Popular({ location, district }: { location: Location; district: ReturnT
   const current = rows.length > page * popularPerPage ? page : 0
   const start = current * popularPerPage
   const waiting = location.pending || (location.status === 'ready' && !district.error && district.data !== null && !error && !data)
-  return <section id="home-popular" aria-labelledby="popular-title" aria-busy={waiting}>
+  return <section className={`${styles.popular} ${list.list}`} id="home-popular" aria-labelledby="popular-title" aria-busy={waiting}>
     <div className={styles.popularTitle}>
       <h2 id="popular-title">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 17 7-7 4 4 7-8m-7 0h7v7" /></svg>
@@ -183,17 +185,17 @@ function Popular({ location, district }: { location: Location; district: ReturnT
       : error ? <Notice message={copy.failed} retry={retry} />
       : district.data === null ? <Notice message={copy.noDistrict} />
         : <>
-          <div className={styles.columns}>
-            <span>{copy.order}</span><span>{copy.place}</span><span>{copy[metric]}</span>
-          </div>
-          {waiting ? <ListSkeleton kind="popular" /> : rows.length ? <ol className={styles.popularList} start={start + 1} aria-label={copy[metric]}>
+          <HomeListHeader subject={copy.place} value={copy[metric]} />
+          {waiting ? <ListSkeleton kind="popular" /> : rows.length ? <ol className={list.rows} start={start + 1} aria-label={copy[metric]}>
             {rows.slice(start, start + popularPerPage).map((item, index) => {
               const translations = Object.fromEntries(Object.entries(item.translations)
                 .map(([code, name]) => [code, { name, roadAddress: null, jibunAddress: null }]))
               const { name } = toiletDirectoryNames({ name: item.name, translations }, locale)
               return <PlaceRow key={item.id} id={item.id} index={start + index} name={name}>
-                {metric === 'reviews' && item.rating != null && <small>★ {item.rating.toFixed(1)}</small>}
-                <b>{item.count.toLocaleString(locale)}</b>
+                <span className={styles.metric}>
+                  {metric === 'reviews' && item.rating != null && <small>★ {item.rating.toFixed(1)}</small>}
+                  <b>{item.count.toLocaleString(locale)}</b>
+                </span>
               </PlaceRow>
             })}
           </ol> : <Notice message={copy.empty} />}

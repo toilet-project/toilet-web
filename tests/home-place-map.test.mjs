@@ -3,6 +3,17 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 
+test('the place picker closes only on explicit cancel or confirmation, not backdrop or native dismiss', () => {
+  const picker = readFileSync(new URL('../src/components/HomePlacePicker.tsx', import.meta.url), 'utf8')
+  const dialog = picker.slice(picker.indexOf('return <dialog'), picker.indexOf('<div>', picker.indexOf('return <dialog')))
+  assert.match(dialog, /closedby="none"/)
+  assert.match(dialog, /onCancel=\{event => event\.preventDefault\(\)\}/)
+  assert.doesNotMatch(dialog, /on(?:Click|Pointer|Touch|Mouse|Close)/)
+  assert.match(picker, /onClick=\{close\}>\{t\('common.cancel'\)\}/)
+  assert.equal(picker.match(/onClick=\{close\}/g)?.length, 1)
+  assert.match(picker, /location\.select\(draft\)\s+close\(\)/)
+})
+
 // Use the existing map adapter contract without fetching a provider SDK or location.
 const source = readFileSync(new URL('../src/components/homePlaceMap.ts', import.meta.url), 'utf8')
 const { outputText } = transpileModule(source, {

@@ -7,6 +7,8 @@ import { useLocale, useMessages } from '../i18n/context'
 import { homeCards } from '../i18n/homeCards'
 import { announcementDate, type Announcement } from '../lib/announcements'
 import { useCard } from './useHomeCard'
+import { HomeListHeader } from './HomeList'
+import list from './HomeList.module.css'
 import styles from './HomeAnnouncements.module.css'
 
 const AnnouncementDialog = lazy(() => import('./AnnouncementDialog'))
@@ -16,7 +18,7 @@ export function HomeAnnouncements() {
   const copy = homeCards[useLocale()], t = useMessages()
   const [opened, setOpened] = useState<{ item: Announcement | null } | null>(null)
   const { data, error, retry } = useCard(loadAnnouncements)
-  return <article id="home-announcements" aria-labelledby="announcements-title" className={styles.card} aria-busy={!data && !error}>
+  return <article id="home-announcements" aria-labelledby="announcements-title" className={`${styles.card} ${list.list}`} aria-busy={!data && !error}>
     <header className={styles.header}>
       <h2 id="announcements-title">
         <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -28,24 +30,22 @@ export function HomeAnnouncements() {
         {copy.allNotices}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
       </button>
     </header>
-    <div className={styles.columns} aria-hidden="true">
-      <span>No.</span><span>{copy.noticeContent}</span><span>{copy.noticeShortDate}</span>
-    </div>
+    <HomeListHeader subject={copy.noticeContent} value={copy.noticeShortDate} />
     {error ? <div role="status" className={styles.state}>
       {copy.announcementError}
       <button type="button" onClick={retry}>{t('common.retry')}</button>
     </div> : data?.length === 0 ? <div className={styles.state} role="status">{copy.noAnnouncements}</div> : <>
       {!data && <span className="sr-only" role="status">{t('common.loading')}</span>}
-      <ul className={styles.rows} aria-hidden={data ? undefined : true}>
+      <ul className={`${styles.rows} ${list.rows}`} aria-hidden={data ? undefined : true}>
         {Array.from({ length: visibleRows }, (_, index) => {
           const item = data?.[index]
           return item ? <li key={item.id}>
             <button type="button" aria-haspopup="dialog" onClick={() => setOpened({ item })}>
-              <span className={styles.number}>{item.id}</span>
+              <span>{item.id}</span>
               <span className={styles.title} title={item.title}>{item.title}</span>
               <time dateTime={item.publishedAt}>{announcementDate(item.publishedAt).slice(5)}</time>
             </button>
-          </li> : <li key={'slot-' + index} aria-hidden="true" className={data ? undefined : styles.loading}>
+          </li> : <li key={'slot-' + index} aria-hidden="true" className={data ? undefined : list.loading}>
             {!data && <span />}
           </li>
         })}

@@ -6,7 +6,7 @@ import type { PlaceSearchResult } from '../lib/placeSearchTypes'
 
 type Place = Pick<PlaceSearchResult, 'latitude' | 'longitude' | 'name'>
 type HomeLocation =
-  | { status: 'ready'; coordinates: { latitude: number; longitude: number }; accuracy?: number; selected?: string }
+  | { status: 'ready'; coordinates: { latitude: number; longitude: number }; selected?: string }
   | { status: 'checking' | 'prompt' | 'denied' | 'locating' | 'unavailable' | 'unsupported'; coordinates: null }
 
 type HomeState = HomeLocation & { refreshing: boolean; refreshFailed: boolean }
@@ -33,14 +33,14 @@ export function observeHomeLocation(browser: Pick<Navigator, 'permissions' | 'ge
     if (previous.coordinates) update(previous, 'pending')
     else update({ status: 'locating', coordinates: null })
     try {
-      const { coords: { latitude, longitude, accuracy } } = await requestBrowserLocation(browser.geolocation, controller.signal)
+      const { coords: { latitude, longitude } } = await requestBrowserLocation(browser.geolocation, controller.signal)
       if (controller.signal.aborted) return
       if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180)
         throw new BrowserLocationError(2)
       // Both cards depend on this reference. An unchanged fix should not repeat their requests.
       const last = previous.coordinates
       const coordinates = last?.latitude === latitude && last.longitude === longitude ? last : { latitude, longitude }
-      update({ status: 'ready', coordinates, accuracy: Number.isFinite(accuracy) && accuracy > 0 ? accuracy : undefined })
+      update({ status: 'ready', coordinates })
     } catch (error) {
       if (controller.signal.aborted) return
       if (error instanceof BrowserLocationError && error.code === 1) {

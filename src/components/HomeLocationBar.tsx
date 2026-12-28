@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocale, useMessages } from '../i18n/context'
 import { homeCards } from '../i18n/homeCards'
-import { HeaderIcon } from './HeaderIcon'
 import { HomePlacePicker } from './HomePlacePicker'
 import { useHomeDialog } from './useHomeDialog'
 import type { useHomeLocation } from './useHomeLocation'
@@ -23,8 +22,6 @@ export function HomeLocationBar({ location, area }: Props) {
   const busy = refreshing || location.pending
   const current = t('map.currentLocation')
   const selected = location.status === 'ready' && location.selected
-  const accuracy = location.status === 'ready' ? location.accuracy : undefined
-  const prefix = refreshFailed ? copy.lastLocation : selected ? copy.chosen : accuracy && accuracy > 100 ? copy.estimated : current
   if (help && status !== 'denied' && !selected) setHelp(false)
   const labels = {
     checking: copy.locating, prompt: current, denied: copy.blocked, unsupported: copy.unsupported,
@@ -41,9 +38,8 @@ export function HomeLocationBar({ location, area }: Props) {
   }
 
   return <div className={styles.locationBar} id="home-location">
-    <HeaderIcon name="map" />
     <span role="status" aria-atomic="true">
-      {(area || selected) && <span>{prefix} </span>}
+      {(refreshFailed || selected) && <span className="sr-only">{refreshFailed ? copy.lastLocation : copy.chosen} </span>}
       <strong title={selected || undefined}>{labels[status]}</strong>
     </span>
     {status !== 'unsupported' && (!selected || !!navigator.geolocation) && <button type="button" onClick={locate} aria-disabled={busy} aria-busy={busy}
