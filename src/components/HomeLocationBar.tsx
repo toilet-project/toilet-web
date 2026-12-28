@@ -26,7 +26,8 @@ export function HomeLocationBar({ location, area }: Props) {
     locating: copy.locating, unavailable: copy.unavailable,
     ready: area === null ? copy.noDistrict : area ?? copy.locating,
   }
-  const action = status === 'prompt' ? copy.allowLocation : status === 'denied' ? copy.requestAgain : copy.refreshLocation
+  const permissionAction = status === 'prompt' ? copy.allowLocation : status === 'denied' ? copy.requestAgain : null
+  const label = busy ? copy.locating : permissionAction ?? copy.refreshLocation
 
   async function locate() {
     if (busy) return
@@ -40,11 +41,12 @@ export function HomeLocationBar({ location, area }: Props) {
       {area && <span>{refreshFailed ? copy.lastLocation : current} </span>}
       <strong>{labels[status]}</strong>
     </span>
-    {status !== 'unsupported' && <button type="button" onClick={locate} aria-disabled={busy} aria-busy={busy}>
+    {status !== 'unsupported' && <button type="button" onClick={locate} aria-disabled={busy} aria-busy={busy}
+      className={permissionAction ? undefined : styles.refresh} aria-label={label} title={label}>
       {status !== 'prompt' && <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M21 4v6h-6M3 20v-6h6M4.5 9a8 8 0 0 1 13.2-2.7L21 10M3 14l3.3 3.7A8 8 0 0 0 19.5 15" />
       </svg>}
-      {busy ? t('map.checking') : action}
+      {permissionAction}
     </button>}
     {help && createPortal(<LocationHelp close={() => setHelp(false)} />, document.body)}
   </div>
