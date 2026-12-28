@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useState, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { loadAnnouncements } from '../api/announcements'
 import { useLocale, useMessages } from '../i18n/context'
@@ -12,11 +12,18 @@ import { HomeListHeader } from './HomeList'
 import list from './HomeList.module.css'
 import styles from './HomeAnnouncements.module.css'
 
+// Portal events also bubble to the card. Keep the user's search text editable.
+function preventNoticeCopy(event: SyntheticEvent) {
+  if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
+}
+
 export function HomeAnnouncements() {
-  const copy = homeCards[useLocale()], t = useMessages()
+  const locale = useLocale(), copy = homeCards[locale], t = useMessages()
   const [opened, setOpened] = useState<{ item: Announcement | null } | null>(null)
-  const { data, error, retry } = useCard(loadAnnouncements)
-  return <article id="home-announcements" aria-labelledby="announcements-title" className={`${styles.card} ${list.list}`} aria-busy={!data && !error}>
+  const read = useCallback((signal: AbortSignal) => loadAnnouncements(locale, signal), [locale])
+  const { data, error, retry } = useCard(read)
+  return <article id="home-announcements" aria-labelledby="announcements-title" className={`${styles.card} ${list.list}`} aria-busy={!data && !error}
+    onCopy={preventNoticeCopy} onCut={preventNoticeCopy} onDragStart={preventNoticeCopy}>
     <header className={styles.header}>
       <h2 id="announcements-title">
         <svg aria-hidden="true" viewBox="0 0 24 24">

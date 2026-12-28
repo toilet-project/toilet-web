@@ -105,8 +105,11 @@ async function previewDatabase(t) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   const sql = await readFile(new URL('../scripts/preview-announcements.sql', import.meta.url), 'utf8')
+  const translations = await readFile(new URL('../scripts/preview-announcement-locales.sql', import.meta.url), 'utf8')
   db.exec(sql)
   db.exec(sql)
+  db.exec(translations)
+  db.exec(translations)
   const handle = (suffix, init) => previewAnnouncements(new Request(path + suffix, init), 'false', async () => ({
     prepare(sql) {
       const statement = db.prepare(sql)
@@ -138,7 +141,7 @@ test('preview seed is repeatable and unpublished notices stay hidden on all endp
   assert.match(res.headers.get('cache-control'), /no-store/)
   const list = await res.json()
   assert.equal(list.length, 1)
-  assert.equal(list[0].title, '[업데이트]26.12.28 급똥 홈이 생겼어요')
+  assert.equal(list[0].title, '[업데이트]26.12.28 신규 기능 추가')
   assert.deepEqual(decodeAnnouncements(list), list)
   assert.equal('content' in list[0], false)
   const detail = decodeAnnouncement(await (await get('/1')).json(), 1)
@@ -284,9 +287,37 @@ test('search uses literal title or content and includes both KST boundary days',
   assert.deepEqual(await ids({ q: '가'.repeat(100) }), [])
 })
 
+test('announcement list, article and search use the same translation with a Korean fallback', async t => {
+  const { get, db } = await previewDatabase(t)
+  const locales = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW', 'zh-HK']
+  const titles = new Set()
+  for (const locale of locales) {
+    const suffix = '?locale=' + locale
+    const [item] = await (await get(suffix + '&size=4')).json()
+    const detail = decodeAnnouncement(await (await get('/1' + suffix)).json(), 1)
+    assert.equal(item.title, detail.title)
+    titles.add(item.title)
+    if (locale === 'en') assert.equal(item.title, '[Update] Dec 28, 2026 · New features')
+    assert.equal(noticeBlocks(detail.content).filter(block => block.type === 'screenshot').length, 7)
+    const query = '/search' + suffix + '&sort=views&q=' + encodeURIComponent(item.title)
+    const result = await (await get(query)).json()
+    assert.equal(result.totalElements, 1)
+    assert.equal(result.items[0].title, item.title)
+  }
+  // The three Chinese editions share a heading, but have region-specific wording.
+  assert.equal(titles.size, 4)
+  assert.equal((await (await get('/search?locale=en&q=' + encodeURIComponent('신규 기능 추가'))).json()).totalElements, 0)
+  db.exec("DELETE FROM announcement_translation WHERE locale='en'")
+  assert.deepEqual(await (await get('/1?locale=en')).json(), await (await get('/1')).json())
+  db.exec('UPDATE announcement SET visible=0')
+  assert.equal((await get('/1?locale=ja')).status, 404)
+  assert.deepEqual(await (await get('?locale=ja')).json(), [])
+  assert.equal((await (await get('/search?locale=ja')).json()).totalElements, 0)
+})
+
 test('invalid announcement filters fail before opening the preview store', async () => {
   let connections = 0
-  for (const query of ['unknown=x', 'sort=title', 'sort=', 'sort=views&sort=views',
+  for (const query of ['unknown=x', 'locale=en&locale=ja', 'locale=fr', 'locale=', 'sort=title', 'sort=', 'sort=views&sort=views',
     'q=a&q=b', 'size=0', 'size=21', 'size=', 'page=-1', 'page=1.2',
     'page=2147483648', 'from=0999-12-31', 'to=2023-02-29', 'from=2024-04-31', 'from=2024-5-6', 'to=',
     'from=2025-12-31&to=2025-12-30', 'q=a%00b', 'q=' + '가'.repeat(101)]) {

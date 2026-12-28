@@ -1,4 +1,6 @@
 .card {
+  -webkit-user-select: none;
+  user-select: none;
   height: 224px;
   min-width: 0;
   box-sizing: border-box;

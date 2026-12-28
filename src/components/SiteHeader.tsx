@@ -12,6 +12,7 @@ import { LanguageSelector } from './LanguageSelector'
 import { BrandWordmark } from './BrandWordmark'
 import { ProfileMenu } from './ProfileMenu'
 import { PrimaryNavigation } from './PrimaryNavigation'
+import { MobileHomeLink } from './MobileHomeLink'
 import { HeaderLogin } from './HeaderLogin'
 import { LoginDialog } from './LoginDialog'
 import { NotificationMenu } from './NotificationMenu'
@@ -72,6 +73,7 @@ export function SiteHeader({ path, languagePaths }: {
     </div></header>
     {loginOpen && !profile && path !== '/account' && <LoginDialog purpose="general" returnHome onClose={() => setLoginOpen(false)} />}
     <nav className="mobile-navigation site-mobile-nav" aria-label={t('nav.main')}>
+      <MobileHomeLink locale={locale} active={path === '/'} />
       <Link href={map} prefetch={false} onNavigate={onMapNavigate} aria-current={path === '/map' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="map" /></span><span>{t('nav.map')}</span></Link>
       <Link href={regions} prefetch={false} aria-current={path.startsWith('/regions') ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="regions" /></span><span>{t('nav.community')}</span></Link>
       <Link href={`${map}?tab=notifications`} prefetch={false}><span className="mobile-nav-icon"><BottomIcon name="notifications" /></span><span>{t('nav.notifications')}</span></Link>

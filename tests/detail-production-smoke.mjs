@@ -114,6 +114,9 @@ try {
     'Enter before hydration or with no candidate must never submit a map navigation')
   assert.match(homeHtml, /<header class="site-topbar">/)
   assert.match(homeHtml, /class="mobile-navigation site-mobile-nav"/)
+  const homeNav = homeHtml.match(/<nav class="mobile-navigation site-mobile-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
+  assert.match(homeNav, /^<a\b(?=[^>]*href="\/")(?=[^>]*aria-current="page")[^>]*>.*?<span>홈<\/span><\/a>/)
+  assert.equal((homeNav.match(/<a\b/g) ?? []).length, 5)
   const searchFields = homeHtml.match(/<input[^>]*id="region-site-search"[^>]*>/g) ?? []
   assert.equal(searchFields.length, 1)
   assert.match(searchFields[0], /role="combobox"/)
@@ -146,6 +149,10 @@ try {
     assert.equal(mapHtml.includes('https://dapi.kakao.com/v2/maps/sdk.js?'), locale === 'ko', path)
     assert.match(mapHtml, /class="app-shell has-mobile-navigation map-startup"/, 'first HTML contains the map frame before JavaScript')
     assert.match(mapHtml, /class="map-startup-status" role="status"/, 'SDK loading has a visible, accessible status')
+    const firstTab = mapHtml.match(/<nav class="mobile-navigation map-startup-navigation"[^>]*>(<a\b[^>]*>[\s\S]*?<\/a>)/)?.[1] ?? ''
+    assert.ok(firstTab.includes(`href="${localizedPublicPath('/', locale)}"`), path)
+    assert.ok(firstTab.includes(`<span>${message(locale, 'nav.home')}</span>`), path)
+    assert.doesNotMatch(firstTab, /aria-current/)
     assert.ok(mapHtml.includes(`<title>${message(locale, 'map.title')} |`), path)
     assert.ok(mapHtml.includes(`<link rel="canonical" href="https://geupddong.com${path}"`), path)
     assert.match(mapHtml, /<meta name="robots" content="noindex, nofollow"/)

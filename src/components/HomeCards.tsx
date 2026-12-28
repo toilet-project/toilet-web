@@ -310,7 +310,7 @@ function Ranking() {
       channel?.removeEventListener('message', retry)
     }
   }, [owner, retry])
-  return <section id="home-ranking" aria-labelledby="ranking-title" aria-busy={!data && !error}>
+  return <section id="home-ranking" className={styles.ranking} aria-labelledby="ranking-title" aria-busy={!data && !error}>
     <div className={styles.rankTitle}>
       <h2 id="ranking-title"><HeaderIcon name="achievements" />{copy.ranking}</h2>
       <HomeRankGuide />

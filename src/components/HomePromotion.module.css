@@ -132,6 +132,14 @@
   .controls { right: 8px; padding-inline: 0; }
   .controls button { width: 25px; }
 }
+@media (max-width: 640px) {
+  .slide { justify-content: space-between; padding: 15px clamp(12px, 4.5cqw, 22px) 12px; gap: 6px; }
+  .copy { width: 63%; }
+  .art { right: 2%; width: min(34cqw, 153px); top: 35%; }
+  .controls { bottom: 16px; }
+  .slide:lang(en) .actions a:first-child { padding-inline: 8px; }
+  .slide:lang(en) .actions a + a { padding-inline: 2px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .slide, .art { transition: none; }
 }
