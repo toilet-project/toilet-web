@@ -12,8 +12,7 @@
   gap: inherit;
   height: 224px;
 }
-.banner, .updates { border: 1px solid #dce9e0; border-radius: 22px; }
-.banner { grid-column: span 2; }
+.banner { grid-column: span 2; border: 1px solid #dce9e0; border-radius: 22px; }
 .locationBar {
   grid-column: 1 / -1;
   display: flex;
@@ -28,7 +27,6 @@
 .locationBar > span { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
 .locationBar > span span { color: #607468; margin-inline-end: 8px; }
 .locationBar strong { font-weight: 700; }
-.locationBar small { color: #607468; font-size: 12px; white-space: nowrap; margin-left: 3px; }
 .locationBar .setPlace { color: var(--green); background: transparent; padding-inline: 6px; white-space: nowrap; }
 .locationBar .setPlace:hover { background: #f1f7f3; }
 .locationBar button {
@@ -45,10 +43,14 @@
   font-weight: 650;
 }
 .locationBar button svg { width: 15px; height: 15px; stroke-width: 2; }
-.locationBar .refresh { justify-content: center; aspect-ratio: 1; padding: 0; }
+.locationBar .refresh { justify-content: center; width: 34px; margin-inline: -4px; padding: 0; background: transparent; color: #47725b; }
+.locationBar .refresh svg { width: 13px; height: 13px; }
 .locationBar .refresh svg { width: 17px; height: 17px; }
 .locationBar button[aria-busy=true] { opacity: .7; cursor: wait; }
-.locationBar button[aria-busy=false]:hover { background: #dfefe5; color: #0d5436; }
+.locationBar button[aria-busy=false]:focus-visible { background: #eaf5ee; color: #0d5436; }
+@media (hover: hover) {
+  .locationBar button[aria-busy=false]:hover { background: #eaf5ee; color: #0d5436; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .refresh[aria-busy=true] svg { animation: rotateLocation .9s linear infinite; }
 }
@@ -66,24 +68,24 @@
 .locationHelp > div, .picker > div { padding: 24px; }
 .locationHelp h2, .picker h2 { margin: 0; font-size: 19px; }
 .locationHelp p, .picker p { margin: 12px 0 20px; color: #53695e; font-size: 15px; line-height: 1.6; word-break: keep-all; }
-.picker { width: min(420px, 100% - 32px); max-height: calc(100dvh - 40px); }
-.picker > div { position: relative; }
+.picker { width: min(530px, 100% - 24px); max-height: calc(100dvh - 28px); overscroll-behavior: contain; }
+.picker > div { position: relative; padding: clamp(16px, 4vw, 24px); }
 .picker h2 { padding-right: 28px; }
+.picker p { margin: 6px 0 14px; font-size: 14px; }
 .picker > div > button {
   position: absolute; top: 16px; right: 16px; width: 36px; height: 36px;
   display: grid; place-items: center; border-radius: 50%; color: #425b50;
   border: none; background: transparent; cursor: pointer;
 }
 .picker > div > button:hover { background: #eaf5ee; }
-.picker svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; }
+.picker > div > button svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; }
 .picker input {
   width: 100%; height: 46px; border: 1px solid #c7ddcf; border-radius: 12px;
   background: #f6f8f6; color: #172f27; padding: 0 12px; font: inherit; font-size: 16px;
 }
 .picker input:focus { outline: 2px solid #278459; outline-offset: 1px; }
 .picker :global(.place-search-results) {
-  position: static; margin-top: 8px; width: 100%; max-height: min(36dvh, 260px);
-  box-shadow: none; overscroll-behavior: contain;
+  max-height: min(38dvh, 280px); overscroll-behavior: contain;
 }
 .picker :global(.place-search-status) { margin: 0; font-size: 14px; }
 .locationHelp button {
@@ -157,7 +159,7 @@
 .tabs button[aria-pressed=true] { background: white; color: var(--green); box-shadow: 0 1px 5px #164d2a22; font-weight: 750; }
 .tabs button:hover { color: #154f30; background: #fcfffc; }
 .caption, .rankTitle { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
-.caption { margin-block: 8px 2px; line-height: 18px; font-size: 12px; color: #66796d; }
+.caption { margin-block: 8px 2px; min-height: 18px; line-height: 18px; font-size: 12px; color: #66796d; }
 .caption span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--green); font-weight: 650; font-size: 13px; }
 .caption span + span { flex: none; }
 .rankTitle button { color: #456351; font-size: 13px; font-weight: 550; padding: 3px 0 3px 4px; flex: none; }
@@ -203,6 +205,7 @@
 .place, .member { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .place { min-height: 36px; padding: 6px; border-radius: 8px; }
 .place:hover { color: var(--green); background: #f1f8f3; }
+.popularList li + li { box-shadow: inset 0 1px #e3ebe6; }
 .member { min-height: 33px; padding: 3px 4px; }
 .member + .member { border-top: 1px solid #e3ebe6; }
 .member img { flex: none; }
@@ -215,6 +218,36 @@
 .member b { font-size: 13px; min-width: 40px; color: var(--green); text-align: end; }
 .member b, .member em, .tier { white-space: nowrap; }
 .place b { color: var(--green); }
+
+/* Share the real list grids, row heights and dividers while each card loads. */
+.cards [data-skeleton] { pointer-events: none; overflow: hidden; }
+.cards [data-skeleton] .name { display: block; }
+.cards [data-skeleton] .order::before, .cards [data-skeleton] .name::before,
+.cards [data-skeleton] .tier, .areaPlaceholder, .avatar, .value, .arrow {
+  display: block;
+  background: #e5eee9;
+  border-radius: 6px;
+  height: 12px;
+}
+.cards [data-skeleton] .order::before { content: ""; width: 12px; margin: auto; }
+.cards [data-skeleton] .name::before { content: ""; width: 55%; }
+.cards [data-skeleton] li:nth-child(3n+2) .name::before { width: 72%; }
+.cards [data-skeleton] li:nth-child(3n) .name::before { width: 43%; }
+.cards [data-skeleton] .tier { width: 46px; }
+.avatar { width: 24px; height: 24px; border-radius: 50%; }
+.value { width: 32px; }
+.arrow { width: 10px; }
+.areaPlaceholder { width: 100px; }
+.nearList .value { width: 52px; }
+.cards .nearList[data-skeleton] li:first-child :is(.order, .name)::before,
+.nearList li:first-child .value { height: 18px; background: #cfe7d9; }
+.pager[aria-hidden] { min-height: 30px; }
+@media (prefers-reduced-motion: no-preference) {
+  .cards [data-skeleton] li > :is(.place,span), .areaPlaceholder, .pager[aria-hidden] {
+    animation: breathe 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes breathe { to { opacity: .58; } }
+}
 @media (min-width: 901px) and (max-width: 1100px) {
   .member, .place { gap: 5px; padding-inline: 0; }
   .member:lang(en) .tier { display: none; }
@@ -231,19 +264,19 @@
   .member { min-height: 36px; gap: 6px; }
   .tabs button { min-height: 34px; }
   .pager button { width: 36px; height: 36px; }
+  .pager[aria-hidden] { min-height: 36px; }
   .pin { width: 44px; height: 44px; }
   .pin svg { width: 23px; height: 23px; }
 }
 @media (max-width: 640px) {
   .cards { margin-top: 14px; grid-template-columns: minmax(0,1fr); gap: 14px; }
-  .highlights { display: block; height: 196px; }
-  .banner { height: 100%; }
-  .updates:empty { display: none; }
+  .highlights { grid-template-columns: minmax(0,1fr); height: auto; }
+  .banner { grid-column: auto; height: 196px; }
   .locationBar { font-size: 13px; gap: 4px; margin-block: -5px; }
   .locationBar > span span { margin-inline-end: 5px; }
   .locationBar button { min-height: 36px; padding-inline: 9px; }
+  .locationBar .refresh { width: 36px; }
   .locationBar .setPlace { padding-inline: 4px; }
-  .locationBar small { font-size: 11px; margin-left: 0; }
 }
 @media (max-width: 370px), (min-width: 901px) and (max-width: 1024px) {
   .nearList { column-gap: 5px; }

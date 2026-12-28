@@ -27,22 +27,24 @@ function setup(t, state, overrides = {}) {
   return { ...session, permission, change, calls, changes }
 }
 
-test('home renders a neutral state before hydration, without using browser APIs', () => {
+test('home starts with pending permission, without using browser APIs before hydration', () => {
   function Home() {
-    const { status, coordinates, request, refreshing, refreshFailed } = useHomeLocation()
+    const { status, coordinates, request, refreshing, refreshFailed, pending } = useHomeLocation()
+    assert.equal(pending, true)
     assert.equal(coordinates, null)
     assert.equal(refreshing, false)
     assert.equal(refreshFailed, false)
     assert.equal(typeof request, 'function')
     return status
   }
-  assert.equal(renderToString(createElement(Home)), 'prompt')
+  assert.equal(renderToString(createElement(Home)), 'checking')
 })
 
 test('prompt or unavailable permission checks wait for an explicit click and coalesce a second click', async t => {
   for (const options of [{}, { permissions: undefined }, { permissions: { query: async () => { throw Error() } } }]) {
     const { request, calls, changes } = setup(t, 'prompt', options)
     await flush()
+    assert.deepEqual(changes.at(-1), empty('prompt'))
     assert.equal(calls.length, 0)
     request()
     request()
@@ -52,6 +54,14 @@ test('prompt or unavailable permission checks wait for an explicit click and coa
     await flush()
     assert.deepEqual(changes.at(-1), ready)
   }
+})
+
+test('a late permission query failure preserves a manually chosen place', async t => {
+  const { select, changes, calls } = setup(t, 'prompt', { permissions: { query: async () => { throw Error() } } })
+  select({ name: '공원', ...ready.coordinates })
+  await flush()
+  assert.equal(calls.length, 0)
+  assert.equal(changes.at(-1).selected, '공원')
 })
 
 test('a grant starts one fresh fix, revocation clears the fix and ignores any pending callback', async t => {

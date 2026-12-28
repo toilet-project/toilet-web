@@ -124,6 +124,16 @@ try {
   assert.doesNotMatch(homeHtml, /home-map\.svg/, 'nearby list does not request the old illustration')
   assert.match(homeHtml, /id="home-popular"/)
   assert.match(homeHtml, /id="home-ranking"/)
+  assert.match(homeHtml, /id="home-announcements"/)
+  assert.match(homeHtml, /공지사항/)
+  for (const [kind, rows] of Object.entries({ nearest: 3, popular: 5, ranking: 7 })) {
+    const card = homeHtml.match(new RegExp('<section[^>]*id="home-' + kind + '"[^>]*>[\\s\\S]*?</section>'))?.[0] ?? ''
+    assert.match(card, /aria-busy="true"/)
+    const skeleton = card.match(/<ol[^>]*data-skeleton[^>]*>[\s\S]*?<\/ol>/)?.[0] ?? ''
+    assert.match(skeleton, /aria-hidden="true"/)
+    assert.equal((skeleton.match(/<li\b/g) ?? []).length, rows, kind)
+    assert.doesNotMatch(skeleton, /<(a|button|input)\b|tabindex=/i)
+  }
   assert.match(homeHtml, /<script type="application\/ld\+json">/)
   assert.ok((homeHtml.match(/<a [^>]*href="\/regions\/[^"]+"/g) ?? []).length >= 16)
   assert.doesNotMatch(homeHtml, /map-startup|dapi\.kakao\.com|oapi\.map\.naver\.com/)

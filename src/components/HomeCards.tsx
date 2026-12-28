@@ -17,6 +17,8 @@ import { HeaderIcon } from './HeaderIcon'
 import { HomeMapLink } from './HomeMapLink'
 import { HomeRankGuide } from './HomeRankGuide'
 import { HomePromotion } from './HomePromotion'
+import { HomeAnnouncements } from './HomeAnnouncements'
+import { useCard } from './useHomeCard'
 import { HomeLocationBar } from './HomeLocationBar'
 import { RankIcon } from './growth/RankIcon'
 import { ReviewIcon } from './reviews/ReviewIcon'
@@ -26,25 +28,6 @@ import styles from './HomeCards.module.css'
 const HomeRankingConsent = lazy(() => import('./HomeRankingConsent').then(module => ({ default: module.HomeRankingConsent })))
 
 type Location = ReturnType<typeof useHomeLocation>
-type Read<T> = (signal: AbortSignal) => Promise<T>
-
-function useCard<T>(read: Read<T> | null) {
-  const [version, refresh] = useState(0)
-  const [result, setResult] = useState<{ read: Read<T>; version: number; data?: T; error?: true }>()
-  useEffect(() => {
-    if (!read) return
-    const controller = new AbortController()
-    read(controller.signal).then(data => {
-      if (!controller.signal.aborted) setResult({ read, version, data })
-    }).catch(() => {
-      if (!controller.signal.aborted) setResult({ read, version, error: true })
-    })
-    return () => controller.abort()
-  }, [read, version])
-  const current = read && result?.read === read && result.version === version ? result : null
-  const retry = useCallback(() => refresh(n => n + 1), [])
-  return { data: current?.data, error: current?.error, retry }
-}
 
 function LocateIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" />
@@ -57,6 +40,36 @@ function Notice({ message, retry }: { message: string; retry?: () => void }) {
     <p>{message}</p>
     {retry && <button type="button" onClick={retry}>{t('common.retry')}</button>}
   </div>
+}
+
+const loadingLists = {
+  nearest: { className: styles.nearList, rows: 3 },
+  popular: { className: styles.popularList, rows: popularPerPage },
+  ranking: { className: styles.members, rows: 7 },
+}
+
+function ListSkeleton({ kind }: { kind: keyof typeof loadingLists }) {
+  const t = useMessages()
+  const { className, rows } = loadingLists[kind]
+  return <>
+    <span className="sr-only" role="status">{t('common.loading')}</span>
+    <ol aria-hidden="true" data-skeleton={kind} className={className}>
+      {Array.from({ length: rows }, (_, i) => kind === 'ranking'
+        ? <li key={i} className={styles.member}>
+          <span className={styles.order} /><span className={styles.avatar} /><span className={styles.name} />
+          <span className={styles.tier} /><span className={styles.value} />
+        </li>
+        : <li key={i}>
+          <div className={styles.place}>
+            <span className={styles.order} /><span className={styles.name} /><span className={styles.value} />
+            {kind === 'nearest' && <span className={styles.arrow} />}
+          </div>
+        </li>)}
+    </ol>
+    {kind === 'popular' && <div className={styles.pager} aria-hidden="true">
+      <span className={styles.avatar} /><span className={styles.value} /><span className={styles.avatar} />
+    </div>}
+  </>
 }
 
 function PlaceRow({ id, index, name, children }: { id: number; index: number; name: string; children: ReactNode }) {
@@ -95,25 +108,25 @@ function Nearest({ location }: { location: Location }) {
   }, [coordinates, locale])
   const { data, error, retry } = useCard(coordinates && read)
   const orderLabel = t(status === 'ready' && location.selected ? 'map.nearestPoint' : 'map.nearest')
-  const waiting = status === 'locating' || (status === 'ready' && !error && !data)
-  const hint = status === 'ready' ? (error ? copy.failed : data ? copy.noNearby : t('common.loading')) : copy[status]
+  const waiting = location.pending || (status === 'ready' && !error && !data)
+  const hint = status === 'ready' ? (error ? copy.failed : copy.noNearby) : status === 'checking' ? copy.locating : copy[status]
   const map = localizedPublicPath('/map', locale)!
-  return <section id="home-nearest" aria-labelledby="nearest-title" className={styles.nearest}>
+  return <section id="home-nearest" aria-labelledby="nearest-title" aria-busy={waiting} className={styles.nearest}>
     <h2 id="nearest-title"><ReviewIcon name="siren" />{copy.nearest}</h2>
-    {data?.length ? <>
+    {waiting || data?.length ? <>
       <p className={styles.nearCaption}>{orderLabel} {t('map.straightLine')}</p>
-      <ol className={styles.nearList} aria-label={orderLabel}>
-        {data.map(({ id, name, distance }, index) =>
+      {waiting ? <ListSkeleton kind="nearest" /> : <ol className={styles.nearList} aria-label={orderLabel}>
+        {data?.map(({ id, name, distance }, index) =>
           <PlaceRow key={id} id={id} index={index} name={name}>
             <b>{formatDistance(distance)}</b>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
           </PlaceRow>)}
-      </ol>
+      </ol>}
     </> : <>
       <Notice message={hint} />
       {status === 'denied' || status === 'unsupported' || data
         ? <HomeMapLink href={map} className={styles.cta}><HeaderIcon name="regions" />{copy.map}</HomeMapLink>
-        : <button className={styles.cta} type="button" disabled={waiting} onClick={error ? retry : request}>
+        : <button className={styles.cta} type="button" onClick={error ? retry : request}>
           <LocateIcon />{error || status === 'unavailable' ? t('common.retry') : copy.locate}
         </button>}
     </>}
@@ -138,7 +151,7 @@ function useDistrict(coordinates: Location['coordinates']) {
 }
 
 function Popular({ location, district }: { location: Location; district: ReturnType<typeof useDistrict> }) {
-  const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
+  const locale = useLocale(), copy = homeCards[locale]
   const [metric, select] = useState<Metric>('views')
   const [page, setPage] = useState(0)
   const code = district.data?.code
@@ -147,7 +160,8 @@ function Popular({ location, district }: { location: Location; district: ReturnT
   const rows = data?.[metric] ?? []
   const current = rows.length > page * popularPerPage ? page : 0
   const start = current * popularPerPage
-  return <section id="home-popular" aria-labelledby="popular-title">
+  const waiting = location.pending || (location.status === 'ready' && !district.error && district.data !== null && !error && !data)
+  return <section id="home-popular" aria-labelledby="popular-title" aria-busy={waiting}>
     <h2 id="popular-title">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 17 7-7 4 4 7-8m-7 0h7v7" /></svg>
       {copy.popular}
@@ -156,16 +170,19 @@ function Popular({ location, district }: { location: Location; district: ReturnT
       {popularMetrics.map(key => <button type="button" aria-pressed={metric === key} key={key}
         onClick={() => { select(key); setPage(0) }}>{copy[key]}</button>)}
     </div>
-    {!location.coordinates ? <div className={styles.notice}>
+    {!location.coordinates && !waiting ? <div className={styles.notice}>
       <span className={styles.pin}><HeaderIcon name="map" /></span>
-      <p>{location.status === 'locating' ? copy.locating : copy.district}</p>
-      {location.status !== 'locating' && <Link prefetch={false} href={localizedPublicPath('/regions', locale)!}>{copy.regions} →</Link>}
+      <p>{copy.district}</p>
+      <Link prefetch={false} href={localizedPublicPath('/regions', locale)!}>{copy.regions} →</Link>
     </div> : district.error ? <Notice message={copy.noDistrict} retry={district.retry} />
       : error ? <Notice message={copy.failed} retry={retry} />
-      : !district.data || !data ? <Notice message={district.data === null ? copy.noDistrict : t('common.loading')} />
+      : district.data === null ? <Notice message={copy.noDistrict} />
         : <>
-          <div className={styles.caption}><span>{district.data.area}</span>{metric === 'views' && <span>{copy.days}</span>}</div>
-          {rows.length ? <ol start={start + 1} aria-label={copy[metric]}>
+          <div className={styles.caption}>
+            {district.data ? <span>{district.data.area}</span> : <span className={styles.areaPlaceholder} aria-hidden="true" />}
+            {metric === 'views' && <span>{copy.days}</span>}
+          </div>
+          {waiting ? <ListSkeleton kind="popular" /> : rows.length ? <ol className={styles.popularList} start={start + 1} aria-label={copy[metric]}>
             {rows.slice(start, start + popularPerPage).map((item, index) => {
               const translations = Object.fromEntries(Object.entries(item.translations)
                 .map(([code, name]) => [code, { name, roadAddress: null, jibunAddress: null }]))
@@ -202,7 +219,7 @@ function Ranking() {
   const profile = session?.status === 'ACTIVE' && !session.consentRequired ? session : null
   const [range, select] = useState<RankRange>('1-10')
   const [limitedPreview, setLimitedPreview] = useState(false)
-  const locale = useLocale(), copy = homeCards[locale], t = useMessages()
+  const locale = useLocale(), copy = homeCards[locale]
   const owner = profile?.userId
   const requestedRange = limitedPreview ? '1-10' : range
   const read = useCallback(async (signal: AbortSignal) => {
@@ -218,7 +235,7 @@ function Ranking() {
     window.addEventListener(RANKING_CONSENT_CHANGED, retry)
     return () => window.removeEventListener(RANKING_CONSENT_CHANGED, retry)
   }, [owner, retry])
-  return <section id="home-ranking" aria-labelledby="ranking-title">
+  return <section id="home-ranking" aria-labelledby="ranking-title" aria-busy={!data && !error}>
     <div className={styles.rankTitle}>
       <h2 id="ranking-title"><HeaderIcon name="achievements" />{copy.ranking}</h2>
       <HomeRankGuide />
@@ -227,7 +244,7 @@ function Ranking() {
       {rankRanges.map(key => <button key={key} type="button" aria-pressed={range === key}
         onClick={() => select(key)}>{key.replace('-', '–')}{copy.rangeSuffix}</button>)}
     </div>
-    {error ? <Notice message={copy.failed} retry={retry} /> : !data ? <Notice message={t('common.loading')} />
+    {error ? <Notice message={copy.failed} retry={retry} /> : !data ? <ListSkeleton kind="ranking" />
       : data.preview && range !== '1-10' ? <Notice message={copy.publicOnly} />
       : !data.items.length && !data.me ? <Notice message={copy.empty} />
         : <>
@@ -248,7 +265,7 @@ export function HomeCards() {
   return <div className={styles.cards}>
     <div className={styles.highlights}>
       <div className={styles.banner}><HomePromotion /></div>
-      <div className={styles.updates} aria-hidden="true" />
+      <HomeAnnouncements />
     </div>
     <HomeLocationBar location={location} area={district.error || district.data === null ? null : district.data?.area} />
     <Nearest location={location} />

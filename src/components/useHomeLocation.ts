@@ -7,10 +7,10 @@ import type { PlaceSearchResult } from '../lib/placeSearchTypes'
 type Place = Pick<PlaceSearchResult, 'latitude' | 'longitude' | 'name'>
 type HomeLocation =
   | { status: 'ready'; coordinates: { latitude: number; longitude: number }; accuracy?: number; selected?: string }
-  | { status: 'prompt' | 'denied' | 'locating' | 'unavailable' | 'unsupported'; coordinates: null }
+  | { status: 'checking' | 'prompt' | 'denied' | 'locating' | 'unavailable' | 'unsupported'; coordinates: null }
 
 type HomeState = HomeLocation & { refreshing: boolean; refreshFailed: boolean }
-const initial: HomeState = { status: 'prompt', coordinates: null, refreshing: false, refreshFailed: false }
+const initial: HomeState = { status: 'checking', coordinates: null, refreshing: false, refreshFailed: false }
 
 // One session belongs to one mounted home. Never share a fix across visits.
 export function observeHomeLocation(browser: Pick<Navigator, 'permissions' | 'geolocation'>,
@@ -70,14 +70,17 @@ export function observeHomeLocation(browser: Pick<Navigator, 'permissions' | 'ge
   async function observe() {
     if (!browser.geolocation) return update({ status: 'unsupported', coordinates: null })
     // Missing or rejected permission queries leave the choice to an explicit click.
-    if (!browser.permissions?.query) return
-    let result: PermissionStatus
-    try { result = await browser.permissions.query({ name: 'geolocation' }) } catch { return }
+    let result: PermissionStatus | undefined
+    try { result = await browser.permissions?.query?.({ name: 'geolocation' }) } catch { /* fall back to prompt */ }
     if (disposed) return
+    if (!result) {
+      if (location.status === 'checking') update({ status: 'prompt', coordinates: null })
+      return
+    }
     permission = result
     permission.addEventListener('change', permissionChanged)
     // A click can precede the query result. Don't interrupt that prompt or request a second fix.
-    if (location.status === 'prompt' || (permission.state === 'denied' && location.status !== 'locating')) permissionChanged()
+    if (location.status === 'checking' || (permission.state === 'denied' && location.status !== 'locating')) permissionChanged()
   }
 
   void observe()
@@ -112,5 +115,6 @@ export function useHomeLocation() {
   }, [])
   const request = useCallback(async () => session.current?.request(), [])
   const select = useCallback((place: Place) => session.current?.select(place), [])
-  return { ...location, request, select }
+  const pending = location.status === 'checking' || location.status === 'locating'
+  return { ...location, pending, request, select }
 }

@@ -5,9 +5,7 @@ import { createPortal } from 'react-dom'
 import { useLocale, useMessages } from '../i18n/context'
 import { homeCards } from '../i18n/homeCards'
 import { HeaderIcon } from './HeaderIcon'
-import { PlaceSearchField } from './PlaceSearchField'
-import { regionText } from './regions/regionText'
-import { usePlaceSearch } from '../lib/usePlaceSearch'
+import { HomePlacePicker } from './HomePlacePicker'
 import { useHomeDialog } from './useHomeDialog'
 import type { useHomeLocation } from './useHomeLocation'
 import styles from './HomeCards.module.css'
@@ -22,15 +20,14 @@ export function HomeLocationBar({ location, area }: Props) {
   const [help, setHelp] = useState(false)
   const [picking, setPicking] = useState(false)
   const { status, refreshing, refreshFailed, request } = location
-  const busy = refreshing || status === 'locating'
+  const busy = refreshing || location.pending
   const current = t('map.currentLocation')
   const selected = location.status === 'ready' && location.selected
   const accuracy = location.status === 'ready' ? location.accuracy : undefined
-  const radius = accuracy && (accuracy >= 1000 ? Math.ceil(accuracy / 100) / 10 + 'km' : Math.ceil(accuracy) + 'm')
   const prefix = refreshFailed ? copy.lastLocation : selected ? copy.chosen : accuracy && accuracy > 100 ? copy.estimated : current
   if (help && status !== 'denied' && !selected) setHelp(false)
   const labels = {
-    prompt: current, denied: copy.blocked, unsupported: copy.unsupported,
+    checking: copy.locating, prompt: current, denied: copy.blocked, unsupported: copy.unsupported,
     locating: copy.locating, unavailable: copy.unavailable,
     ready: selected || (area === null ? copy.noDistrict : area ?? copy.locating),
   }
@@ -48,7 +45,6 @@ export function HomeLocationBar({ location, area }: Props) {
     <span role="status" aria-atomic="true">
       {(area || selected) && <span>{prefix} </span>}
       <strong title={selected || undefined}>{labels[status]}</strong>
-      {area && radius && <small title={copy.estimateHint}> ±{radius}</small>}
     </span>
     {status !== 'unsupported' && (!selected || !!navigator.geolocation) && <button type="button" onClick={locate} aria-disabled={busy} aria-busy={busy}
       className={permissionAction ? undefined : styles.refresh} aria-label={label} title={label}>
@@ -60,28 +56,9 @@ export function HomeLocationBar({ location, area }: Props) {
     <button type="button" className={styles.setPlace} aria-haspopup="dialog" onClick={() => setPicking(true)}>
       {copy.changePlace}
     </button>
-    {picking && createPortal(<PlacePicker select={location.select} close={() => setPicking(false)} />, document.body)}
+    {picking && createPortal(<HomePlacePicker location={location} close={() => setPicking(false)} />, document.body)}
     {help && (status === 'denied' || selected) && createPortal(<LocationHelp close={() => setHelp(false)} />, document.body)}
   </div>
-}
-
-function PlacePicker({ select, close }: { select: Props['location']['select']; close: () => void }) {
-  const dialog = useHomeDialog()
-  const locale = useLocale(), t = useMessages(), copy = homeCards[locale]
-  const search = usePlaceSearch(locale, '', { includeAddresses: true })
-  return <dialog ref={dialog} className={styles.picker} aria-labelledby="home-picker-title"
-    aria-describedby="home-picker-hint" onCancel={close}
-    onClick={event => { if (event.target === event.currentTarget) close() }}>
-    <div>
-      <h2 id="home-picker-title">{copy.pickTitle}</h2>
-      <p id="home-picker-hint">{copy.pickHint}</p>
-      <PlaceSearchField id="home-place-search" placeholder={regionText(locale).search}
-        search={search} onPick={place => { select(place); close() }} />
-      <button type="button" aria-label={t('common.close')} onClick={close}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
-      </button>
-    </div>
-  </dialog>
 }
 
 function LocationHelp({ close }: { close: () => void }) {
