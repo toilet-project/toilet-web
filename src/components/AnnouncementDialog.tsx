@@ -4,16 +4,15 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { loadAnnouncement, searchAnnouncements } from '../api/announcements'
 import { useLocale, useMessages } from '../i18n/context'
 import { homeCards } from '../i18n/homeCards'
-import type { Announcement, NoticeFilters } from '../lib/announcements'
+import { announcementDate, type Announcement, type NoticeFilters } from '../lib/announcements'
 import { useCard } from './useHomeCard'
 import { useHomeDialog } from './useHomeDialog'
 import styles from './AnnouncementDialog.module.css'
 
 const blank: NoticeFilters = { q: '', from: '', to: '' }
-const postedDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' })
 
 function Posted({ at }: { at: string }) {
-  return <time dateTime={at}>{postedDate.format(new Date(at)).replaceAll('-', '.')}</time>
+  return <time dateTime={at}>{announcementDate(at)}</time>
 }
 
 function LoadError({ retry }: { retry: () => void }) {

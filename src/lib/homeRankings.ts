@@ -1,5 +1,11 @@
 export const popularMetrics = ['views', 'reviews', 'likes'] as const
 export const popularPerPage = 5
+
+/** Localized districts may include their parent city, e.g. 수원시 장안구 or Jangan-gu, Suwon-si. */
+export function districtLabel(name: string) {
+  return name.split(',')[0].replace(/^.+?시\s*(?=.+구$)|^.+?市(?=.+[区區]$)/u, '')
+}
+
 export const rankRanges = ['1-10', '11-50', '51-100'] as const
 export type RankRange = typeof rankRanges[number]
 export type Metric = typeof popularMetrics[number]

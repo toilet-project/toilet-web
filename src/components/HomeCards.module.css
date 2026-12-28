@@ -157,10 +157,10 @@
 .tabs button { font-size: 14px; font-weight: 600; min-height: 30px; padding: 3px; border-radius: 9px; color: #596f62; }
 .tabs button[aria-pressed=true] { background: white; color: var(--green); box-shadow: 0 1px 5px #164d2a22; font-weight: 750; }
 .tabs button:hover { color: #154f30; background: #fcfffc; }
-.caption, .rankTitle { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
-.caption { margin-block: 8px 2px; min-height: 18px; line-height: 18px; font-size: 12px; color: #66796d; }
-.caption span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--green); font-weight: 650; font-size: 13px; }
-.caption span + span { flex: none; }
+.popularTitle, .rankTitle { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.popularTitle { position: relative; height: 30px; flex: none; }
+.popularTitle h2 { flex: none; }
+.popularTitle + .tabs { flex: none; }
 .rankTitle button { color: #456351; font-size: 13px; font-weight: 550; padding: 3px 0 3px 4px; flex: none; }
 .rankTitle button:hover { color: var(--green); }
 .rankTitle button span { font-size: 16px; }
@@ -201,7 +201,13 @@
 .pager svg { width: 17px; height: 17px; }
 .pager button:enabled:hover { background: #e4f4e9; border-color: #99c4ac; }
 .cards .pager button:disabled { opacity: .45; cursor: default; }
-.place, .member { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.place, .member, .columns { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.columns {
+  flex: none; height: 28px; padding: 2px 6px 0; box-shadow: inset 0 -1px #dbe9df;
+  color: #52695c; font-size: 12px; font-weight: 600;
+}
+.columns span:first-child, .popularList .order { flex: 0 0 24px; text-align: center; white-space: nowrap; }
+.columns span:last-child { margin-inline-start: auto; }
 .place { min-height: 36px; padding: 6px; border-radius: 8px; }
 .place:hover { color: var(--green); background: #f1f8f3; }
 .popularList li + li { box-shadow: inset 0 1px #e3ebe6; }
@@ -236,7 +242,7 @@
 .avatar { width: 24px; height: 24px; border-radius: 50%; }
 .value { width: 32px; }
 .arrow { width: 10px; }
-.areaPlaceholder { width: 100px; }
+.areaPlaceholder { width: 70px; }
 .nearList .value { width: 52px; }
 .cards .nearList[data-skeleton] li:first-child :is(.order, .name)::before,
 .nearList li:first-child .value { height: 18px; background: #cfe7d9; }
@@ -248,7 +254,7 @@
   @keyframes breathe { to { opacity: .58; } }
 }
 @media (min-width: 901px) and (max-width: 1100px) {
-  .member, .place { gap: 5px; padding-inline: 0; }
+  .member, .place, .columns { gap: 5px; padding-inline: 0; }
   .member:lang(en) .tier { display: none; }
   .cards h2 { font-size: 18px; }
 }
@@ -258,6 +264,7 @@
   .cards > section { height: 380px; padding: 15px 18px; border-radius: 18px; }
   .cards section.nearest { grid-column: 1 / -1; }
   .cards h2 { font-size: 18px; gap: 6px; }
+  .popularTitle { height: 26px; }
   .cards .cta { font-size: 15px; }
   .place { min-height: 40px; }
   .member { min-height: 36px; gap: 6px; }
@@ -278,6 +285,7 @@
   .locationBar .setPlace { padding-inline: 4px; }
 }
 @media (max-width: 370px), (min-width: 901px) and (max-width: 1024px) {
+  .popularTitle h2:lang(en) { font-size: 15px; gap: 4px; }
   .nearList { column-gap: 5px; }
   .nearList .place { padding-inline: 6px; }
   .nearList li:first-child .name { font-size: 19px; }

@@ -2,11 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
-import { announcementQuery, decodeAnnouncement, decodeAnnouncementPage, decodeAnnouncements } from '../src/lib/announcements.ts'
+import { announcementDate, announcementQuery, decodeAnnouncement, decodeAnnouncementPage, decodeAnnouncements } from '../src/lib/announcements.ts'
 import { previewAnnouncements } from '../src/server/previewAnnouncements.ts'
 
 const path = 'https://preview.geupddong.com/api/v1/announcements'
 const item = { id: 3, title: '공지', publishedAt: '2026-12-28T14:15:00+09:00' }
+
+test('announcement cards and details use the date in Korea even across a year boundary', () => {
+  assert.equal(announcementDate('2026-12-31T14:59:59Z'), '2026.12.31')
+  assert.equal(announcementDate('2026-12-31T15:00:00Z'), '2027.01.01')
+})
 
 test('announcement pages preserve post numbers, newest releases and literal filter text', () => {
   const filters = { q: '  알림 & 공지+  ', from: '2026-12-28', to: '' }

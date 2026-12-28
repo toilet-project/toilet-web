@@ -11,12 +11,13 @@ import { homeCards } from '../i18n/homeCards'
 import { localizedPublicPath } from '../i18n/routes'
 import { toiletDirectoryNames } from '../i18n/toiletTranslations'
 import { growthRankFor, growthRanks } from '../lib/growth'
-import { popularMetrics, popularPerPage, rankRanges, type Metric, type RankItem, type RankRange } from '../lib/homeRankings'
+import { districtLabel, popularMetrics, popularPerPage, rankRanges, type Metric, type RankItem, type RankRange } from '../lib/homeRankings'
 import { formatDistance } from '../lib/mapListOrder'
 import { HeaderIcon } from './HeaderIcon'
 import { HomeMapLink } from './HomeMapLink'
 import { HomeRankGuide } from './HomeRankGuide'
 import { HomePromotion } from './HomePromotion'
+import { DistrictBadge } from './DistrictBadge'
 import { HomeAnnouncements } from './HomeAnnouncements'
 import { useCard } from './useHomeCard'
 import { HomeLocationBar } from './HomeLocationBar'
@@ -145,7 +146,7 @@ function useDistrict(coordinates: Location['coordinates']) {
     const province = getProvince(district.provinceCode)
     const name = regionName(district, locale)
     const parent = province && regionName(province, locale)
-    return { code: district.code, area: parent && parent !== name ? `${parent} ${name}` : name }
+    return { code: district.code, label: districtLabel(name), area: parent && parent !== name ? `${parent} ${name}` : name }
   }, [coordinates, regions, locale])
   return { data, error, retry }
 }
@@ -162,10 +163,14 @@ function Popular({ location, district }: { location: Location; district: ReturnT
   const start = current * popularPerPage
   const waiting = location.pending || (location.status === 'ready' && !district.error && district.data !== null && !error && !data)
   return <section id="home-popular" aria-labelledby="popular-title" aria-busy={waiting}>
-    <h2 id="popular-title">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 17 7-7 4 4 7-8m-7 0h7v7" /></svg>
-      {copy.popular}
-    </h2>
+    <div className={styles.popularTitle}>
+      <h2 id="popular-title">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 17 7-7 4 4 7-8m-7 0h7v7" /></svg>
+        {copy.popular}
+      </h2>
+      {district.data ? <DistrictBadge {...district.data} />
+        : waiting && <span className={styles.areaPlaceholder} aria-hidden="true" />}
+    </div>
     <div className={styles.tabs} role="group" aria-labelledby="popular-title">
       {popularMetrics.map(key => <button type="button" aria-pressed={metric === key} key={key}
         onClick={() => { select(key); setPage(0) }}>{copy[key]}</button>)}
@@ -178,9 +183,8 @@ function Popular({ location, district }: { location: Location; district: ReturnT
       : error ? <Notice message={copy.failed} retry={retry} />
       : district.data === null ? <Notice message={copy.noDistrict} />
         : <>
-          <div className={styles.caption}>
-            {district.data ? <span>{district.data.area}</span> : <span className={styles.areaPlaceholder} aria-hidden="true" />}
-            {metric === 'views' && <span>{copy.days}</span>}
+          <div className={styles.columns}>
+            <span>{copy.order}</span><span>{copy.place}</span><span>{copy[metric]}</span>
           </div>
           {waiting ? <ListSkeleton kind="popular" /> : rows.length ? <ol className={styles.popularList} start={start + 1} aria-label={copy[metric]}>
             {rows.slice(start, start + popularPerPage).map((item, index) => {

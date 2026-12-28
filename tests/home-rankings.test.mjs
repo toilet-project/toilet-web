@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decodePopular, decodeRanking, popularMetrics, rankRanges } from '../src/lib/homeRankings.ts'
+import { decodePopular, decodeRanking, districtLabel, popularMetrics, rankRanges } from '../src/lib/homeRankings.ts'
 import { GET } from '../src/app/api/home-preview/route.ts'
 
 const leader = { rank: 1, level: 5, nickname: '토**', isMe: false }
@@ -10,6 +10,15 @@ const top = Array.from({ length: 10 }, (_, index) => ({
 const mine = { ...top[9], isMe: true }
 const facility = { id: 5, name: '공원 화장실', count: 8, rating: 4.5, translations: { en: 'Park', 'zh-HK': '公園' } }
 const popular = { views: [], reviews: [facility], likes: [] }
+
+test('popular headings show only the last administrative unit, preserving single and multi-word names', () => {
+  for (const name of ['노원구', '세종시', '제주시', '시흥시', '울릉군', '処仁区', 'Nowon-gu']) assert.equal(districtLabel(name), name)
+  assert.equal(districtLabel('수원시 장안구'), '장안구')
+  assert.equal(districtLabel('창원시 마산합포구'), '마산합포구')
+  assert.equal(districtLabel('Masan Happo-gu, Changwon-si'), 'Masan Happo-gu')
+  assert.equal(districtLabel('水原市長安区'), '長安区')
+  assert.equal(districtLabel('水原市長安區'), '長安區')
+})
 const privateFields = { userId: 123, totalXp: 240, email: 'name@example.org', displayName: '비공개' }
 
 test('the anonymous preview normalizes old ties and strips all nickname hints and private fields', () => {

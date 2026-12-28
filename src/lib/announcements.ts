@@ -2,6 +2,11 @@ export type Announcement = { id: number; title: string; publishedAt: string }
 export type NoticeFilters = { q: string; from: string; to: string }
 export const noticePageSize = 8
 
+const postedDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' })
+export function announcementDate(at: string) {
+  return postedDate.format(new Date(at)).replaceAll('-', '.')
+}
+
 function summary(item: unknown): Announcement {
   const { id, title, publishedAt } = (item ?? {}) as Partial<Announcement>
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1 ||

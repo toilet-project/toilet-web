@@ -5,9 +5,8 @@ import Link from 'next/link'
 import { useLocale } from '../i18n/context'
 import { homePromotion } from '../i18n/homePromotion'
 import { localizedPublicPath } from '../i18n/routes'
-import { mobileAccountHref } from '../lib/accountNavigation'
 import { growthIconPath } from '../lib/growth'
-import { MOBILE_LAYOUT_QUERY } from '../lib/responsiveLayout'
+import { useHomeAccountHref } from './useHomeAccountHref'
 import styles from './HomePromotion.module.css'
 
 const slides = ['achievements', 'experience'] as const
@@ -25,22 +24,17 @@ export function HomePromotion() {
   const locale = useLocale(), copy = homePromotion[locale]
   const [index, setIndex] = useState(0)
   const [playing, setPlaying] = useState(true)
-  const [mobile, setMobile] = useState(false)
+  const accountHref = useHomeAccountHref()
   const [hover, setHover] = useState(false)
   const [focused, setFocused] = useState(false)
   const touch = useRef<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
-    const layout = window.matchMedia(MOBILE_LAYOUT_QUERY)
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const resize = () => setMobile(layout.matches)
     const autoPlay = () => setPlaying(!motion.matches)
-    resize()
     autoPlay()
-    layout.addEventListener('change', resize)
     motion.addEventListener('change', autoPlay)
     return () => {
-      layout.removeEventListener('change', resize)
       motion.removeEventListener('change', autoPlay)
     }
   }, [])
@@ -74,15 +68,13 @@ export function HomePromotion() {
     {slides.map((key, i) => {
       const item = copy[key]
       const guide = key === 'achievements' ? '/growth/levels#achievements' : '/growth/levels'
-      const account = mobile ? mobileAccountHref(localizedPublicPath('/map', locale)!, key)
-        : localizedPublicPath('/account?view=' + key, locale)!
       return <div key={key} className={styles.slide} data-feature={key} inert={i !== index} aria-hidden={i !== index}>
         <div className={styles.copy}>
           <h2>{item.title}</h2>
           <p>{item.description}</p>
         </div>
         <div className={styles.actions}>
-          <Link prefetch={false} href={account}>{item.action}</Link>
+          <Link prefetch={false} href={accountHref(key)}>{item.action}</Link>
           <Link prefetch={false} href={localizedPublicPath(guide, locale)!}>{item.guide}<span aria-hidden="true">›</span></Link>
         </div>
         <div className={styles.art} aria-hidden="true">

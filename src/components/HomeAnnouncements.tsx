@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { loadAnnouncements } from '../api/announcements'
 import { useLocale, useMessages } from '../i18n/context'
 import { homeCards } from '../i18n/homeCards'
-import type { Announcement } from '../lib/announcements'
+import { announcementDate, type Announcement } from '../lib/announcements'
 import { useCard } from './useHomeCard'
 import styles from './HomeAnnouncements.module.css'
 
@@ -28,6 +28,9 @@ export function HomeAnnouncements() {
         {copy.allNotices}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
       </button>
     </header>
+    <div className={styles.columns} aria-hidden="true">
+      <span>No.</span><span>{copy.noticeContent}</span><span>{copy.noticeShortDate}</span>
+    </div>
     {error ? <div role="status" className={styles.state}>
       {copy.announcementError}
       <button type="button" onClick={retry}>{t('common.retry')}</button>
@@ -40,8 +43,11 @@ export function HomeAnnouncements() {
             <button type="button" aria-haspopup="dialog" onClick={() => setOpened({ item })}>
               <span className={styles.number}>{item.id}</span>
               <span className={styles.title} title={item.title}>{item.title}</span>
+              <time dateTime={item.publishedAt}>{announcementDate(item.publishedAt).slice(5)}</time>
             </button>
-          </li> : <li key={'slot-' + index} aria-hidden="true" className={data ? undefined : styles.loading} />
+          </li> : <li key={'slot-' + index} aria-hidden="true" className={data ? undefined : styles.loading}>
+            {!data && <span />}
+          </li>
         })}
       </ul>
     </>}
