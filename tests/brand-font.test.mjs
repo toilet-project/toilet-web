@@ -43,6 +43,15 @@ test('all pages ship the small Jua wordmark with their first CSS, without a clie
   assert.match(read('public/fonts/Jua-OFL.txt'), /Copyright 2018 The Jua Project Authors/)
 })
 
+test('the profile dropdown has its typography before any growth page is visited', () => {
+  const chrome = read('src/components/site-chrome.css')
+  assert.match(read('src/components/HomePage.tsx'), /import '\.\/site-chrome\.css'/)
+  assert.doesNotMatch(read('src/components/growth/growth.css'), /\.profile-menu/)
+  assert.match(chrome, /\.profile-menu-panel a, \.profile-menu-panel button\s*\{[^}]*font: inherit;[^}]*font-weight:/)
+  assert.match(chrome, /\.profile-menu-level\s*\{[^}]*font-weight:/)
+  assert.match(chrome, /\.profile-menu-home strong\s*\{[^}]*text-overflow: ellipsis;/)
+})
+
 test('the atlas uses measured text and screen dimensions for its first interactive labels', () => {
   const canvas = read('src/components/regions/RegionAtlasCanvas.tsx')
   assert.match(canvas, /data-measured=\{Boolean\(screen && nameWidths\)\}/)
