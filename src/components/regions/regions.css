@@ -8,7 +8,12 @@
   .region-district-loading, .district-map-error, .district-map-fallback > p
 ) { font-family: 'Jua', var(--font-body); }
 .region-main:lang(ko) :is(.region-atlas-picker strong, .region-card-heading h2) { font-weight: 400; }
-.region-breadcrumbs { display: flex; flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 9px; color: #98a99d; font-size: 11px; }
+.region-tools { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+.region-breadcrumbs { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 8px; color: #63776a; font-size: 11px; }
+.region-link { display: inline-flex; flex: none; align-items: center; gap: 5px; position: relative; min-height: 32px; padding: 0 8px; background: transparent; border: 0; border-radius: 8px; color: #236442; font: inherit; font-size: 13px; cursor: pointer; }
+.region-link:is(:hover, :focus-visible) { background: #edf6f0; }
+.region-link [role=status]:not(:empty) { position: absolute; top: 100%; right: 0; width: max-content; z-index: 14; padding: 6px 10px; background: #17462f; color: white; border-radius: 8px; pointer-events: none; }
+@media (max-width: 540px) { .region-link { min-width: 40px; min-height: 40px; justify-content: center; } .region-link > span:first-of-type { display: none; } }
 .region-breadcrumbs a { color: #71927d; text-decoration: none; }
 .region-breadcrumbs a:hover { color: #236442; text-decoration: underline; text-underline-offset: 3px; }
 .region-hero { position: relative; z-index: 12; display: flex; flex: 0 0 auto; justify-content: space-between; align-items: center; gap: 22px; margin: 0 0 14px; }

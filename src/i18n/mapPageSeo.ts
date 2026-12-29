@@ -5,8 +5,8 @@ import { message } from './messages.ts'
 import { homeCopy, socialMetadata } from './pageSeo.ts'
 import { localizedPublicPath } from './routes.ts'
 
-const mapTitle = '공중화장실 지도 | 내 주변 화장실 위치·개방시간·편의시설 | 급똥'
-const mapDescription = '급똥 지도에서 내 주변의 공중·개방 화장실을 가까운 순서로 찾아보세요. 위치를 공유하지 않아도 주소나 장소명으로 검색할 수 있어요. 24시간 개방, 기저귀 교환대 등 필요한 조건을 선택하고 거리와 개방시간을 확인하세요.'
+const mapTitle = '공중화장실 지도 | 24시간 개방·기저귀 교환대 찾기 | 급똥'
+const mapDescription = '위치를 공유하지 않아도 주소나 장소명으로 가까운 화장실을 찾을 수 있어요. 지도에서 24시간 개방, 기저귀 교환대 등 필요한 조건을 선택하세요.'
 
 export function mapMetadata(locale: Locale): Metadata {
   const title = locale === 'ko' ? mapTitle : `${message(locale, 'map.title')} | Geupddong`

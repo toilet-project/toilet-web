@@ -23,10 +23,10 @@ test('display labels do not replace standards-based locale identifiers', () => {
 })
 
 test('region search titles distinguish nationwide, province and district pages', () => {
-  assert.equal(regionSeoCopy('ko', {}).title, '전국 화장실 위치 지도')
-  assert.equal(regionSeoCopy('ko', { province: '서울특별시' }).title, '서울특별시 화장실 위치 지도')
+  assert.equal(regionSeoCopy('ko', {}).title, '전국 지역별 공중화장실 지도')
+  assert.equal(regionSeoCopy('ko', { province: '서울특별시' }).title, '서울특별시 지역별 화장실 지도')
   const district = regionSeoCopy('ko', { province: '대전광역시', district: '유성구' })
-  assert.equal(district.title, '대전광역시 유성구 화장실 위치 지도')
+  assert.equal(district.title, '대전광역시 유성구 공중화장실 위치 지도')
   assert.match(district.description, /대전광역시 유성구 공중화장실 위치/)
 })
 

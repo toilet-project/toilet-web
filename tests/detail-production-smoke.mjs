@@ -127,6 +127,12 @@ try {
   const home = await fetch(origin)
   assert.equal(home.status, 200)
   const homeHtml = await home.text()
+  assert.ok(homeHtml.includes('<title>급똥 | 내 주변 화장실 찾기 · 전국 공중화장실 지도</title>'))
+  for (const [key, phrase] of [['name="description"', '거리순으로 최대 3곳'], ['property="og:description"', '갑자기 화장실이 급할 때']]) {
+    const values = [...homeHtml.matchAll(new RegExp('<meta ' + key + ' content="([^"]*)"', 'g'))]
+    assert.equal(values.length, 1, key)
+    assert.ok(values[0][1].includes(phrase) && [...values[0][1]].length <= 80, key)
+  }
   assert.match(homeHtml, /<h1[^>]*>내 주변 화장실 찾기<\/h1>/, 'home heading remains in server HTML')
   assert.doesNotMatch(homeHtml, /<form[^>]*action="\/map"|<input[^>]*name="q"/,
     'Enter before hydration or with no candidate must never submit a map navigation')
@@ -215,8 +221,8 @@ try {
   assert.match(html,/화장실 수/)
   if (!foreignUiEnabled) assert.doesNotMatch(html.split('</head>')[0],/hreflang="en"/i)
   const assertMetadata = (document, name) => {
-    const title = `${name} 위치 및 이용정보 | 충청남도 천안시 서북구 | 급똥`
-    const description = `충청남도 천안시 서북구에 위치한 ${name}의 위치, 개방시간과 시설 정보를 확인하세요. 주소: 충청남도 천안시 서북구 검증로 1. 지도에서 위치와 제공된 편의시설 정보를 살펴보고 방문을 준비하세요.`
+    const title = `${name} 위치·편의시설 | 충청남도 천안시 서북구 검증로 1 | 급똥`
+    const description = `${name} · 충청남도 천안시 서북구 검증로 1 · 비상벨 설치. 지도에서 위치와 이용 정보를 확인하세요.`
     assert.ok(document.includes(`<title>${title}</title>`))
     for (const [attribute,key,value] of [
       ['name','description',description], ['property','og:title',title],

@@ -12,7 +12,12 @@ test('every language has matching home title, description, social metadata and s
     const metadata = homeMetadata(locale)
     assert.equal(metadata.title.absolute, homeCopy[locale].title)
     assert.equal(metadata.openGraph.title, metadata.title.absolute)
-    assert.equal(metadata.twitter.description, metadata.description)
+    assert.equal(metadata.twitter.description, metadata.openGraph.description)
+    if (locale === 'ko') {
+      assert.match(metadata.description, /거리순으로 최대 3곳/)
+      assert.match(metadata.openGraph.description, /갑자기 화장실이 급할 때/)
+      for (const text of [metadata.description, metadata.openGraph.description]) assert.ok([...text].length <= 80)
+    } else assert.equal(metadata.openGraph.description, metadata.description)
     assert.ok(homeCopy[locale].heading && homeCopy[locale].intro && homeCopy[locale].regions)
     const data = homeStructuredData(locale)['@graph']
     assert.equal(data[0].description, metadata.description)
@@ -27,6 +32,10 @@ test('every province and district has distinct localized search copy within its 
       ...allDistricts().map(d => ({ province: regionName(getProvince(d.provinceCode), locale), district: regionName(d, locale) }))].map(names => regionSeoCopy(locale, names))
     assert.equal(copies.length, 273)
     assert.equal(new Set(copies.map(copy => copy.title)).size, copies.length)
+    if (locale === 'ko') {
+      assert.equal(new Set(copies.map(copy => copy.description)).size, copies.length)
+      assert.ok(copies.every(copy => [...copy.description].length <= 80))
+    }
     for (const copy of copies) assert.ok(copy.description.trim())
   }
 })
@@ -38,12 +47,43 @@ test('the complete Korean name snapshot yields descriptive metadata without muta
     const before = structuredClone(source)
     const result = facilityMetadataText(source, 'ko')
     assert.match(result.title, /화\s*장\s*실/u, id)
-    assert.match(result.description, /위치, 개방시간과 시설 정보/, id)
+    assert.match(result.description, /화\s*장\s*실/u, id)
+    assert.ok([...result.description].length <= 80)
     assert.doesNotMatch(result.description, /undefined|null/, id)
     assert.deepEqual(source, before)
     checked++
   }
   assert.ok(checked > 50_000)
+})
+
+test('facility snippets keep verified facts, omit stale hours and never truncate addresses mid-word', () => {
+  const source = { name: '시민회관', region: { sidoName: '모의시', sigunguName: '가구' }, roadAddress: '긴길'.repeat(50),
+    hasDiaperTable: 'Y', openTime: '24시간', normalizedOpeningHours: { status: 'CONFIRMED', sourceChanged: false,
+      open24h: true, openingPolicy: 'ALWAYS', holidayPolicy: 'CLOSED', schedules: [] } }
+  const copy = facilityMetadataText(source, 'ko')
+  assert.match(copy.title, /개방시간/)
+  assert.match(copy.description, /모의시 가구 · 24시간 운영 · 공휴일 휴무 · 기저귀 교환대 설치/)
+  assert.doesNotMatch(copy.description, /긴길/)
+  for (const fields of [{ sourceChanged: true }, { status: 'REVIEW_REQUIRED' }, { status: 'PARSED' }]) {
+    const uncertain = facilityMetadataText({ ...source, normalizedOpeningHours: { ...source.normalizedOpeningHours, ...fields } }, 'ko')
+    assert.doesNotMatch(uncertain.description, /24시간|공휴일/)
+  }
+  const long = facilityMetadataText({ ...source, name: '🏢'.repeat(80) }, 'ko')
+  assert.ok([...long.description].length <= 80)
+  assert.doesNotMatch(long.description, /\uFFFD/)
+})
+
+test('same-name facilities use complete addresses in their own language, without IDs or fallback translations', () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const title = n => facilityMetadataText({
+      name: '검증관', roadAddress: `검증로 ${n}`,
+      translations: { [locale]: { name: 'Example', roadAddress: `Test Rd ${n}` } },
+    }, locale).title
+    assert.notEqual(title(11), title(12))
+    assert.ok(title(11).includes(locale === 'ko' ? '검증로 11' : 'Test Rd 11'))
+  }
+  const noTranslation = { name: '검증관', roadAddress: '검증로 11', translations: { en: { name: 'Example', roadAddress: 'Test Rd 11' } } }
+  assert.doesNotMatch(facilityMetadataText(noTranslation, 'zh-TW').title, /검증로|Test Rd/u)
 })
 
 test('all facility languages keep translated visible names/addresses and one physical Place identity', () => {
