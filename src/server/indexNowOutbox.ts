@@ -1,4 +1,4 @@
-import { indexNowFailureInfo, indexNowUrls } from './indexNow.ts'
+import { indexNowExtendedEnabled, indexNowFailureInfo, indexNowUrls, isIndexNowStaticPath } from './indexNow.ts'
 import type { R2BucketLike } from './sharedToiletCache.ts'
 import { canCompactIndexNow, indexNowDigest, indexNowMetadata, recoveredIndexNow, skipSettledIndexNow, validLifecycle, IndexNowBudgetError } from './indexNowLifecycle.ts'
 import type { IndexNowLifecycle } from './indexNowLifecycle.ts'
@@ -6,10 +6,11 @@ import type { IndexNowLifecycle } from './indexNowLifecycle.ts'
 const PREFIX = 'indexnow/outbox/v1/'
 const LEASE_MS = 120_000
 const MAX_ATTEMPTS = 8
+const STORAGE_CONCURRENCY = 4
 type Job = IndexNowLifecycle & {
   schema: 1; paths: string[]; state: 'pending' | 'leased' | 'received' | 'blocked'
   attempts: number; dueAt: number; leaseUntil: number; status: number | null
-  pathsDigest?: string; pathCount?: number
+  pathsDigest?: string; pathCount?: number; extended?: true
 }
 export type IndexNowOutboxBucket = R2BucketLike & {
   list(options: { prefix: string; limit: number; cursor?: string; include?: string[] }): Promise<{
@@ -18,8 +19,31 @@ export type IndexNowOutboxBucket = R2BucketLike & {
 }
 type Receipt = { submitted: number; status: number | null }
 
-function canonicalPaths(paths: Iterable<string>) {
-  return indexNowUrls(paths).map(url => decodeURI(new URL(url).pathname)).sort()
+function canonicalPaths(paths: Iterable<string>, includeStatic = indexNowExtendedEnabled()) {
+  return indexNowUrls(paths, includeStatic).map(url => decodeURI(new URL(url).pathname)).sort()
+}
+
+// Finish all in-flight R2 operations before the dispatcher releases its global lease.
+// Keep listing order even when individual CAS writes finish out of order.
+async function storageWave<T, R>(items: readonly T[], visit: (item: T) => Promise<R>) {
+  const results = await Promise.allSettled(items.map(visit))
+  return results.map(result => {
+    if (result.status === 'rejected') throw result.reason
+    return result.value
+  })
+}
+
+async function settleClaims<T>(items: readonly T[], visit: (item: T) => Promise<void>) {
+  // A receipt covers the entire batch. Preserve successful writes even if another lease fails to settle.
+  let failure: { error: unknown } | undefined
+  for (let i = 0; i < items.length; i += STORAGE_CONCURRENCY) {
+    try {
+      await storageWave(items.slice(i, i + STORAGE_CONCURRENCY), visit)
+    } catch (error) {
+      failure ??= { error }
+    }
+  }
+  if (failure) throw failure.error
 }
 async function jobKey(eventId: string) {
   if (!eventId || eventId.length > 256) throw new Error('Invalid IndexNow event identity')
@@ -39,12 +63,13 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
     const job = await object.json<Job>()
     const compact = job?.state === 'received' && job.compactedAt !== undefined
     if (!job || job.schema !== 1 || !validLifecycle(job) || !Array.isArray(job.paths) || job.paths.length > 100
+      || job.extended !== undefined && job.extended !== true
       || job.compactedAt !== undefined && !compact
       || (compact ? job.paths.length !== 0 || !/^[a-f0-9]{64}$/.test(job.pathsDigest ?? '')
         || !Number.isSafeInteger(job.pathCount) || job.pathCount! < 1 || job.pathCount! > 100
         || job.settledAt === undefined : !job.paths.length || job.pathsDigest !== undefined || job.pathCount !== undefined)
       || job.paths.some(path => typeof path !== 'string')
-      || JSON.stringify(canonicalPaths(job.paths)) !== JSON.stringify(job.paths)
+      || JSON.stringify(canonicalPaths(job.paths, true)) !== JSON.stringify(job.paths)
       || !['pending', 'leased', 'received', 'blocked'].includes(job.state)
       || !Number.isSafeInteger(job.attempts) || job.attempts < 0 || job.attempts > MAX_ATTEMPTS
       || !Number.isSafeInteger(job.dueAt) || job.dueAt < 0
@@ -80,12 +105,14 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
       if (current.job.state !== 'blocked' || (current.job.recoveries ?? 0) >= 3) return { state: 'ineligible' }
       return { state: await save(key, recoveredIndexNow(current.job, now()), current.etag) ? 'recovered' : 'conflict' }
     },
-    async enqueue(eventId: string, input: Iterable<string>) {
+    async enqueue(eventId: string, input: Iterable<string>, extended = false) {
+      if (extended && !indexNowExtendedEnabled()) throw new Error('Extended IndexNow disabled')
       const paths = canonicalPaths(input)
       if (!paths.length) return { queued: false }
       if (paths.length > 100) throw new Error('IndexNow outbox job must be partitioned')
       const key = await jobKey(eventId)
       const stored = await save(key, { schema: 1, paths, state: 'pending', attempts: 0,
+        ...(extended ? { extended: true as const } : {}),
         dueAt: now(), leaseUntil: 0, status: null, createdAt: now(), updatedAt: now() })
       if (!stored) {
         const existing = await load(key)
@@ -97,7 +124,7 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
       return { queued: Boolean(stored) }
     },
     async drain(send: (paths: string[]) => Promise<Receipt>, options: {
-      enabled: boolean; cursor?: string; limit?: number; check: () => Promise<void>; proceed?: () => boolean; compactLimit?: number
+      enabled: boolean; cursor?: string; limit?: number; check: () => Promise<void>; proceed?: (reserveMs?: number) => boolean; compactLimit?: number
     }) {
       if (!options.enabled) return { received: 0, deferred: 0, blocked: 0, cursor: options.cursor }
       // Check shared cooldown before scanning storage or claiming any work.
@@ -108,29 +135,42 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
       const page = await bucket.list({ prefix: PREFIX, limit, cursor: options.cursor, include: ['customMetadata'] })
       const claimed: { key: string; job: Job; etag: string }[] = []
       let blocked = 0
-      let scanned = 0, compacted = 0, observedBlocked = 0
-      for (const { key, customMetadata } of page.objects.slice(0, limit)) {
-        if (options.proceed && !options.proceed()) break
-        scanned++
-        if (!/^indexnow\/outbox\/v1\/[a-f0-9]{64}\.json$/.test(key)) continue
-        if (skipSettledIndexNow(customMetadata, 'received', now())) continue
-        if (compacted >= compactLimit && customMetadata?.indexnow === '1' && customMetadata.state === 'received') continue
+      let scanned = 0, compacted = 0, observedBlocked = 0, compactionSlots = compactLimit
+      async function claim({ key, customMetadata }: typeof page.objects[number]) {
+        if (!/^indexnow\/outbox\/v1\/[a-f0-9]{64}\.json$/.test(key)) return
+        if (skipSettledIndexNow(customMetadata, 'received', now())) return
+        if (!compactionSlots && customMetadata?.indexnow === '1' && customMetadata.state === 'received') return
         const current = await load(key)
-        if (current?.job.state === 'received' && canCompactIndexNow(current.job, now()) && compacted < compactLimit) {
+        if (current?.job.state === 'received' && canCompactIndexNow(current.job, now()) && compactionSlots > 0) {
+          compactionSlots--
           if (await compact(key, current)) compacted++
-          continue
+          return
         }
         if (current?.job.state === 'blocked') observedBlocked++
         if (!current || ['received', 'blocked'].includes(current.job.state)
-          || current.job.dueAt > now() || current.job.leaseUntil > now()) continue
+          || current.job.dueAt > now() || current.job.leaseUntil > now()) return
+        if (!indexNowExtendedEnabled() && (current.job.extended || current.job.paths.some(isIndexNowStaticPath))) return
         if (current.job.attempts >= MAX_ATTEMPTS) {
           if (await save(key, { ...current.job, state: 'blocked', leaseUntil: 0, settledAt: now(), updatedAt: now() }, current.etag)) blocked++
-          continue
+          return
         }
         const job: Job = { ...current.job, state: 'leased', attempts: current.job.attempts + 1,
           leaseUntil: now() + LEASE_MS, updatedAt: now() }
         const lease = await save(key, job, current.etag)
-        if (lease) claimed.push({ key, job, etag: lease.etag })
+        if (lease) return { key, job, etag: lease.etag }
+      }
+      let slowestWaveMs = 0
+      while (scanned < Math.min(page.objects.length, limit)) {
+        // Prefer sending a smaller batch over running out of time while acquiring more leases.
+        const reserve = claimed.length ? slowestWaveMs + 1_000 : 0
+        if (options.proceed && !options.proceed(reserve)) break
+        const wave = page.objects.slice(scanned, Math.min(limit, scanned + STORAGE_CONCURRENCY))
+        const start = now()
+        for (const item of await storageWave(wave, claim)) {
+          if (item) claimed.push(item)
+        }
+        scanned += wave.length
+        slowestWaveMs = Math.max(slowestWaveMs, now() - start)
       }
       // Resume a partially read page instead of skipping its unclaimed tail.
       const cursor = scanned < page.objects.length ? options.cursor : page.truncated ? page.cursor : undefined
@@ -150,7 +190,7 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
         const permanent = failure.reason === 'http' && failure.status !== null
           && failure.status >= 400 && failure.status < 500 && failure.status !== 429
         let deferred = 0
-        for (const item of claimed) {
+        await settleClaims(claimed, async item => {
           // A shared cooldown check made no remote attempt; do not exhaust work merely by polling.
           const attempts = ['rate_limit', 'budget'].includes(failure.reason) ? item.job.attempts - 1 : item.job.attempts
           const exhausted = attempts >= MAX_ATTEMPTS
@@ -162,15 +202,15 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
           if (await save(item.key, job, item.etag)) {
             if (job.state === 'blocked') blocked++; else deferred++
           }
-        }
+        })
         return { received: 0, deferred, blocked, cursor, scanned, compacted, attempted: claimed.length, observedBlocked }
       }
       let received = 0
       // Do not catch receipt-persistence failures as remote failures: leave the lease recoverable.
-      for (const item of claimed) {
+      await settleClaims(claimed, async item => {
         if (await save(item.key, { ...item.job, state: 'received', leaseUntil: 0,
           status: receipt.status, settledAt: now(), updatedAt: now() }, item.etag)) received++
-      }
+      })
       // 202 means receipt/key-validation pending, never successful crawl or indexation.
       return { received, deferred: 0, blocked, cursor, scanned, compacted, attempted: claimed.length, observedBlocked }
     },

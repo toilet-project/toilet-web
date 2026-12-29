@@ -21,7 +21,7 @@ type RecordValue = IndexNowLifecycle & {
   attempts: number; dueAt: number; leaseUntil: number; paths?: string[]
 }
 function publicPaths(paths: string[]) {
-  return indexNowUrls(paths).map(url => decodeURI(new URL(url).pathname)).sort()
+  return indexNowUrls(paths, false).map(url => decodeURI(new URL(url).pathname)).sort()
 }
 function validPaths(value: unknown): value is string[] {
   return Array.isArray(value) && value.length <= 100 && value.every(path => typeof path === 'string')

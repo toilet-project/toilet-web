@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, type MouseEvent } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { usePathname } from 'next/navigation'
 import type { Locale } from '../../i18n/locale'
 import { SUPPORTED_LOCALES } from '../../i18n/locale'
@@ -18,6 +18,33 @@ import { RegionAtlas } from './RegionAtlas'
 import { DistrictMapData } from './DistrictMapData'
 import type { DistrictDirectoryData } from './DistrictDirectory'
 import { regionText } from './regionText'
+import { shareText } from '../../i18n/share'
+
+function RegionLink({ url, locale }: { url: string; locale: Locale }) {
+  const text = shareText[locale]
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 2400)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+    } catch {
+      // Embedded browsers may disallow clipboard access. Offer a selectable URL.
+      window.prompt(text.copy, url)
+    }
+  }
+  return <button type="button" className="region-link" onClick={copyLink} aria-label={text.copy} title={text.copy}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d={copied ? 'M4 12l5 5L20 6' : 'M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2'} />
+    </svg>
+    <span>{text.copy}</span>
+    <span role="status">{copied && text.copied}</span>
+  </button>
+}
 
 export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode, directory }: {
   initialLocale: Locale; initialHref: string; initialDistrictCode?: string; directory?: DistrictDirectoryData
@@ -72,12 +99,17 @@ export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode
     }
     for (const [key, value] of [['og:title', browserTitle], ['og:description', description], ['og:url', pageUrl]])
       document.querySelector(`meta[property="${key}"]`)?.setAttribute('content', value)
+    for (const [key, value] of [['twitter:title', browserTitle], ['twitter:description', description]])
+      document.querySelector(`meta[name="${key}"]`)?.setAttribute('content', value)
   }, [title, description, pageUrl, locale, province?.code, district?.code])
   const sourceNote = <details className="region-source"><summary>{r.source}<span aria-hidden="true">ⓘ</span></summary><p><a href="https://github.com/DevMinGeonPark/mapcn-kr">SGIS · 행정안전부 / vuski/admdongkor / mapcn-kr</a> (CC BY 4.0).<br />{new Date(regionSnapshot.generatedAt).toLocaleDateString(locale)} · {regionSnapshot.unassigned.toLocaleString(locale)} {r.outsideBoundary}.</p></details>
   return <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(structured) }} />
     <main onClickCapture={navigate} className={`region-main${!province ? ' is-national' : ''}`}>
-      <nav className="region-breadcrumbs" aria-label="Breadcrumb">{breadcrumbs.map((item, index) => <span key={item.path}>{index > 0 && <span aria-hidden="true"> / </span>}{index === breadcrumbs.length - 1 ? <span aria-current="page">{item.name}</span> : <Link href={item.path} prefetch={false}>{item.name}</Link>}</span>)}</nav>
+      <div className="region-tools">
+        <nav className="region-breadcrumbs" aria-label="Breadcrumb">{breadcrumbs.map((item, index) => <span key={item.path}>{index > 0 && <span aria-hidden="true"> / </span>}{index === breadcrumbs.length - 1 ? <span aria-current="page">{item.name}</span> : <Link href={item.path} prefetch={false}>{item.name}</Link>}</span>)}</nav>
+        <RegionLink key={pageUrl} url={pageUrl} locale={locale} />
+      </div>
       <div className="region-hero">
         <div className="region-hero-copy"><span className="region-eyebrow">{r.explore}</span>
           <div className="region-hero-heading"><h1>{title}</h1><span className="region-hero-count">{r.totalCount.replace('{count}', count)}</span></div>

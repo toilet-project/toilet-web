@@ -30,7 +30,16 @@ Yahoo Japan, DuckDuckGo, Ecosia는 별도 사이트 등록보다 Google/Bing 색
 - 요청하지 않은 배치는 `skipped`, HTTP 202는 키 검증 대기, HTTP 200은 접수 성공으로 구분한다. 성공·실패에 전체 알림 처리 시간을 남기며 어느 결과도 실제 검색 색인 완료를 의미하지 않는다.
 - 키는 인증 비밀이 아니라 도메인 소유 확인용 공개 값이며 루트 정적 파일로 제공한다.
 
-지역 외 일반 페이지(홈·정책 등)의 콘텐츠 변경 이벤트는 연결되지 않았다. 캐시 무효화나 배포 자체를 이 페이지들의 변경 증거로 취급하지 않는다. 진단·제한된 지역 알림·429 대기 보완은 [PR #340](https://github.com/toilet-project/toilet-web/pull/340), 영속 재전송의 운영 전환과 미완료 범위는 [WBS #321](https://github.com/toilet-project/toilet-web/issues/321)에서 추적한다.
+진단·제한된 지역 알림·429 대기 보완은 [PR #340](https://github.com/toilet-project/toilet-web/pull/340), 영속 재전송과 확장 범위의 운영 전환은 [WBS #321](https://github.com/toilet-project/toilet-web/issues/321)에서 추적한다.
+
+### 공개 본문 변경 비교 · 운영 전용
+
+- 2026년 12월 29일 승인에 따라 운영 설정에만 `INDEXNOW_EXTENDED_CHANGES_ENABLED=true`를 추가했다. 기존 `SITE_INDEXABLE`, `INDEXNOW_ENABLED`, `INDEXNOW_OUTBOX_ENABLED`도 모두 켜져야 동작한다. 프리뷰에는 예약과 발송을 허용하지 않는다. 확장 옵션을 끄면 남은 확장 작업도 전송을 보류한다.
+- 릴리스 검증은 확장 설정과 매니페스트의 `features.indexNow.extendedChanges`가 일치하는지 확인한다. 이전 배포본처럼 양쪽에 모두 설정이 없으면 미활성 상태로 검증할 수 있다. 배포 후 실제 동작과 자연 접수는 [WBS #321](https://github.com/toilet-project/toilet-web/issues/321)에서 확인한다.
+- 한국어 홈과 정책 3개, 6개 언어의 전국·시도 페이지 등 총 106개 경로의 공개 본문 입력을 비교한다. 문구나 지역 자료를 바꾸면 `node scripts/indexnow-content.mjs`로 기준 파일을 다시 만들고 `node scripts/indexnow-content.mjs --check`로 검증한다. 새 본문 구성을 추가하면 생성기의 비교 항목도 갱신한다. 배포 ID, 메타데이터만의 수정, 개인화 정보, 캐시 갱신은 변경 근거에서 제외한다.
+- R2의 `indexnow/changes/v1/`에 공개 페이지 경로별 해시와 대기 지역 코드만 저장한다. 비교할 이전 자료가 없으면 첫 관측값만 저장한다. 시군구는 기존 캐시가 없어도 저장한 해시가 있으면 비교한다. 비공개·삭제 시설의 과거 주소를 추정하지 않는다.
+- 4개 초과 지역 변경은 대상 코드를 합치고 범위가 불명확하면 전국을 점검한다. 초기 기준 수집도 전국 256곳을 대상으로 한다. 기존 전송 후 시간이 남을 때 회당 최대 2곳씩 조회하므로 최소 128회가 필요하다. 실패한 지역은 뒤로 보내고 재시도한다. 추가 R2 읽기·쓰기와 원본 조회 비용이 발생할 수 있다.
+- 실제 차이가 확인된 경로만 100개씩 나누어 발송 대기열에 기록한 뒤 기준값을 교체한다. 최초 수집 전 변동, 변경 이전에 공개됐다는 근거가 없는 시설 경로는 검출하지 못한다. 운영 활성화와 실제 접수 확인은 별도 단계다.
 
 ## 영속 재전송 · 제한 범위 운영 전환
 
@@ -110,7 +119,7 @@ node scripts/indexnow-operations.mjs --target preview --action recover --key <�
 
 1. [PR #340](https://github.com/toilet-project/toilet-web/pull/340)의 진단과 제한된 지역 알림은 사용자 승인 후 운영에 반영했다. 429 보완도 CI·실데이터 프리뷰·운영 검증 결과를 PR에 남긴다. 미리보기의 IndexNow 전송·검색 노출 차단은 유지한다.
 2. 요청 제한 해제 후 자연 이벤트에서 자동 접수 성공과 Bing 반영을 확인한다. 직접 제출 200이나 이미 전달된 이벤트 재현으로 이 단계를 대체하지 않는다.
-3. [WBS #321](https://github.com/toilet-project/toilet-web/issues/321)에 남은 변경 전 캐시 부재·넓은 범위·영속 재시도·일반 페이지 변경 감지를 진행한다. 미구현 범위는 완료로 표시하지 않는다.
+3. [WBS #321](https://github.com/toilet-project/toilet-web/issues/321)에서 영속 재시도와 공개 본문 변경 비교의 운영 승인, 초기 기준 수집, 실제 접수를 구분해 확인한다.
 4. 장기 발견·크롤링·Insights 및 하위 사이트맵 처리 관측은 [11월 운영 점검 #117](https://github.com/toilet-project/docs/issues/117)에서 이어간다.
 
 ## 운영 전환과 되돌리기

@@ -3,6 +3,8 @@ import test from 'node:test'
 import { createIndexNowOutbox } from '../src/server/indexNowOutbox.ts'
 import { IndexNowSubmissionError } from '../src/server/indexNow.ts'
 import { IndexNowRateLimitError } from '../src/server/indexNowRateLimit.ts'
+import { dispatchIndexNow } from '../src/server/indexNowDispatcher.ts'
+import { indexNowMemory } from './fixtures/indexnow-memory.mjs'
 
 const path = '/en/regions/seoul-11/jongno-gu-11110'
 function fixture() {
@@ -32,6 +34,83 @@ function fixture() {
 }
 const options = { enabled: true, check: async () => {} }
 const accepted = async paths => ({ submitted: paths.length, status: 200 })
+
+// Concurrent requests share one simulated round trip. No network or wall-clock timers.
+async function delayedOutbox(ms) {
+  const f = indexNowMemory(), queue = createIndexNowOutbox(f.bucket, f.now)
+  for (let i = 0; i < 10; i++) await queue.enqueue('batch-' + i, [path])
+  const peaks = { get: 0, leased: 0, pending: 0, received: 0 }
+  let inflight = 0
+  for (const operation of ['get', 'put']) {
+    const original = f.bucket[operation]
+    f.bucket[operation] = async (key, ...args) => {
+      if (!key.startsWith('indexnow/outbox/')) return original(key, ...args)
+      const state = operation === 'get' ? operation : JSON.parse(args[0]).state
+      if (inflight === 0) f.advance(ms)
+      peaks[state] = Math.max(peaks[state], ++inflight)
+      await Promise.resolve()
+      inflight--
+      return original(key, ...args)
+    }
+  }
+  return { ...f, peaks, run: send => dispatchIndexNow({ ...options, bucket: f.bucket, now: f.now, send,
+    resolve: async () => { throw new Error('no intents') } }) }
+}
+
+test('ten slow claims fit the dispatch deadline without multiplying submissions or unbounded R2 work', async () => {
+  const f = await delayedOutbox(800), start = f.now(), calls = []
+  const result = await f.run(async paths => {
+    calls.push({ elapsed: f.now() - start, paths })
+    return accepted(paths)
+  })
+  // Ten serial GET + PUT pairs would take 16s before the 15s send cutoff.
+  assert.deepEqual(calls, [{ elapsed: 4800, paths: [path] }])
+  assert.deepEqual(f.peaks, { get: 4, leased: 4, pending: 0, received: 4 })
+  assert.equal(f.now() - start, 7200)
+  assert.equal(result.received, 10)
+  assert.equal(result.outboxBudgetLimited, false)
+})
+
+test('a slow first wave sends the ready jobs first, then resumes the untouched tail', async () => {
+  const f = await delayedOutbox(4_000), result = await f.run(accepted)
+  assert.equal(result.outboxBudgetLimited, true)
+  assert.equal(result.received, 4)
+  assert.equal(result.outboxScanned, 4)
+  assert.equal(f.records('indexnow/outbox/').filter(job => job.state === 'pending' && job.attempts === 0).length, 6)
+  f.advance(600_000)
+  assert.equal((await f.run(accepted)).received, 4)
+  f.advance(600_000)
+  assert.equal((await f.run(accepted)).received, 2)
+  assert.ok(f.records('indexnow/outbox/').every(job => job.attempts === 1 && job.state === 'received'))
+})
+
+test('a timeout during a wave prevents sending and returns only owned leases without spending attempts', async () => {
+  const f = await delayedOutbox(8_000)
+  let calls = 0
+  const result = await f.run(async paths => { calls++; return accepted(paths) })
+  assert.equal(calls, 0)
+  assert.equal(result.deferred, 4)
+  assert.equal(f.peaks.pending, 4)
+  assert.ok(f.records('indexnow/outbox/').every(job => job.state === 'pending' && job.attempts === 0))
+})
+
+test('a failed receipt waits for sibling writes before releasing the dispatcher lease', async () => {
+  const f = await delayedOutbox(0), put = f.bucket.put
+  let saving = 0, settled = 0
+  f.bucket.put = async (key, body, opts) => {
+    if (JSON.parse(body).state === 'received') {
+      if (++saving === 1) throw new Error('write failed')
+      await new Promise(resolve => setImmediate(resolve))
+      settled++
+    }
+    if (key.startsWith('indexnow/control/') && JSON.parse(body).leaseUntil === 0) assert.equal(settled, 9)
+    return put(key, body, opts)
+  }
+  await assert.rejects(f.run(accepted), /write failed/)
+  assert.equal(settled, 9)
+  assert.equal(f.records('indexnow/outbox/').filter(job => job.state === 'received').length, 9)
+  assert.equal(f.records('indexnow/outbox/').filter(job => job.state === 'leased').length, 1)
+})
 
 test('enqueue filters private and numeric paths, deduplicates and never touches visitor cache keys', async () => {
   const f = fixture(), queue = createIndexNowOutbox(f.bucket, f.now)
