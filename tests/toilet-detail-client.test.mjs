@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { registerHooks } from 'node:module'
+import { createDetailFallback } from '../src/lib/detailFallback.ts'
 
 // Resolve the extensionless TypeScript imports used by the browser bundle.
 const hooks = registerHooks({
@@ -17,6 +18,35 @@ const fixtureBase = 'https://preview.geupddong.com/__review-verification'
 process.env.NEXT_PUBLIC_API_BASE_URL = fixtureBase
 const { fetchToiletDetail } = await import('../src/api/toilets.ts')
 hooks.deregister()
+
+test('a fast route skips the public API and a failing slow route leaves one explicit retry', async t => {
+  process.env.NEXT_PUBLIC_REVIEW_API_ENABLED = 'false'
+  t.mock.timers.enable({apis:['setTimeout', 'Date'], now:0})
+  const fallback = createDetailFallback(Date.now)
+  let unavailable = true
+  const requests = t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/api/public/toilets/23')
+    return unavailable
+      ? new Response(null, {status:503})
+      : Response.json({id:23, name:'재시도'})
+  })
+  fallback.schedule(17, false, () => fetchToiletDetail(17))
+  t.mock.timers.tick(60)
+  assert.equal(fallback.routeChanged(17), true)
+  t.mock.timers.tick(1000)
+  assert.equal(requests.mock.callCount(), 0)
+  let result
+  const fetchCard = () => { result = fetchToiletDetail(23) }
+  fallback.schedule(23, false, fetchCard)
+  t.mock.timers.tick(180)
+  await assert.rejects(result, /503/)
+  assert.equal(requests.mock.callCount(), 1)
+  unavailable = false
+  fallback.schedule(23, true, fetchCard)
+  assert.equal(requests.mock.callCount(), 2)
+  assert.equal((await result).id, 23)
+  assert.equal(fallback.routeChanged(23), false)
+})
 
 test('map details use the public cache route, preserve translations and omit visitor credentials', async t => {
   process.env.NEXT_PUBLIC_REVIEW_API_ENABLED = 'false'

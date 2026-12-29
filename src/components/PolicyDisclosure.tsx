@@ -77,7 +77,7 @@ export function PolicyDisclosure({ title, meta, contentPath, version, selection 
     </div>
     {open && <div id={id} className="policy-disclosure-content" role="region" aria-label={title} lang={locale}>
       {translated && <p className="policy-translation-note">{t('policy.englishNote')} <a href={koreanPolicySourcePath(contentPath, locale)} target="_blank" rel="noreferrer">{t('policy.viewOriginal')}</a></p>}
-      {content ? <div lang={translated ? locale : 'ko'}>{content}</div> : error ? <p role="alert">{t('policy.error')} <button type="button" onClick={() => { setErrorPath(null); setAttempt(value => value + 1) }}>{t('common.retry')}</button></p> : <p role="status">{t('policy.loading')}</p>}
+      {content ? <div lang={translated ? locale : 'ko'}>{content}</div> : error ? <p role="alert">{t('policy.error')} <button type="button" onClick={() => { setErrorPath(null); setAttempt(value => value + 1) }}>{t('common.retry')}</button></p> : <p role="status" className="policy-line-placeholder"><span className="sr-only">{t('policy.loading')}</span></p>}
     </div>}
   </div>
 }

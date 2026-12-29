@@ -1,39 +1,51 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useLocale, useMessages } from '../i18n/context'
 import { toiletTypeLabel } from '../i18n/facilityLabels'
-import { createApiUrl } from '../config/api'
-import { createReviewApi, type ReviewSummary } from '../lib/reviewApi'
-import { createListReviewCache } from '../lib/listReviewCache'
+import { publicReviewSummaries } from '../api/publicReviewSummaries'
+import type { ListReviewSummary } from '../lib/reviewApi'
 import { PUBLIC_REVIEW_API_ENABLED } from '../lib/publicReviewPrefetch'
 
-const api = createReviewApi({ url: createApiUrl, read: url => fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10_000) }) })
-const summaries = createListReviewCache(id => api.summary(id))
-
-export function ToiletListItem({ id, name, type, count, distance, active, onSelect, distanceBelow = false }: {
+export function ToiletListItem({ id, name, type, count, distance, active, onSelect, distanceBelow = false, disabled = false, onApproach }: {
   id: number; name: string; type?: string; count: number; distance: string; active: boolean; onSelect: () => void; distanceBelow?: boolean
+  disabled?: boolean
+  onApproach?: () => void
 }) {
   const t = useMessages(), locale = useLocale(), root = useRef<HTMLButtonElement>(null)
-  const [summary, setSummary] = useState<{ id: number; value: ReviewSummary } | null>(null)
+  const [summary, setSummary] = useState<{ id: number; value: ListReviewSummary } | null>(null)
+  const requestRefresh = useEffectEvent(() => onApproach?.())
+  const deferred = Boolean(onApproach)
   useEffect(() => {
-    if (!PUBLIC_REVIEW_API_ENABLED || count > 1 || id <= 0 || !root.current) return
-    let current = true, visible = false, timer: ReturnType<typeof setTimeout> | undefined
+    if (!root.current || typeof IntersectionObserver === 'undefined') return
+    if (deferred) {
+      const observer = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting) { observer.disconnect(); requestRefresh() }
+      }, { root: root.current.closest('.desktop-area-list-content, .mobile-area-list-content'), rootMargin: '160px 0px' })
+      observer.observe(root.current)
+      return () => observer.disconnect()
+    }
+    if (disabled || !PUBLIC_REVIEW_API_ENABLED || count > 1 || id <= 0) return
+    let active = true, timer: ReturnType<typeof setTimeout> | undefined, unsubscribe: (() => void) | undefined
     const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting
+      if (!active) return
       clearTimeout(timer)
+      unsubscribe?.()
+      unsubscribe = undefined
       // Scrolling past a row must not fetch its review summary.
-      if (visible) timer = setTimeout(() => {
-        void summaries.get(id).then(value => { if (current && visible) setSummary({ id, value }) }).catch(() => undefined)
+      if (entry.isIntersecting) timer = setTimeout(() => {
+        unsubscribe = publicReviewSummaries.watch(id, (value, pending) => {
+          if (!pending) setSummary(value && { id, value })
+        })
       }, 180)
     })
     observer.observe(root.current)
-    return () => { current = false; observer.disconnect(); clearTimeout(timer) }
-  }, [id, count])
+    return () => { active = false; observer.disconnect(); clearTimeout(timer); unsubscribe?.() }
+  }, [id, count, disabled, deferred])
   const review = summary?.id === id && count === 1 ? summary.value : null
   const rating = review?.averageRating ?? review?.rating
   const tone = type?.includes('개방') ? 'is-open' : type?.includes('제보') ? 'is-reported' : 'is-public'
-  return <button ref={root} type="button" className={`toilet-list-item${active ? ' is-selected' : ''}`} onClick={onSelect} aria-pressed={active}>
+  return <button ref={root} type="button" className={`toilet-list-item${active ? ' is-selected' : ''}`} disabled={disabled} onClick={onSelect} aria-pressed={active}>
     <span className="toilet-list-item-heading"><strong>{name || t('map.unnamed')}</strong>{!distanceBelow && <span className="toilet-list-distance" aria-label={`${t('map.distance')} ${distance}`}>{distance}</span>}</span>
     <span className="toilet-list-item-meta">
       <span className={`toilet-list-type ${tone}`}>{toiletTypeLabel(type || '공중화장실', locale)}</span>

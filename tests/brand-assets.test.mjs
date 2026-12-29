@@ -59,8 +59,11 @@ test('PWA and Apple icons are opaque PNGs, with distinct maskable safe-area artw
   const manifest = JSON.parse(await read('public/site.webmanifest'))
   assert.equal(manifest.name, '급똥 | 내 주변 공중화장실 찾기')
   assert.equal(manifest.short_name, '급똥')
-  assert.equal(manifest.start_url, '/')
-  assert.match(BRAND_MANIFEST_URL, /\?v=hangul-point-v1$/)
+  assert.equal(manifest.id, '/')
+  assert.equal(manifest.scope, '/')
+  assert.equal(manifest.start_url, '/map')
+  assert.deepEqual(manifest.shortcuts, [{ name: '화장실 지도', url: '/map', icons: [manifest.icons[0]] }])
+  assert.match(BRAND_MANIFEST_URL, /\?v=hangul-point-v1-map$/)
   assert.deepEqual(manifest.icons.map(icon => icon.purpose), ['any', 'any', 'maskable'])
   for (const icon of [...manifest.icons, { src: `${BRAND_ASSET_BASE}/apple-touch-icon.png`, sizes: '180x180' }]) {
     assert.ok(icon.src.startsWith(`${BRAND_ASSET_BASE}/`))

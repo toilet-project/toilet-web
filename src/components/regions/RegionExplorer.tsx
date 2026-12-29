@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, type ReactNode, type MouseEvent } from 'react'
+import { useEffect, type MouseEvent } from 'react'
 import { usePathname } from 'next/navigation'
 import type { Locale } from '../../i18n/locale'
 import { SUPPORTED_LOCALES } from '../../i18n/locale'
@@ -16,10 +16,11 @@ import outlineAssets from '../../../data/regions/outline-assets.json' with { typ
 import { RegionPicker } from './RegionPicker'
 import { RegionAtlas } from './RegionAtlas'
 import { DistrictMapData } from './DistrictMapData'
+import type { DistrictDirectoryData } from './DistrictDirectory'
 import { regionText } from './regionText'
 
 export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode, directory }: {
-  initialLocale: Locale; initialHref: string; initialDistrictCode?: string; directory?: ReactNode
+  initialLocale: Locale; initialHref: string; initialDistrictCode?: string; directory?: DistrictDirectoryData
 }) {
   const locale = useLocale(), pathname = usePathname()
   const target = regionNavigationTarget(pathname ?? initialHref) ?? regionNavigationTarget(initialHref)!
@@ -30,6 +31,8 @@ export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
     if (!anchor || anchor.getAttribute('target') && anchor.getAttribute('target') !== '_self' || anchor.hasAttribute('download')) return
+    // A failed marker request needs the district's server-rendered directory.
+    if (anchor.hasAttribute('data-server-directory')) return
     // The atlas owns its drag-versus-tap guard. Let its SVG handler run before
     // navigating, otherwise releasing a drag over a region follows its link.
     if (anchor.closest('svg.region-atlas')) return

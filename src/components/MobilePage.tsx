@@ -1,5 +1,6 @@
 import { useProfilePhoto } from '../lib/useProfilePhoto'
 import { OwnPhoto, PhotoActions, PhotoVisibilityPreference } from './ProfilePhoto'
+import { RankingVisibilityPreference } from './RankingVisibility'
 import { PROFILE_PHOTO_ENABLED } from '../lib/profilePhoto'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AuthExpiredError, startSocialLogin, updateNickname, type AuthProfile } from '../api/auth'
@@ -21,6 +22,8 @@ import { MobileAchievements } from './growth/MobileAchievements'
 import { MobileExperienceHistory } from './growth/MobileExperienceHistory'
 import { achievementText } from '../i18n/achievementText'
 import { HeaderIcon } from './HeaderIcon'
+import { AccountPanelLoading } from './AccountSkeleton'
+import { MobileProfileLoading } from './MobileAccountLoading'
 
 import { Icon, type MobileTab, type MobileAccountView } from './MobileNavigation'
 
@@ -78,6 +81,8 @@ function ProfileCard({ profile, onProfile, onSessionExpired, onHistory }: { prof
     {editing && <form className="mobile-profile-form" onSubmit={event => void submit(event)}>
       <label htmlFor="mobile-nickname">{t('account.nickname')}</label><input id="mobile-nickname" value={nickname} onChange={event => setNickname(event.target.value)} minLength={2} maxLength={30} required autoComplete="nickname" />
       <small>{t('account.nicknameHelp')}</small>
+      {growthEligible && <RankingVisibilityPreference key={profile.userId}
+        viewer={profile} nicknameChanged={nickname.trim() !== (profile.displayName ?? '').trim()} onExpired={onSessionExpired} />}
       {PROFILE_PHOTO_ENABLED && (photo.error ? <div role="status">{photo.error}<button type="button" onClick={photo.retry}>{t('common.retry')}</button></div> : photo.state ? <PhotoVisibilityPreference state={photo.state} onSaved={savePhoto} onExpired={onSessionExpired} /> : <p role="status">{t('account.photoLoading')}</p>)}
       <div><button type="button" disabled={saving} onClick={() => setEditing(false)}>{t('common.cancel')}</button><button type="submit" disabled={saving || nickname.trim().length < 2}>{saving ? t('common.saving') : t('common.save')}</button></div>
     </form>}
@@ -102,13 +107,15 @@ export function MobilePage({ tab, profile, loading, unread, onProfile, onReports
   const page = useRef<HTMLElement>(null)
   useLayoutEffect(() => { if (page.current) page.current.scrollTop = 0 }, [tab, accountView])
   const historyPage = tab === 'account' && accountView !== 'home'
+  const view = tab === 'notifications' ? tab : accountView
   return <section ref={page} className={`mobile-page${tab === 'account' ? ' account-controls' : ''}${historyPage ? ' is-history-page' : ''}${tab === 'account' && accountView === 'achievements' ? ' is-achievements-page' : ''}${tab === 'account' && accountView === 'experience' ? ' is-experience-page' : ''}`} aria-label={t(tab === 'account' ? 'nav.account' : 'nav.notifications')}>
-    {loading ? <p className="mobile-page-loading" role="status">{t('common.loading')}</p> : !profile ? <LoginLanding onLogin={provider => { beforeLogin(tab); startSocialLogin(provider) }} />
+    {loading ? (view === 'home' ? <MobileProfileLoading /> : <AccountPanelLoading view={view} />)
+      : !profile ? <LoginLanding onLogin={provider => { beforeLogin(tab); startSocialLogin(provider) }} />
       : tab === 'account' && accountView === 'reports' ? <MyReportsPanel key={`account-reports-${profile.userId}-${focusedReportId ?? 'list'}`} embedded onSessionExpired={onSessionExpired} initialExpandedId={focusedReportId} onClose={onBackAccount} onBack={onBackAccount} />
       : tab === 'account' && accountView === 'likes' && LIKES_ENABLED ? <LikedToiletsPanel key={profile.userId} owner={profile.userId} onClose={onBackAccount} onSessionExpired={onSessionExpired} onOpenToilet={onOpenLikedToilet} />
       : tab === 'account' && accountView === 'achievements' ? <MobileAchievements key={profile.userId} profile={profile} onBack={onBackAccount} onSessionExpired={onSessionExpired} />
       : tab === 'account' && accountView === 'experience' ? <MobileExperienceHistory key={profile.userId} profile={profile} onBack={onBackAccount} onSessionExpired={onSessionExpired} />
-      : tab === 'account' && accountView === 'reviews' && onReviews ? reviewPage
+      : tab === 'account' && accountView === 'reviews' && onReviews ? reviewPage ?? <AccountPanelLoading view="reviews" />
       : tab === 'account' && accountView === 'settings' ? <AccountDialog key={profile.userId} embedded profile={profile} onClose={onBackAccount} onWithdrawn={onWithdrawn} />
       : tab === 'account' ? <>
       <header className="mobile-page-heading"><h1>{t('nav.account')}</h1></header>

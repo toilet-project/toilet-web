@@ -40,10 +40,15 @@ await sharp(Buffer.from(social)).removeAlpha().png().toFile(fileURLToPath(new UR
 await copyFile(new URL('og-image.png', output), new URL('public/og-image.png', root))
 
 const manifest = JSON.parse(await readFile(new URL('public/site.webmanifest', root), 'utf8'))
+// Keep the existing install identity when the public homepage moves off the map.
+manifest.id = '/'
+manifest.scope = '/'
+manifest.start_url = '/map'
 manifest.icons = [
   ...[192, 512].map(size => ({ src: `${BRAND_ASSET_BASE}/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any' })),
   { src: `${BRAND_ASSET_BASE}/icon-maskable-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
 ]
+manifest.shortcuts = [{ name: '화장실 지도', url: manifest.start_url, icons: [manifest.icons[0]] }]
 await writeFile(new URL('public/site.webmanifest', root), `${JSON.stringify(manifest, null, 2)}\n`)
 const sources = Object.fromEntries(await Promise.all(['symbol-green.svg', 'lockup-ko.svg', 'app-icon-square.svg', 'favicon-micro.svg'].map(async name => [name, createHash('sha256').update(await readFile(new URL(name, source))).digest('hex')])))
 await writeFile(new URL('provenance.json', output), `${JSON.stringify({ brand: 'Hangul Point', version: '1.0.0', selected: 'C / HANGUL POINT: paired ㄷ, lower circle, right location point', sourceDirectory: 'assets/brand/hangul-point-v1', sources }, null, 2)}\n`)

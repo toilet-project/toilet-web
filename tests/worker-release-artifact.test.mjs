@@ -8,9 +8,73 @@ import { tmpdir } from 'node:os'
 import { join, dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { indexNowReleaseFeature } from '../scripts/worker-release-policy.mjs'
+import { verifyVersionAsset } from '../scripts/worker-version-asset.mjs'
+import { verifyMapDocument, writeMapDocument } from '../scripts/worker-map-document.mjs'
+import { GET } from '../src/app/version.json/route.ts'
 
 const execute = promisify(execFile), digest = value => createHash('sha256').update(value).digest('hex')
 const verifier = fileURLToPath(new URL('../scripts/verify-worker-release.mjs', import.meta.url))
+const writer = fileURLToPath(new URL('../scripts/write-worker-release-manifest.mjs', import.meta.url))
+const assetHeaders = await readFile(new URL('../public/_headers', import.meta.url), 'utf8')
+const mapHtml = version => `<!DOCTYPE html><html data-dpl-id="${version}"><meta name="robots" content="noindex, nofollow"/><div class="map-startup-status"></div></html>`
+const mapCache = version => JSON.stringify({ type: 'app', meta: { headers: { 'x-nextjs-prerender': '1' } }, html: mapHtml(version) })
+
+async function homeFixtures(cache, version, indexable) {
+  const expected = {}
+  for (const locale of ['ko', 'en', 'ja', 'zh-CN', 'zh-TW', 'zh-HK']) {
+    const name = locale === 'ko' ? 'index' : locale.toLowerCase()
+    const robots = indexable && locale === 'ko' ? 'index, follow' : 'noindex, nofollow'
+    const canonical = 'https://geupddong.com' + (locale === 'ko' ? '' : '/' + name)
+    const html = '<!DOCTYPE html><html data-dpl-id="' + version + '" lang="' + locale + '"><head>' +
+      '<meta name="robots" content="' + robots + '"/><link rel="canonical" href="' + canonical + '"/></head>' +
+      '<body><script>throw Error("never execute")</script><div id="home-nearest"></div>' +
+      '<div id="home-popular"></div><div id="home-ranking"></div></body></html>'
+    expected[name + '.txt'] = html
+    await writeFile(join(cache, name + '.cache'), JSON.stringify({
+      type: 'app', meta: { headers: { 'x-nextjs-prerender': '1' } }, html,
+    }))
+  }
+  return expected
+}
+
+test('only direct map HTML hints at the current, unambiguous App import without executing or duplicating assets', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'map-preload-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const version = 'app-preview', assets = join(root, '.open-next/assets')
+  const cache = join(root, '.open-next/cache', version), chunks = join(assets, '_next/static/chunks')
+  await mkdir(cache, { recursive: true })
+  await mkdir(chunks, { recursive: true })
+  await writeFile(join(assets, '_headers'), assetHeaders)
+  const input = JSON.parse(mapCache(version))
+  const tags = '<head><script src="/_next/static/chunks/shell.js?dpl=app-preview"></script>' +
+    '<script src="/_next/static/chunks/old.js?dpl=previous"></script>' +
+    '<link rel="stylesheet" href="/_next/static/chunks/base.css?dpl=app-preview"/></head>'
+  input.html = input.html.replace('<meta', tags + '<meta')
+  await writeFile(join(cache, 'map.cache'), JSON.stringify(input))
+  const group = files => `Promise.all(${JSON.stringify(files.map(file => 'static/chunks/' + file))}.map(e=>load(e)))`
+  const app = group(['app.js', 'app.js', 'map.css', 'base.css'])
+  const shell = join(chunks, 'shell.js')
+  await writeFile(shell, [app, group(['district.js']), group(['../bad.js']), group(['a" onload="bad.js'])].join(';'))
+  await writeFile(join(chunks, 'app.js'), 'throw Error("must not execute");mark("app-mounted");begin("map-create")')
+  await writeFile(join(chunks, 'map.css'), '.map{}')
+  await writeFile(join(chunks, 'district.js'), 'mark("map-create")')
+  const output = join(assets, '_map-shell.txt')
+  await writeMapDocument(root, version)
+  const expected = input.html.replace('</head>',
+    '<link rel="preload" as="script" href="/_next/static/chunks/app.js?dpl=app-preview" fetchpriority="low" data-map-app/>' +
+    '<link rel="preload" as="style" href="/_next/static/chunks/map.css?dpl=app-preview" fetchpriority="low" data-map-app/></head>')
+  assert.equal(await readFile(output, 'utf8'), expected)
+  assert.equal(await readFile(join(cache, 'map.cache'), 'utf8'), JSON.stringify(input))
+  await verifyMapDocument(root, version)
+  await writeFile(output, expected.replace('map.css?dpl=app-preview', 'map.css?dpl=other'))
+  await assert.rejects(verifyMapDocument(root, version), /Map document differs/)
+  for (const source of ['unknownLoader()', app + ';' + group(['app.js', 'district.js'])]) {
+    await writeFile(shell, source)
+    await writeMapDocument(root, version)
+    assert.equal(await readFile(output, 'utf8'), input.html)
+  }
+})
+
 test('extracted artifact verification rejects a missing or altered IndexNow helper and mismatched release plan', async t => {
   const root = await mkdtemp(join(tmpdir(), 'indexnow-release-test-'))
   t.after(async () => {
@@ -25,17 +89,37 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
     features: { memberGrowth: true, indexNow: indexNowReleaseFeature(config, 'production-candidate') },
     runtime: { indexNowDispatchSha256: digest(helper) } }
   const files = { 'wrangler.production.jsonc': raw, 'worker-release-manifest.json': JSON.stringify(manifest),
+    '.open-next/assets/_headers': assetHeaders,
+    '.open-next/assets/_map-shell.txt': mapHtml(manifest.appVersion),
+    [`.open-next/cache/${manifest.appVersion}/map.cache`]: mapCache(manifest.appVersion),
+    '.open-next/assets/version.json': JSON.stringify({version:manifest.appVersion,detailCache:'shared-content-v1'}),
     '.next/BUILD_ID': 'test-build', 'indexnow-dispatch.mjs': helper }
-  for (const path of ['custom-worker.mjs', '.open-next/worker.js', 'worker-cache-policy.mjs', 'home-server-timing.mjs', 'region-markers-worker.ts',
+  const mapRuntime = await readFile(new URL('../scripts/worker-map-files.txt', import.meta.url), 'utf8')
+  for (const path of [...mapRuntime.trim().split(/\r?\n/), 'custom-worker.mjs', '.open-next/worker.js', 'worker-cache-policy.mjs', 'home-server-timing.mjs', 'region-markers-worker.ts',
     'src/lib/regionMarkerStore.ts', 'src/lib/regionDisplayItems.ts', 'src/i18n/toiletTranslations.ts', 'data/regions/boundary-assets.json'])
     files[path] = 'fixture'
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true })
     await writeFile(join(root, path), content)
   }
+  const homes = await homeFixtures(join(root, '.open-next/cache', manifest.appVersion), manifest.appVersion, true)
+  const homeAssets = join(root, '.open-next/assets/_home-shell')
+  await mkdir(homeAssets)
+  for (const [file, html] of Object.entries(homes)) await writeFile(join(homeAssets, file), html)
   const run = () => execute(process.execPath, [verifier, root, 'production-candidate', commit, '--expect-member-growth=true'])
   const good = JSON.parse((await run()).stdout)
   assert.equal(good.verified, true); assert.equal(good.indexNow.durable, manifest.features.indexNow.durable); assert.equal(good.deploymentApproved, false)
+  const asset = join(root, '.open-next/assets/version.json')
+  await writeFile(asset, JSON.stringify({version:'stale',detailCache:'shared-content-v1'}))
+  await assert.rejects(run(), /Static version asset differs/)
+  await writeFile(asset, files['.open-next/assets/version.json'])
+  const document = join(root, '.open-next/assets/_map-shell.txt')
+  await writeFile(document, mapHtml('previous'))
+  await assert.rejects(run(), /Map document differs/)
+  await writeFile(document, mapHtml(manifest.appVersion))
+  await writeFile(join(homeAssets, 'ja.txt'), homes['en.txt'])
+  await assert.rejects(run(), /Home document differs/)
+  await writeFile(join(homeAssets, 'ja.txt'), homes['ja.txt'])
   await writeFile(join(root, 'indexnow-dispatch.mjs'), helper + '// changed')
   await assert.rejects(run(), /IndexNow runtime changed/)
   await rm(join(root, 'indexnow-dispatch.mjs'))
@@ -45,3 +129,78 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
     features: { ...manifest.features, indexNow: { ...manifest.features.indexNow, durable: !manifest.features.indexNow.durable } } }))
   await assert.rejects(run(), /IndexNow artifact\/config mismatch/)
 })
+
+for (const target of ['preview', 'production-candidate']) {
+  test(target + ' release publishes a matching version asset with the Next route cache policy', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'version-release-test-'))
+    t.after(async () => {
+      if (!resolve(root).startsWith(resolve(tmpdir()) + sep)) throw new Error('Unsafe test cleanup path')
+      await rm(root, {recursive:true, force:true})
+    })
+    const preview = target === 'preview'
+    const configName = preview ? 'wrangler.jsonc' : 'wrangler.production.jsonc'
+    const config = JSON.parse(await readFile(new URL('../' + configName, import.meta.url), 'utf8'))
+    const commit = 'a'.repeat(40), version = commit + '-123-1-' + target
+    const assets = join(root, '.open-next/assets')
+    await mkdir(assets, {recursive:true})
+    const cache = join(root, '.open-next/cache', version)
+    await mkdir(cache, {recursive:true})
+    await writeFile(join(cache, 'map.cache'), mapCache(version))
+    const homes = await homeFixtures(cache, version, !preview)
+    await mkdir(join(root, '.next'))
+    await writeFile(join(root, configName), JSON.stringify(config))
+    await writeFile(join(root, '.next/BUILD_ID'), 'build-id')
+    await writeFile(join(root, '.next/routes-manifest.json'), JSON.stringify({
+      headers: preview ? [{headers:[{key:'X-Robots-Tag',value:'noindex, nofollow'}]}] : [],
+    }))
+    await writeFile(join(root, '.next/required-server-files.json'), JSON.stringify({
+      config:{env:{NEXT_PUBLIC_APP_VERSION:version,NEXT_PUBLIC_GROWTH_ENABLED:'true'}},
+    }))
+    await writeFile(join(root, 'indexnow-dispatch.mjs'), 'export default {}')
+    await writeFile(join(assets, '_headers'), assetHeaders)
+    const build = appVersion => execute(process.execPath, [writer, target], {cwd:root, env:{
+      ...process.env, GITHUB_SHA:commit, SITE_INDEXABLE:String(!preview),
+      NEXT_DEPLOYMENT_ID:appVersion, NEXT_PUBLIC_GROWTH_ENABLED:'true',
+    }})
+    await assert.rejects(build('wrong-build'), /differs from the compiled app/)
+    await build(version)
+    await build(version)
+    const manifest = JSON.parse(await readFile(join(root, 'worker-release-manifest.json'), 'utf8'))
+    assert.equal(manifest.appVersion, version)
+    assert.equal(await readFile(join(assets, '_map-shell.txt'), 'utf8'), mapHtml(version))
+    for (const [file, html] of Object.entries(homes)) {
+      assert.equal(await readFile(join(assets, '_home-shell', file), 'utf8'), html)
+    }
+    const original = await readFile(join(cache, 'index.cache'), 'utf8')
+    for (const bad of [
+      original.replace(version, 'other'),
+      original.replace('https://geupddong.com', 'https://example.com'),
+      original.replace(preview ? 'noindex, nofollow' : 'index, follow', preview ? 'index, follow' : 'noindex, nofollow'),
+      original.replace('x-nextjs-prerender', 'unexpected'),
+      original.replace('"x-nextjs-prerender":"1"', '"x-nextjs-prerender":"1","Set-Cookie":"unexpected"'),
+      original.replace('home-nearest', 'unexpected'),
+    ]) {
+      await writeFile(join(cache, 'index.cache'), bad)
+      await assert.rejects(build(version), /Invalid static home document/)
+    }
+    await writeFile(join(cache, 'index.cache'), original)
+    await verifyVersionAsset(root, config, manifest)
+    const asset = JSON.parse(await readFile(join(assets, 'version.json'), 'utf8'))
+    const fallback = GET()
+    assert.deepEqual(asset, {...await fallback.json(), version})
+    const headers = (await readFile(join(assets, '_headers'), 'utf8')).replaceAll('\r\n','\n')
+    const rules = headers.split(/\n(?=\S)/).filter(rule => rule.startsWith('/version.json\n'))
+    assert.equal(rules.length, 1)
+    const rule = rules[0]
+    for (const key of ['Cache-Control','CDN-Cache-Control','Cloudflare-CDN-Cache-Control']) {
+      assert.ok(rule.split('\n').includes('  ' + key + ': ' + fallback.headers.get(key)))
+    }
+    assert.equal(rule.includes('X-Robots-Tag: noindex, nofollow'), preview)
+    assert.ok(headers.includes('/_next/static/*\n  Cache-Control: public,max-age=31536000,immutable'))
+    await writeFile(join(assets, '_headers'), headers.replace('no-store, max-age=0','public'))
+    await assert.rejects(verifyVersionAsset(root, config, manifest), /Invalid static version headers/)
+    await writeFile(join(assets, '_headers'), headers)
+    await rm(join(assets, 'version.json'))
+    await assert.rejects(verifyVersionAsset(root, config, manifest), /ENOENT/)
+  })
+}

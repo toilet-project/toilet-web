@@ -4,20 +4,22 @@
 // zero CPU work, and decimal formatting does not imply sub-millisecond accuracy.
 // https://developers.cloudflare.com/workers/runtime-apis/performance/
 const HOME_PATHS = new Set(['/', '/en', '/ja', '/zh-cn', '/zh-tw', '/zh-hk'])
+const MAP_PATHS = new Set([...HOME_PATHS].map(path => path === '/' ? '/map' : path + '/map'))
 const METRICS = ['r2-get', 'r2-json', 'd1']
 
-function enabled(request, env) {
+function timingScope(request, env) {
   if (env.SITE_INDEXABLE !== 'false' || request.method !== 'GET') return false
   const url = new URL(request.url)
-  if (url.origin !== 'https://preview.geupddong.com' || !HOME_PATHS.has(url.pathname)
+  if (url.origin !== 'https://preview.geupddong.com'
     || url.searchParams.getAll('map-server-timing').length !== 1
     || url.searchParams.get('map-server-timing') !== '1' || url.searchParams.has('_rsc')) return false
-  return !['RSC', 'Next-Action', 'Next-Router-Prefetch', 'Next-Router-Segment-Prefetch',
+  if (['RSC', 'Next-Action', 'Next-Router-Prefetch', 'Next-Router-Segment-Prefetch',
     'X-Prerender-Revalidate', 'Authorization', 'Upgrade'].some(name => request.headers.has(name))
-    && !/prefetch/i.test(`${request.headers.get('Purpose') ?? ''} ${request.headers.get('Sec-Purpose') ?? ''}`)
+    || /prefetch/i.test(`${request.headers.get('Purpose') ?? ''} ${request.headers.get('Sec-Purpose') ?? ''}`)) return false
+  return HOME_PATHS.has(url.pathname) ? 'home' : MAP_PATHS.has(url.pathname) ? 'map' : false
 }
 
-function createMeasurements() {
+function createMeasurements(scope) {
   const started = performance.now()
   const metrics = new Map(METRICS.map(name => [name, { duration: 0, count: 0 }]))
   const pending = new Set()
@@ -58,10 +60,10 @@ function createMeasurements() {
       sealed = true
       // Include only the observed portion of in-flight IO, ending at headers.
       for (const span of pending) metrics.get(span.name).duration += elapsed(span.started)
-      const parts = [`home-handler;dur=${elapsed(started).toFixed(1)}`]
+      const parts = [`${scope}-handler;dur=${elapsed(started).toFixed(1)}`]
       for (const [name, metric] of metrics)
-        parts.push(`home-${name};dur=${metric.duration.toFixed(1)};desc="${metric.count}"`)
-      parts.push(`home-pending;desc="${pending.size}"`, `home-background;desc="${background}"`)
+        parts.push(`${scope}-${name};dur=${metric.duration.toFixed(1)};desc="${metric.count}"`)
+      parts.push(`${scope}-pending;desc="${pending.size}"`, `${scope}-background;desc="${background}"`)
       pending.clear()
       return parts.join(', ')
     },
@@ -117,8 +119,9 @@ function measuredD1(database, measurements) {
 }
 
 export async function withHomeServerTiming(request, env, ctx, fetchHandler) {
-  if (!enabled(request, env)) return fetchHandler(request, env, ctx)
-  const measurements = createMeasurements()
+  const scope = timingScope(request, env)
+  if (!scope) return fetchHandler(request, env, ctx)
+  const measurements = createMeasurements(scope)
   const measuredEnv = { ...env }
   if (env.NEXT_INC_CACHE_R2_BUCKET?.get)
     measuredEnv.NEXT_INC_CACHE_R2_BUCKET = measuredR2(env.NEXT_INC_CACHE_R2_BUCKET, measurements)

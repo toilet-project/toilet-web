@@ -1,0 +1,42 @@
+button.trigger[aria-haspopup=dialog] {
+  align-self: center;
+  padding: 0 8px;
+  margin-top: auto;
+  color: #16663e;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 24px;
+}
+button.trigger:hover { text-decoration: underline; text-underline-offset: 3px; }
+.status { margin-top: auto; color: #456651; font-size: 12px; line-height: 1.5; text-align: center; }
+.dialog {
+  width: min(420px, 100% - 32px);
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  margin: auto;
+  border: none;
+  border-radius: 22px;
+  background: white;
+  color: #214531;
+  box-shadow: 0 12px 50px #09271930;
+  overscroll-behavior: contain;
+}
+.dialog::backdrop { background: #132c2066; }
+.content { padding: 10px 16px 16px; font-size: 14px; }
+.content > p { margin: 10px 0; text-align: center; }
+.close, .retry {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: #eff6f1;
+  color: #22643d;
+  font: inherit;
+  cursor: pointer;
+}
+.close { width: 36px; height: 36px; margin: 0 0 10px auto; font-size: 22px; border-radius: 50%; }
+.retry { min-height: 44px; margin: 0 auto; padding: 0 18px; }
+.close:disabled { opacity: .6; cursor: wait; }
+.close:hover, .retry:hover { background: #e1f0e6; }
+.content > button:focus-visible { outline: 2px solid #267a50; outline-offset: 2px; }

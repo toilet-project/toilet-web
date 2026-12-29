@@ -1,6 +1,5 @@
 import { RegionExplorer } from './RegionExplorer'
 import type { Metadata } from 'next'
-import { Suspense } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
 import type { Locale } from '../../i18n/locale'
 import { SUPPORTED_LOCALES } from '../../i18n/locale'
@@ -10,7 +9,6 @@ import { socialMetadata } from '../../i18n/pageSeo'
 import { regionDirectoryEntries } from '../../lib/regionDirectory'
 import { getDistrict, getProvince, localizedRegionPath, regionName } from '../../lib/regions'
 import { codeFromRegionSegment, decodedRouteSegment } from '../../lib/urlName'
-import { regionText } from './regionText'
 
 function resolve(parts: string[]) {
   if (parts.length > 2) notFound()
@@ -42,9 +40,7 @@ export function regionMetadata(locale: Locale, parts: string[]): Metadata {
     ...socialMetadata(`${title} | ${locale === 'ko' ? '급똥' : 'Geupddong'}`, description, canonical, locale) }
 }
 
-async function DistrictDirectory({ locale, provinceCode, districtCode }: {
-  locale: Locale; provinceCode: string; districtCode: string
-}) {
+async function districtDirectory(locale: Locale, provinceCode: string, districtCode: string) {
   const { getDistrictToilets } = await import('../../server/regions')
   // The geographic page exists even when its data service is unavailable.
   // Keep the streamed map shell usable; its separate marker request exposes a
@@ -53,13 +49,7 @@ async function DistrictDirectory({ locale, provinceCode, districtCode }: {
     console.error('Region directory unavailable', districtCode, error)
     return null
   })
-  if (!toilets) return null
-  const r = regionText(locale)
-  const facilityLinks = regionDirectoryEntries(toilets, locale, districtCode)
-  return <>
-    {facilityLinks.length > 0 && <details className="region-facility-directory"><summary>{r.restroomList} ({facilityLinks.length.toLocaleString(locale)})</summary>
-      <nav aria-label={r.nearby}><ul>{facilityLinks.map(toilet => <li key={toilet.id}><a href={toilet.href}>{toilet.name}</a></li>)}</ul></nav>
-    </details>}</>
+  return toilets ? regionDirectoryEntries(toilets, locale, districtCode) : null
 }
 
 export async function RegionPage({ locale, parts }: { locale: Locale; parts: string[] }) {
@@ -68,5 +58,5 @@ export async function RegionPage({ locale, parts }: { locale: Locale; parts: str
   const path = localizedRegionPath(locale, province?.code, district?.code)
   if (path !== `/regions${parts.length ? `/${parts.join('/')}` : ''}`) permanentRedirect(encodeURI(localizedPublicPath(path, locale)!))
   return <RegionExplorer initialLocale={locale} initialHref={localizedPublicPath(path, locale)!} initialDistrictCode={district?.code}
-    directory={district && province ? <Suspense fallback={null}><DistrictDirectory locale={locale} provinceCode={province.code} districtCode={district.code} /></Suspense> : undefined} />
+    directory={district && province ? districtDirectory(locale, province.code, district.code) : undefined} />
 }

@@ -85,6 +85,75 @@ test('cold source limits origin concurrency to four and uses only its complete-s
   } finally { globalThis.fetch = originalFetch }
 })
 
+test('cold and warm viewports expose identical public fields and never cache a partial cell', async () => {
+  const bucket = new FakeR2()
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ meta: { display_type: 'MARKER' },
+    toilets: [{ ...marker(1), email: 'private', translations: { en: { name: 'Station', roadAddress: 'private' } } }, marker(2)] })
+  try {
+    const select = item => item.id === 1
+    const cold = await readMapSourceCells(bucket, [cell], select)
+    assert.equal(cold.originReads, 1)
+    assert.equal(cold.response.cells[0].toilets.length, 1)
+    assert.ok(!JSON.stringify(cold.response).includes('private'))
+    assert.ok(![...bucket.objects.values()].some(({ value }) => value.includes('private')))
+    const warm = await readMapSourceCells(bucket, [cell], select)
+    assert.equal(warm.originReads, 0)
+    assert.deepEqual(warm.response, cold.response)
+    const whole = await readMapSourceCells(bucket, [cell])
+    assert.equal(whole.originReads, 0)
+    assert.equal(whole.response.cells[0].toilets.length, 2)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('public source checks visibility once after warm cells and reuses those reads on a mixed miss', async () => {
+  const bucket = new FakeR2()
+  const cells = [cell, { ...cell, x: cell.x + 1 }]
+  const source = mapSourceCellBucket(bucket)
+  await readThroughMapCells({ bucket: source, cells: [cell], fetchOrigin: async () => [marker()] })
+  const reads = []
+  const get = bucket.get.bind(bucket)
+  bucket.get = key => { reads.push(key.split('/').at(-1)); return get(key) }
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ meta: { display_type: 'MARKER' }, toilets: [] })
+  try {
+    const mixed = await readMapSourceCells(bucket, cells)
+    assert.equal(mixed.originReads, 1)
+    assert.deepEqual(reads, ['2540.json', '2541.json', 'global.json', 'global.json'])
+    reads.length = 0
+    const warm = await readMapSourceCells(bucket, cells)
+    assert.deepEqual(warm.response, mixed.response)
+    assert.equal(warm.originReads, 0)
+    assert.deepEqual(reads, ['2540.json', '2541.json', 'global.json'])
+    await source.put('map-cells/v1/global.json', JSON.stringify({ schema: 1, revision: 'corrupt' }))
+    await assert.rejects(readMapSourceCells(bucket, cells), /Invalid map cell generation/)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('a global change while decoding public source cells prevents the prior markers from being returned', async () => {
+  const bucket = new FakeR2()
+  const source = mapSourceCellBucket(bucket)
+  await readThroughMapCells({ bucket: source, cells: [cell], fetchOrigin: async () => [marker()] })
+  const get = bucket.get.bind(bucket)
+  let changed = false
+  bucket.get = async key => {
+    const object = await get(key)
+    if (!object || changed || !key.includes('/cells/')) return object
+    return { ...object, async json() {
+      changed = true
+      await invalidateMapCells(source, [{ ...event, regionScopeComplete: false }])
+      return object.json()
+    } }
+  }
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ meta: { display_type: 'MARKER' }, toilets: [] })
+  try {
+    const result = await readMapSourceCells(bucket, [cell])
+    assert.equal(result.originReads, 1)
+    assert.deepEqual(result.response.cells[0].toilets, [])
+  } finally { globalThis.fetch = originalFetch }
+})
+
 test('source respects scoped deletion and refuses malformed coordinates or incomplete schema', async () => {
   const bucket = new FakeR2()
   const originalFetch = globalThis.fetch

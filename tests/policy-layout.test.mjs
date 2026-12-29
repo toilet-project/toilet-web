@@ -30,6 +30,8 @@ test('archived policy keeps the exact public URL contract in a readable responsi
   const archive = await read('../public/policy-history/2026-09-01.html')
   assert.match(archive, /<meta name="robots" content="noindex">/)
   assert.match(archive, /class="policy-archive-notice"/)
+  assert.ok(archive.includes('href="/" class="policy-brand"'))
+  assert.ok(archive.includes('href="/map" class="policy-home-link"'))
   assert.match(archive, /href="\/policies\/all">현재 정책 확인/)
   assert.match(archive, /id="terms"/)
   assert.match(archive, /id="privacy"/)

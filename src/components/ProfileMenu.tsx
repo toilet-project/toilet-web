@@ -3,7 +3,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { AuthProfile } from '../api/auth'
-import { OwnPhoto } from './ProfilePhoto'
+import { HeaderProfile } from './HeaderVisuals'
 import { useLocale, useMessages } from '../i18n/context'
 import { localizedPublicPath } from '../i18n/routes'
 import { HeaderIcon } from './HeaderIcon'
@@ -30,9 +30,7 @@ export function ProfileMenu({ profile, onLogout }: { profile: AuthProfile; onLog
   return <div className="profile-menu" ref={root}>
     <Suspense fallback={null}><GrowthAwardNotifications profile={profile} /></Suspense>
     <button type="button" className="profile-menu-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      <span className="profile-menu-avatar"><OwnPhoto state={profile.profilePhoto ?? null} fallback={<span aria-hidden="true">{(profile.displayName || 'G').slice(0, 1).toUpperCase()}</span>} /></span>
-      <span className="profile-menu-name">{profile.displayName || t('account.defaultName')}</span>
-      <svg className="profile-menu-chevron" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
+      <HeaderProfile profile={profile} />
     </button>
     {open && <div className="profile-menu-panel" role="menu">
       <Link className="profile-menu-home" role="menuitem" href={account()} onClick={() => setOpen(false)} aria-label={growthText(locale).home}>{growth.summary && <><RankIcon rank={growth.summary.rank} size={24} /><span className="profile-menu-level">Lv.{growth.summary.level}</span></>}<strong>{profile.displayName || t('account.defaultName')}</strong><i aria-hidden="true">›</i></Link>

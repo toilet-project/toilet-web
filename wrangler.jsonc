@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "geupddong-web-preview",
+  "minify": true,
   "main": "custom-worker.mjs",
   "compatibility_date": "2026-09-05",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -24,6 +25,7 @@
     "MAP_CELL_CACHE_ENABLED": "true",
     "MAP_FILTERS_ENABLED": "true",
     "MAP_FILTER_PREVIEW_SOURCE_ENABLED": "true",
+    "MAP_PREVIEW_RECTANGLE_ENABLED": "true",
     "MAP_CLUSTER_CACHE_ENABLED": "true",
     "MAP_CLUSTER_LEGACY_SOURCE_FALLBACK": "true",
     "REGION_MARKER_CACHE_ENABLED": "true",
@@ -35,6 +37,7 @@
   },
   "d1_databases": [
     { "binding": "NEXT_TAG_CACHE_D1", "database_name": "geupddong-next-preview-tags", "database_id": "bbf77cf5-62e9-4c94-a8ec-a45c0e26deed" },
-    { "binding": "PLACE_SEARCH_D1", "database_name": "geupddong-place-search-preview", "database_id": "6c1ba9d5-502d-420d-bc6f-3d81ba5e529b" }
+    { "binding": "PLACE_SEARCH_D1", "database_name": "geupddong-place-search-preview", "database_id": "6c1ba9d5-502d-420d-bc6f-3d81ba5e529b" },
+    { "binding": "ANNOUNCEMENTS_PREVIEW", "database_name": "geupddong-announcements-preview", "database_id": "eeb4202b-f8be-441e-9916-b1f54abcfc04" }
   ]
 }

@@ -1,6 +1,6 @@
 import { isLocale, SUPPORTED_LOCALES, type Locale } from './locale.ts'
 
-const PUBLIC_PATH = /^\/(?:toilet\/[1-9]\d*|regions(?:\/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*(?:\/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*(?:\/toilet\/[1-9]\d*-[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)?)?)?|account|growth\/(?:ranks|levels)|policies\/(?:all|terms|privacy|location))?$/u
+const PUBLIC_PATH = /^\/(?:map|toilet\/[1-9]\d*|regions(?:\/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*(?:\/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*(?:\/toilet\/[1-9]\d*-[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)?)?)?|account|growth\/(?:ranks|levels)|policies\/(?:all|terms|privacy|location))?$/u
 
 export function localeForPath(path: string | null): Locale {
   return localePrefix(path ?? '').locale
@@ -20,7 +20,15 @@ function localePrefix(path: string): { locale: Locale; prefix: string } {
 
 export function isMapPath(path: string): boolean {
   const parsed = parseLocalizedPublicPath(path)
-  return Boolean(parsed && !parsed.suffix && (parsed.path === '/' || parsed.path.startsWith('/toilet/') || /\/toilet\/[1-9]\d*-/.test(parsed.path)))
+  return Boolean(parsed && !parsed.suffix && (parsed.path === '/map' || parsed.path.startsWith('/toilet/') || /\/toilet\/[1-9]\d*-/.test(parsed.path)))
+}
+
+/** Translate a saved pre-split map root only. A normal home visit stays on the home page. */
+export function restoredMapPath(path: string): string | null {
+  const parsed = parseLocalizedPublicPath(path)
+  if (!parsed || parsed.suffix) return null
+  if (parsed.path === '/') return localizedPublicPath('/map', parsed.locale)
+  return isMapPath(path) ? path : null
 }
 
 export function isLanguageOnlyNavigation(previous: string, next: string): boolean {

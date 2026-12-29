@@ -2,3 +2,6 @@
 assets/brand/** text eol=lf
 public/brand/** -text
 public/favicon.svg text eol=lf
+public/fonts/body/** -text
+public/fonts/Pretendard-OFL.txt text eol=lf
+src/fonts/body.css text eol=lf

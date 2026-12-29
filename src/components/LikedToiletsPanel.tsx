@@ -10,6 +10,8 @@ import { toiletPath } from '../lib/toiletRoute'
 import { localizeToilet } from '../i18n/toiletTranslations'
 import { createEngagementApi, EngagementError, type LikedToilet, type LikeSort } from '../lib/toiletEngagement'
 import { HistoryHeading, HistoryMore } from './HistoryControls'
+import { HistoryCountLoading, HistoryLoading } from './HistoryLoading'
+import { AccountSelect } from './AccountSelect'
 import { ToiletListItem } from './ToiletListItem'
 import { likedListView, likedListScrollContainer } from '../lib/likedListView'
 import { requestBrowserLocation } from '../lib/browserLocation'
@@ -189,12 +191,16 @@ export function LikedToiletsPanel({ owner, onClose, onSessionExpired, onOpenToil
   const retry = () => { setLoading(true); setError(''); setRefresh(value => value + 1) }
   return <section ref={section} className="history-list liked-toilets" aria-label={t('nav.myLikes')}>
     <HistoryHeading title={t('nav.myLikes')} onClose={onClose} />
-    <div className="liked-toolbar"><label htmlFor="liked-sort">{t('liked.sort')}</label><span className="liked-sort-field"><select id="liked-sort" value={sort} onChange={event => chooseSort(event.target.value as LikeSort)}>
-      <option value="newest">{t('liked.newest')}</option><option value="oldest">{t('liked.oldest')}</option><option value="distance">{t('liked.nearest')}</option>
-    </select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></span><span className="liked-total">{t('liked.count', { count: total })}</span></div>
+    <div className="liked-toolbar"><label htmlFor="liked-sort">{t('liked.sort')}</label>
+      <span className="liked-sort-field"><AccountSelect id="liked-sort" label={t('liked.sort')} value={sort}
+        options={[
+          { value: 'newest', label: t('liked.newest') }, { value: 'oldest', label: t('liked.oldest') },
+          { value: 'distance', label: t('liked.nearest') },
+        ]} onChange={next => chooseSort(next as LikeSort)} /></span>
+      <span className="liked-total">{loading && !items.length ? <HistoryCountLoading /> : t('liked.count', { count: total })}</span></div>
     {locationError && <p className="liked-notice" role="status">{t('liked.locationUnavailable')} <button type="button" onClick={() => chooseSort(sort, true)}>{t('common.retry')}</button></p>}
     {error && <div className="my-reports-retry"><p role="alert">{error}</p><button type="button" className="my-reports-retry-button" onClick={retry}>{t('common.retry')}</button></div>}
-    {loading && !items.length ? <p className="mobile-page-loading" role="status">{t('common.loading')}</p> : <>
+    {loading && !items.length ? <HistoryLoading variant="likes" /> : <>
       {!items.length && !error && !(sort === 'distance' && locationError) && <div className="history-empty"><strong>{t('liked.empty')}</strong><p>{t('liked.emptyHint')}</p></div>}
       <div className="liked-list">{items.map(item => {
         const translations = Object.fromEntries(Object.entries(item.translations).map(([language, name]) => [language, { name, roadAddress: null, jibunAddress: null }]))
@@ -206,7 +212,7 @@ export function LikedToiletsPanel({ owner, onClose, onSessionExpired, onOpenToil
           </button></article>
       })}</div>
       {!error && !loading && <HistoryMore count={items.length} total={total} onMore={loadMore} label={t('liked.more')} />}
-      {loadingMore && <p role="status">{t('common.loading')}</p>}
+      {loadingMore && <HistoryLoading variant="likes" more />}
     </>}
   </section>
 }

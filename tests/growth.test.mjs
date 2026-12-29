@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { decodeGrowth, growthTotalXp, growthRankFor, growthIconPath } from '../src/lib/growth.ts'
 import { createGrowthStore } from '../src/lib/growthStore.ts'
@@ -19,6 +20,14 @@ test('disabled and invalid growth responses cannot become invented member experi
   for (const patch of [{ level: 0 }, { totalXp: -1 }, { totalXp: '1500' }, { rank: 'unknown' }, { remainingXp: 999 }, { nextLevelXp: 250 }, { progressPercent: Infinity }]) assert.throws(() => decodeGrowth({ ...summary(1500), ...patch }))
   assert.throws(() => decodeGrowth({ ...summary(), badges: [{ type: 'external', name: 'bad' }] }))
 })
+test('only versioned growth image paths opt into year-long immutable caching', async () => {
+  const headers = await readFile(new URL('../public/_headers', import.meta.url), 'utf8')
+  const rules = headers.trim().split(/\r?\n\r?\n/).filter(rule => rule.startsWith('/growth/'))
+  assert.deepEqual(rules.map(rule => rule.split(/\r?\n/)[0]).sort(),
+    ['/growth/badges/v13/*', '/growth/district-studies/v2/*', '/growth/rank-icons/v14/*'])
+  for (const rule of rules) assert.match(rule, /Cache-Control: public,max-age=31536000,immutable$/)
+})
+
 test('rank icons retain compact GIFs and honor reduced motion', () => {
   assert.equal(growthIconPath('black', 24, false), '/growth/rank-icons/v14/compact/07-legend.gif')
   assert.equal(growthIconPath('black', 24, true), '/growth/rank-icons/v14/compact/07-legend.svg')

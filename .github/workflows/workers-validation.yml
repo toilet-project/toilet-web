@@ -68,6 +68,7 @@ jobs:
       - run: pnpm run test:detail-production
       - run: node tests/detail-production-smoke.mjs --indexable
       - run: pnpm exec opennextjs-cloudflare build --config ${{ matrix.config }}
+      - run: node scripts/compact-worker-regions.mjs
       - if: matrix.target == 'production-candidate'
         run: node scripts/verify-indexnow-worker.mjs
       - if: matrix.target == 'production-candidate'
@@ -84,7 +85,7 @@ jobs:
       - name: Package selected candidate runtime
         # Include ONLY the selected config: an indexable candidate must never
         # fall back to preview's default wrangler.jsonc when extracted.
-        run: tar -czf workers-${{ matrix.target }}.tar.gz .open-next custom-worker.mjs worker-cache-policy.mjs home-server-timing.mjs indexnow-dispatch.mjs region-markers-worker.ts src/lib/regionMarkerStore.ts src/lib/regionDisplayItems.ts src/i18n/toiletTranslations.ts data/regions/boundary-assets.json review-verification-proxy.mjs report-preview-proxy.mjs place-search-worker.mjs map-provider-worker.mjs package.json pnpm-lock.yaml pnpm-workspace.yaml ${{ matrix.config }} worker-release-manifest.json open-next.config.ts detail-incremental-cache.ts detail-cache-tags.ts next.config.ts .next/BUILD_ID
+        run: tar -czf workers-${{ matrix.target }}.tar.gz .open-next custom-worker.mjs worker-cache-policy.mjs home-server-timing.mjs indexnow-dispatch.mjs region-markers-worker.ts src/lib/regionMarkerStore.ts src/lib/regionDisplayItems.ts src/i18n/toiletTranslations.ts data/regions/boundary-assets.json review-verification-proxy.mjs report-preview-proxy.mjs place-search-worker.mjs map-provider-worker.mjs package.json pnpm-lock.yaml pnpm-workspace.yaml ${{ matrix.config }} worker-release-manifest.json open-next.config.ts detail-incremental-cache.ts detail-cache-tags.ts next.config.ts .next/BUILD_ID -T scripts/worker-map-files.txt
       - name: Verify packaged runtime and IndexNow plan without deploying
         run: |
           mkdir -p .verified-release/${{ matrix.target }}
@@ -128,7 +129,7 @@ jobs:
         run: |
           tar -xzf .fragment-proof/preview/workers-preview.tar.gz -C .fragment-proof/preview
           tar -xzf .fragment-proof/production/workers-production-candidate.tar.gz -C .fragment-proof/production
-      - name: Reuse body cache across releases without remote storage access
+      - name: Verify fresh detail rendering and shared public data across releases
         run: node scripts/verify-detail-fragment-worker.mjs .fragment-proof/preview .fragment-proof/production
       - uses: actions/upload-artifact@v4
         if: always()

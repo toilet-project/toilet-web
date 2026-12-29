@@ -5,19 +5,17 @@ import { searchPlaces } from './placeSearch'
 import { createPlaceSearchRequest } from './placeSearchRequest'
 import type { PlaceSearchResult } from './placeSearchTypes'
 
-function initialQuery() {
-  const query = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('q')?.trim() ?? ''
-  return query.length >= 2 && query.length <= 100 ? query : ''
-}
-
-export function usePlaceSearch(locale: Locale) {
-  const [placeSearchKeyword, setPlaceSearchKeyword] = useState(initialQuery)
+export function usePlaceSearch(locale: Locale, initialQuery: string, selection: string | { includeAddresses: boolean } = '') {
+  const selectedName = typeof selection === 'string' ? selection : ''
+  const includeAddresses = typeof selection !== 'string' && selection.includeAddresses
+  const [placeSearchKeyword, setPlaceSearchKeyword] = useState(initialQuery || selectedName)
   const [placeSearchResults, setPlaceSearchResults] = useState<PlaceSearchResult[]>([])
   const [placeSearchMessage, setPlaceSearchMessage] = useState<string | null>(null)
   const [isPlaceSearching, setIsPlaceSearching] = useState(false)
   const [activePlaceSearchIndex, setActivePlaceSearchIndex] = useState(-1)
-  const [isPlaceSearchFocused, setFocused] = useState(() => Boolean(initialQuery()))
+  const [isPlaceSearchFocused, setFocused] = useState(Boolean(initialQuery))
   const requests = useRef(createPlaceSearchRequest())
+  const submittedQuery = useRef(initialQuery)
 
   const clearResults = useCallback(() => {
     requests.current.cancel()
@@ -31,13 +29,15 @@ export function usePlaceSearch(locale: Locale) {
     setFocused(focused)
   }, [clearResults])
   const handlePlaceSearchChange = useCallback((keyword: string) => {
+    submittedQuery.current = ''
     clearResults()
     setPlaceSearchKeyword(keyword)
   }, [clearResults])
   const handlePlaceSearchFocus = useCallback(() => {
-    handlePlaceSearchChange('')
+    // A home search already has an open results list before the field gets focus.
+    if (!isPlaceSearchFocused) handlePlaceSearchChange('')
     setFocused(true)
-  }, [handlePlaceSearchChange])
+  }, [handlePlaceSearchChange, isPlaceSearchFocused])
   const selectPlaceSearch = useCallback((place: PlaceSearchResult) => {
     handlePlaceSearchChange(place.name)
     setFocused(false)
@@ -51,13 +51,18 @@ export function usePlaceSearch(locale: Locale) {
     if (!isPlaceSearchFocused || keyword.length < 2) return
     const gate = requests.current
     const request = gate.begin()
+    // A submitted home search needs no typing delay. Keep it cancellable if
+    // the effect is replayed or the user edits the field before it runs.
+    const delay = submittedQuery.current === keyword ? 0 : 300
     const timer = window.setTimeout(async () => {
       if (!request.isCurrent()) return
+      submittedQuery.current = ''
       setIsPlaceSearching(true)
       try {
-        const places = await searchPlaces(keyword, locale, request.signal)
+        const places = await searchPlaces(keyword, locale, request.signal, includeAddresses)
         if (!request.isCurrent()) return
         setPlaceSearchResults(places)
+        setActivePlaceSearchIndex(places.length ? 0 : -1)
         setPlaceSearchMessage(places.length === 0 ? '검색 결과가 없습니다.' : null)
         trackEvent('toilet_search', {
           query_kind: /\d|로|길/.test(keyword) ? 'address' : 'place',
@@ -70,9 +75,9 @@ export function usePlaceSearch(locale: Locale) {
       } finally {
         if (request.isCurrent()) setIsPlaceSearching(false)
       }
-    }, 300)
+    }, delay)
     return () => { window.clearTimeout(timer); gate.cancel() }
-  }, [placeSearchKeyword, locale, isPlaceSearchFocused, clearResults])
+  }, [placeSearchKeyword, locale, isPlaceSearchFocused, clearResults, includeAddresses])
 
   return {
     placeSearchKeyword, placeSearchResults, placeSearchMessage, isPlaceSearching,

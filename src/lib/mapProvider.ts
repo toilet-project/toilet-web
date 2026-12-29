@@ -166,6 +166,8 @@ async function fetchNaverClientId() {
     method: 'GET',
     headers: { Accept: 'application/json' },
     cache: 'no-store',
+    // The shared loader must settle even when the configuration endpoint stalls.
+    signal: AbortSignal.timeout(10_000),
   })
   if (!response.ok) throw new Error('영문 지도 설정을 불러오지 못했습니다.')
   const config = await response.json() as MapProviderConfig

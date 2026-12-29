@@ -1,4 +1,4 @@
-import { isMapPath } from '../i18n/routes.ts'
+import { restoredMapPath } from '../i18n/routes.ts'
 export const MAP_RESUME_KEY = 'geupddong.update-map-resume.v1'
 export const UPDATE_CHECK_INTERVAL = 5 * 60_000
 export const RESUME_TTL = 5 * 60_000
@@ -6,6 +6,7 @@ type Point = { latitude: number; longitude: number }
 export type MapResume = {
   path: string; center: Point; level: number; reference: Point
   source: 'point' | 'current-location'; currentLocation: Point | null; expanded: boolean; savedAt: number
+  selectedPlaceName?: string
 }
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -22,14 +23,20 @@ export function parseMapResume(raw: string | null, path: string, now = Date.now(
   try {
     if (!raw || raw.length > 1500) return null
     const v = JSON.parse(raw) as MapResume
-    if (!v || typeof v.path !== 'string' || v.path !== path || !isMapPath(v.path)
+    if (!v || typeof v.path !== 'string' || restoredMapPath(v.path) !== path
       || !Number.isFinite(v.savedAt) || now < v.savedAt || now - v.savedAt > RESUME_TTL
       || !point(v.center) || !point(v.reference) || !Number.isInteger(v.level) || v.level < 1 || v.level > 14
       || !['point', 'current-location'].includes(v.source) || typeof v.expanded !== 'boolean'
       || (v.currentLocation !== null && !point(v.currentLocation))) return null
     // Explicit allowlist; never restore credentials, account details, or arbitrary state.
     const copy = (p: Point) => ({ latitude: p.latitude, longitude: p.longitude })
-    return { path: v.path, savedAt: v.savedAt, center: copy(v.center), reference: copy(v.reference), level: v.level,
+    // Only an SDK language restart needs a public search label. Never attach
+    // one to GPS, a facility detail or a different reference point.
+    const restorePlace = v.source === 'point' && !v.currentLocation && path.endsWith('/map')
+      && now - v.savedAt <= 60_000 && v.center.latitude === v.reference.latitude && v.center.longitude === v.reference.longitude
+      && typeof v.selectedPlaceName === 'string' && v.selectedPlaceName.trim() && v.selectedPlaceName.length <= 200
+    return { path, savedAt: v.savedAt, center: copy(v.center), reference: copy(v.reference), level: v.level,
+      ...(restorePlace ? { selectedPlaceName: v.selectedPlaceName } : {}),
       source: v.source, currentLocation: v.currentLocation && copy(v.currentLocation), expanded: v.expanded }
   } catch { return null }
 }

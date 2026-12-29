@@ -1,8 +1,10 @@
 import { createHmac } from 'node:crypto'
+import type { MapCell } from '../lib/mapCells.ts'
 import { sanitizeMapFilterPoints, completeFilterMarker, type MapFilterPoint } from '../lib/mapFilters.ts'
 import type { ScopedToiletCacheEvent } from './cacheRevalidation'
 import { getMapCellBucket, invalidateMapCells, readThroughMapCell, readThroughMapCells } from './mapCellCache.ts'
-import { mapSourceCellBucket } from './mapSourceCells.ts'
+import { mapSourceCellBucket, readMapSourceCells } from './mapSourceCells.ts'
+import { invalidatePointCache } from './mapPointCache.ts'
 import type { R2BucketLike, R2ObjectBodyLike } from './sharedToiletCache'
 
 // Isolate gender-aware facts: old combined flags cannot imply a missing male/female stall.
@@ -188,18 +190,46 @@ export async function invalidateMapFilterSource(bucket: R2BucketLike, now = Date
   throw new Error('Map filter source invalidation contention')
 }
 
+// Only small edits justify speculative origin reads. Bigger deliveries still
+// invalidate every affected cell and refill on demand.
+const MAX_REFRESH_EVENTS = 2
+const MAX_REFRESH_CELLS = 2
+
 export async function invalidateMapFilterCaches(bucket: R2BucketLike, events: ScopedToiletCacheEvent[] | null) {
   const preview = mapFilterPreviewEnabled()
   const scope = events ?? [{ toiletId: 1, revision: 1, action: 'UPSERT' as const, catalogChanged: true,
     regionScopeComplete: false, regionBounds: null }]
+  const cached: MapCell[] = []
+  const collect = events && events.length <= MAX_REFRESH_EVENTS ? (cell: MapCell) => {
+    if (cached.length < MAX_REFRESH_CELLS) cached.push(cell)
+  } : undefined
   // Full source cells always use live public API facts, including in preview.
   // Keep the older preview snapshot/filter invalidation policy isolated.
-  await Promise.all([invalidateMapCells(mapSourceCellBucket(bucket), scope),
+  const [range] = await Promise.all([invalidateMapCells(mapSourceCellBucket(bucket), scope, Date.now, collect),
+    ...(process.env.MAP_CELL_POINTS_ENABLED === 'true' || process.env.SITE_INDEXABLE === 'false'
+      ? [invalidatePointCache(bucket)] : []),
     ...(!preview ? [invalidateMapCells(mapFilterCellBucket(bucket), scope), invalidateMapFilterSource(bucket)] : [])])
+  return range === 'scoped' ? cached : []
+}
+
+async function scheduleSourceRefresh(bucket: R2BucketLike, cells: MapCell[]) {
+  try {
+    const { getCloudflareContext } = await import('@opennextjs/cloudflare')
+    const { ctx } = await getCloudflareContext({ async: true })
+    // Use the same public read, generation checks and conditional leases as
+    // foreground requests. Never republish the before-image from the event.
+    ctx.waitUntil(readMapSourceCells(bucket, cells).catch(() => {
+      console.error('Background map source refresh failed')
+    }))
+  } catch {
+    console.error('Background map source refresh could not be scheduled')
+  }
 }
 
 export async function persistMapFilterInvalidation(events: ScopedToiletCacheEvent[] | null) {
   if (process.env.MAP_FILTERS_ENABLED !== 'true') return
   const bucket = await getMapCellBucket()
-  if (bucket) await invalidateMapFilterCaches(bucket, events)
+  if (!bucket) return
+  const cells = await invalidateMapFilterCaches(bucket, events)
+  if (cells.length) return () => scheduleSourceRefresh(bucket, cells)
 }

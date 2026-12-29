@@ -5,12 +5,50 @@ import { message } from '../src/i18n/messages.ts'
 
 const source = async path => readFile(new URL(path, import.meta.url), 'utf8')
 
+test('detail controls highlight on mouse hover without changing the layout or enabling disabled actions', async () => {
+  const css = await source('../src/App.css')
+  const review = await source('../src/components/reviews/reviews.css')
+  const detail = css.match(/@media \(hover: hover\) and \(pointer: fine\) \{[^@]*?\n\}/)?.[0] ?? ''
+  for (const selector of ['.close-button', '.copy-address-button', '.toilet-share-trigger', '.report-icon-button',
+    '.facility-row-expandable summary', '.public-review-section-heading button', '.public-review-back', '.public-review-more']) {
+    assert.ok(detail.includes(selector), selector)
+  }
+  assert.match(detail, /:not\(:disabled\):not\(\[aria-disabled="true"\]\):hover\s*\{[^}]*background-color:/)
+  assert.doesNotMatch(detail, /\b(?:padding|margin|width|height|border-width|transform):/)
+  assert.match(review, /@media \(hover: hover\) and \(pointer: fine\) \{\s*\.review-card-report:enabled:hover\s*\{[^}]*background-color:/)
+})
+
 test('mobile search has no focus-dependent expansion and clears focus state on blur', async () => {
   const app = await source('../src/App.tsx')
-  const css = await source('../src/components/mobile-navigation.css')
+  const css = await source('../src/components/mobile-navigation.css') + await source('../src/components/site-chrome.css')
   assert.doesNotMatch(app + css, /is-mobile-searching|mobile-search-close/)
-  assert.match(app, /onBlur=\{\(\) => setIsPlaceSearchFocused\(false\)\}/)
+  const field = await source('../src/components/PlaceSearchField.tsx')
+  assert.match(app, /<PlaceSearchField /)
+  assert.match(field, /onBlur=\{\(\) => \{ pending.current = null; setIsPlaceSearchFocused\(false\) \}\}/)
   assert.match(css, /place-search-input\s*\{[^}]*font-size: 16px/)
+})
+
+test('home, map startup and interactive map share header dimensions regardless of CSS load order', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  const map = await source('../src/App.css')
+  const mobile = await source('../src/components/mobile-navigation.css')
+  assert.match(chrome, /--site-content-width: 1200px;/)
+  assert.match(chrome, /\.topbar-inner, \.site-topbar-inner\s*\{[^}]*max-width: var\(--site-content-width\);[^}]*min-height: 72px;/)
+  const regions = await source('../src/components/regions/regions.css')
+  assert.match(regions, /\.region-main\s*\{[^}]*max-width: calc\(var\(--site-content-width\) \+ 48px\);[^}]*padding: 14px 24px 18px;/)
+  assert.match(regions, /\.region-main\s*\{ padding: 12px 12px 14px; \}/)
+  assert.match(chrome, /\.site-topbar, \.has-mobile-navigation \.topbar\s*\{[^}]*height: 60px;/)
+  assert.doesNotMatch(map, /\.(?:topbar|topbar-inner|desktop-primary-nav|header-account-button|notification-button)\b/)
+  assert.doesNotMatch(mobile, /\.has-mobile-navigation \.topbar(?:-inner)?\s*\{/)
+  for (const file of ['App', 'components/SiteHeader', 'components/MapStartup']) {
+    assert.match(await source('../src/' + file + '.tsx'), /<HeaderLogin locale=\{locale\}/)
+  }
+})
+
+test('Korean header logos centre the lettering and keep the full search-height hit area', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  assert.match(chrome, /\.topbar \.brand:lang\(ko\), \.site-header-brand:lang\(ko\)\s*\{[^}]*display: flex;[^}]*align-items: center;[^}]*min-height: 44px;/)
+  assert.match(chrome, /\.topbar \.brand-wordmark\.is-korean, \.site-header-brand \.brand-wordmark\.is-korean\s*\{[^}]*display: block;[^}]*width: 1\.65em;[^}]*text-box: trim-both cap alphabetic;/)
 })
 
 test('all mobile map sheets reserve the same upper control area', async () => {
@@ -33,6 +71,43 @@ test('coordinate group keeps its title visible while only the detail list scroll
   assert.doesNotMatch(css, /\.coordinate-group-distance\s*\{[^}]*position: absolute/)
 })
 
+test('mobile headers give the login space to search from first paint and keep account sign-in accessible', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  const mobile = chrome.slice(chrome.indexOf('@media (max-width: 640px)'))
+  assert.match(mobile, /\.site-header-login \{ display: none; \}/)
+  assert.match(mobile, /\.site-header-actions \{ display: contents; \}/)
+  assert.match(mobile, /\.site-header-search, \.has-mobile-navigation \.place-search \{ flex: 1;[^}]*max-width: none;/)
+  assert.match(await source('../src/components/HeaderLogin.tsx'), /className="site-header-login header-login-placeholder"/)
+  assert.match(await source('../src/components/SiteHeader.tsx'), /\?tab=account`\}[^\n]+t\('nav.account'\)/)
+  assert.match(await source('../src/components/MobilePage.tsx'), /className="mobile-login-landing"/)
+  const app = await source('../src/App.tsx')
+  assert.match(app, /!isDesktop && ENGLISH_UI_ENABLED && <div className="mobile-header-actions">\s*<LanguageSelector/)
+  assert.equal((app.match(/<HeaderLogin locale=/g) ?? []).length, 1)
+})
+
+test('anonymous desktop headers share a compact localized login pill and the same accessible dialog', async () => {
+  const button = await source('../src/components/HeaderLogin.tsx')
+  const site = await source('../src/components/SiteHeader.tsx')
+  const dialog = await source('../src/components/LoginDialog.tsx')
+  const app = await source('../src/App.tsx')
+  const chrome = await source('../src/components/site-chrome.css')
+  for (const [locale, label] of Object.entries({ ko: '로그인', en: 'Log in', ja: 'ログイン', 'zh-CN': '登录', 'zh-TW': '登入', 'zh-HK': '登入' })) {
+    assert.equal(message(locale, 'auth.loginShort'), label)
+    assert.ok(message(locale, 'auth.login').length > label.length)
+  }
+  assert.match(button, /aria-label=\{title\} title=\{title\} aria-haspopup="dialog"/)
+  assert.match(site, /<LoginDialog purpose="general" returnHome/)
+  assert.match(app, /isDesktop && <div className="desktop-header-actions">[\s\S]*?<ProfileMenu[\s\S]*?<HeaderLogin locale=/)
+  assert.match(app, /<LoginDialog purpose=\{loginPurpose\}/)
+  assert.match(dialog, /element\.showModal\(\)/)
+  assert.match(dialog, /onCancel=\{[^\n]+onClose\(\)/)
+  assert.match(chrome, /\.site-header-login \{[^}]*border-radius: 999px;[^}]*background: #146941; color: #fff;/)
+  assert.match(chrome, /\.site-header-login:hover/)
+  assert.match(chrome, /\.site-header-login:focus-visible/)
+  assert.match(chrome, /\.login-page\[open\] \{[^}]*background: #fff;/)
+  assert.match(chrome, /\.login-page::backdrop \{ background: transparent;/)
+})
+
 test('report login prompt uses brand and concise labels without removing the auth gate', async () => {
   const app = await source('../src/App.tsx')
   const row = await source('../src/components/ToiletCommunityRow.tsx')
@@ -40,8 +115,9 @@ test('report login prompt uses brand and concise labels without removing the aut
   assert.match(row, /aria-label=\{t\('metric.reportHint'\)\} title=\{t\('metric.reportHint'\)\}/)
   assert.equal((app.match(/onReport=\{isDesktop \? undefined :/g) || []).length, 1)
   assert.match(app, /expandedCoordinateToilet && \(!isDesktop \|\| REVIEW_UI_ENABLED\) && <ToiletReportEntry/)
-  assert.match(app, /className="brand login-brand"[^>]*><BrandWordmark locale=\{locale\}/)
-  assert.match(app, /const title = t\('auth.title'\)/)
+  const dialog = await source('../src/components/LoginDialog.tsx')
+  assert.match(dialog, /className="brand login-brand"[^>]*><BrandWordmark locale=\{locale\}/)
+  assert.match(dialog, /const title = t\('auth.title'\)/)
 })
 
 test('English branding and mobile facility rows remain compact without overlapping location actions', async () => {
@@ -53,15 +129,16 @@ test('English branding and mobile facility rows remain compact without overlappi
   // The compact map header stays text-only; the large login landing opts into the symbol.
   assert.match(mobile, /<BrandWordmark locale=\{locale\} withSymbol \/>/)
   assert.match(logo, /<span>GEUP<\/span><span>DDONG<\/span>/)
-  assert.match(css, /\.brand-wordmark\.is-english\s*\{[^}]*grid-template-rows: repeat\(2, auto\)/)
-  assert.match(css, /\.brand-wordmark\.is-english\s*\{[^}]*gap: 4px[^}]*-webkit-text-stroke: \.45px currentColor/)
-  assert.match(css, /\.brand-wordmark\.is-english > span\s*\{[^}]*font-size: \.72em/)
+  const chrome = await source('../src/components/site-chrome.css')
+  assert.match(chrome, /\.brand-wordmark\.is-english\s*\{[^}]*grid-template-rows: repeat\(2, auto\)/)
+  assert.match(chrome, /\.brand-wordmark\.is-english\s*\{[^}]*gap: 4px[^}]*-webkit-text-stroke: \.45px currentColor/)
+  assert.match(chrome, /\.brand-wordmark\.is-english > span\s*\{[^}]*font-size: \.72em/)
   assert.match(css, /\.facility-location-label\s*\{[^}]*grid-column: 1 \/ -1[^}]*justify-self: end/)
   assert.match(css, /\.coordinate-facility-location\s*\{[^}]*grid-column: 1 \/ -1[^}]*justify-self: end/)
 })
 
 test('login entry copy is one short purpose sentence and notifications use the shared title', async () => {
-  const app = await source('../src/App.tsx')
+  const app = await source('../src/components/LoginDialog.tsx')
   const mobile = await source('../src/components/MobilePage.tsx')
   assert.match(app, /review: 'review.loginRequired'/)
   assert.match(app, /'my-reports': 'auth.reportsLogin'/)
@@ -78,7 +155,7 @@ test('login entry copy is one short purpose sentence and notifications use the s
 })
 
 test('all login entry surfaces put Google before Kakao with matching provider handlers', async () => {
-  for (const file of ['../src/App.tsx', '../src/components/MobilePage.tsx']) {
+  for (const file of ['../src/components/LoginDialog.tsx', '../src/components/MobilePage.tsx']) {
     const content = await source(file)
     const buttons = [...content.matchAll(/<button\b[^>]*className="social-login ([^"]+)"[^\r\n]+/g)].map(match => match[0])
     assert.equal(buttons.length, 2)
@@ -99,11 +176,31 @@ test('the former community tab opens the localized region atlas', async () => {
   assert.doesNotMatch(nav, /showCommunityNotice|comingSoon/)
 })
 
+test('entering the map from home cannot load a late desktop hide rule for the bottom bar', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  const mobile = await source('../src/components/mobile-navigation.css')
+  assert.match(chrome, /\.mobile-navigation\s*\{\s*display: none;\s*\}[\s\S]*?@media \(max-width: 640px\)[\s\S]*?\.mobile-navigation\s*\{[^}]*display: grid;/)
+  assert.doesNotMatch(mobile, /(?:^|[\s,])\.mobile-navigation\b[^{}]*\{[^}]*display:\s*none/)
+})
+
 test('compact navigation retains readable labels, touch targets and safe-area padding', async () => {
-  const css = await source('../src/components/mobile-navigation.css')
-  assert.match(css, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*min-height: 52px/)
-  assert.match(css, /max\(2px, env\(safe-area-inset-bottom\)\)/)
-  assert.match(css, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*font-size: 11px/)
+  const nav = await source('../src/components/site-chrome.css')
+  assert.match(nav, /\.mobile-navigation\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/)
+  assert.match(nav, /--mobile-nav-target: 52px/)
+  assert.match(nav, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*min-height: var\(--mobile-nav-target\)/)
+  assert.match(nav, /--mobile-nav-bottom: max\(2px, env\(safe-area-inset-bottom\)\)/)
+  assert.match(nav, /\.mobile-navigation\s*\{[^}]*padding:[^;]*var\(--mobile-nav-bottom\)/)
+  assert.match(nav, /\.mobile-navigation button, \.mobile-navigation a\s*\{[^}]*font-size: 11px/)
+})
+
+test('the map follows browser controls and fixed pages reserve the same safe area once', async () => {
+  const chrome = await source('../src/components/site-chrome.css')
+  const mobile = await source('../src/components/mobile-navigation.css')
+  // A more specific selector must win even if .map-startup loads after the mobile stylesheet.
+  assert.match(mobile, /\.app-shell\.has-mobile-navigation\s*\{[^}]*height: 100dvh;/)
+  assert.match(chrome, /--mobile-nav-height: calc\(1px \+ 2px \+ var\(--mobile-nav-target\) \+ var\(--mobile-nav-bottom\)\)/)
+  assert.match(chrome, /\.region-site-shell\s*\{[^}]*min-height: 100dvh;[^}]*padding-bottom: var\(--mobile-nav-height\);/)
+  assert.match(mobile, /\.route-card-stage\s*\{[^}]*inset: 60px 0 var\(--mobile-nav-height\);/)
 })
 
 test('toilet metrics center labels and values in equal columns, with a separate 44px action', async () => {
@@ -163,7 +260,8 @@ test('review summaries follow the review action and divider, before addresses, w
     assert.ok(content.indexOf('<ToiletCommunityRow') >= 0)
     assert.ok(content.indexOf('<ToiletCommunityRow') < content.indexOf('<PublicReviews'))
   }
-  assert.ok(single.indexOf('<PublicReviews') < single.indexOf('<ToiletDetailContents'))
+  assert.match(single, /\{mapUnavailable && facilityContents\}[\s\S]*<PublicReviews [\s\S]*\{!mapUnavailable && facilityContents\}/)
+  assert.match(app, /const facilityContents =[\s\S]*<ToiletDetailContents toilet=\{displayToiletDetail\}/)
   assert.ok(inline.indexOf('<PublicReviews') < inline.indexOf('className="coordinate-inline-address"'))
   assert.ok(routeScroll.indexOf('<PublicReviews') < routeScroll.indexOf('<ToiletDetailContents'))
   assert.doesNotMatch(detail, /PublicReviews/)

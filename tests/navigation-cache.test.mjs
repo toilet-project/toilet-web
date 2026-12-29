@@ -136,7 +136,8 @@ test('deployment restoration excludes HTML, APIs, errors, redirects and server a
 
 test('navigation snapshot targets only internal map routes, never auth or external URLs', () => {
   assert.equal(mapNavigationPath('/toilet/13531?_rsc=key', origin), '/toilet/13531')
-  assert.equal(mapNavigationPath('/', origin), '/')
+  assert.equal(mapNavigationPath('/', origin), null)
+  assert.equal(mapNavigationPath('/map?q=station', origin), '/map')
   for (const path of ['//evil.test/toilet/13531', '/api/auth/me', '/toilet/0', '/privacy', '/toilet/1/other']) {
     assert.equal(mapNavigationPath(path, origin), null)
   }

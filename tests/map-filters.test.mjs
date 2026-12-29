@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createPreviewFilterMarkerEnricher, enrichPreviewFilterMarkers, filterMapClusters, filterMapMarkers, matchesMapFilters,
   parseMapFilterInput, sanitizeMapFilterPoints } from '../src/lib/mapFilters.ts'
+import { buildClusterBins, clusterBinsInBounds } from '../src/lib/mapClusters.ts'
 import { POST } from '../src/app/api/map-filter-area/route.ts'
 
 const bounds = { south: 37.5, north: 37.6, west: 127, east: 127.1 }
@@ -41,6 +42,50 @@ test('empty/private selection and exact bounds work at both zooms', () => {
   assert.equal(filterMapClusters([], { ...input, zoom: 10 }).meta.total_count, 0)
   assert.equal(filterMapMarkers([{ ...markers[1], latitude: bounds.south },
     { ...markers[2], latitude: bounds.north }, { ...markers[3], latitude: bounds.north + 0.00001 }], input).meta.total_count, 2)
+})
+
+test('filtered clusters match the two-stage grid at every zoom, including clipped edges and private selections', () => {
+  const fixture = Array.from({ length: 850 }, (_, i) => [
+    i + 1, 37.4 + (i * 71 % 307) / 1000, 126.8 + (i * 139 % 421) / 1000, i % 128,
+  ])
+  // Include all viewport corners, both sides of grid lines and coincident facilities.
+  for (const latitude of [37.499999, 37.5, 37.55, 37.599999, 37.6, 37.600001]) {
+    for (const longitude of [126.999999, 127, 127.000001, 127.05, 127.1, 127.100001])
+      fixture.push([fixture.length + 1, latitude, longitude, 127])
+  }
+  fixture.push([fixture.length + 1, 37.5, 127, 127])
+  const likes = fixture.filter(([id]) => id % 3 === 1).map(([id]) => id)
+  const selections = [{ filterFlags: 0 }, { filterFlags: 5 }, { filterFlags: 64, likedIds: [...likes, 1, 99999] },
+    { filterFlags: 0, likedIds: [] }]
+  for (const viewport of [bounds, { south: 37.5, north: 37.5, west: 127, east: 127 },
+    { south: 37.413, north: 37.695, west: 126.825, east: 127.203 }, { south: 32, north: 40, west: 124, east: 132 }]) {
+    for (const selection of selections) {
+      const coordinates = fixture.filter(([id, lat, lng, flags]) =>
+        lat >= viewport.south && lat <= viewport.north && lng >= viewport.west && lng <= viewport.east
+        && (flags & selection.filterFlags) === selection.filterFlags
+        && (!selection.likedIds || selection.likedIds.includes(id))).map(([, lat, lng]) => [lat, lng])
+      const bins = buildClusterBins(coordinates)
+      for (let zoom = 7; zoom <= 14; zoom++) {
+        const expected = clusterBinsInBounds(bins, viewport, Math.max(10, zoom))
+        const actual = filterMapClusters(fixture, { bounds: viewport, zoom, includeList: false, ...selection })
+        assert.deepEqual(actual.meta, { ...expected.meta, map_level: zoom })
+        assert.deepEqual(actual.toilets, [])
+        assert.equal(actual.clusters.length, expected.clusters.length)
+        actual.clusters.forEach((cluster, index) => {
+          const reference = expected.clusters[index]
+          assert.equal(cluster.count, reference.count)
+          // The summation order changes when intermediate bins are skipped.
+          assert.ok(Math.abs(cluster.latitude - reference.latitude) < 1e-9)
+          assert.ok(Math.abs(cluster.longitude - reference.longitude) < 1e-9)
+        })
+      }
+    }
+  }
+})
+
+test('filtered cluster aggregation retains viewport and zoom validation even for empty results', () => {
+  assert.throws(() => filterMapClusters([], { ...input, bounds: { ...bounds, west: 128 } }), /viewport/)
+  assert.throws(() => filterMapClusters([], { ...input, zoom: 15 }), /viewport/)
 })
 
 test('filter source rejects duplicate identities, invalid flags, NaNs and out-of-country coordinates', () => {

@@ -31,6 +31,7 @@ const ko = {
   'update.waitMap': '지도 화면이 준비되면 다시 눌러 주세요.',
   'update.action': '업데이트',
   'notification.unreadCount': '읽지 않은 알림 {count}개',
+  'nav.home': '홈',
   'nav.map': '지도',
   'nav.community': '지역별',
   'nav.notifications': '알림',
@@ -48,7 +49,7 @@ const ko = {
   'review.mobileRequired': '리뷰 작성은 모바일에서 이용해 주세요.',
   'content.original': '원문',
   'map.subtitle': '내 주변 공중화장실 찾기',
-  'map.home': '급똥 지도 홈',
+  'map.home': '급똥 홈',
   'map.search': '주소 또는 장소 검색',
   'map.searchShort': '주소·장소 검색',
   'map.place': '장소',
@@ -64,6 +65,7 @@ const ko = {
   'map.outsideKorea': '현재 위치가 한국 밖이에요. 서울역을 기준으로 지도를 보여드릴게요.',
   'map.checking': '확인 중',
   'map.loading': '지도를 조회하는 중…',
+  'map.retry': '지도 다시 불러오기',
   'map.switching': '같은 위치로 지도를 바꾸는 중…',
   'map.closeList': '목록 닫기',
   'map.distanceFrom': '기준점에서 약',
@@ -107,6 +109,7 @@ const ko = {
   'nav.main': '하단 내비게이션',
   'auth.account': '내 계정',
   'auth.login': '로그인 / 회원가입',
+  'auth.loginShort': '로그인',
 } as const
 
 export type MessageKey = keyof typeof ko
@@ -135,6 +138,7 @@ const en = {
   'update.waitMap': 'Please try again when the map is ready.',
   'update.action': 'Update',
   'notification.unreadCount': '{count} unread notifications',
+  'nav.home': 'Home',
   'nav.map': 'Map',
   'nav.community': 'Regions',
   'nav.notifications': 'Notifications',
@@ -152,7 +156,7 @@ const en = {
   'review.mobileRequired': 'Please use a mobile device to write a review.',
   'content.original': 'Original',
   'map.subtitle': 'Restrooms in Korea, for travelers',
-  'map.home': 'Geupddong map home',
+  'map.home': 'Geupddong home',
   'map.search': 'Search places',
   'map.searchShort': 'Search places',
   'map.place': 'Place',
@@ -168,6 +172,7 @@ const en = {
   'map.outsideKorea': 'Your location is outside Korea. Showing the map from Seoul Station.',
   'map.checking': 'Checking',
   'map.loading': 'Loading map…',
+  'map.retry': 'Reload map',
   'map.switching': 'Switching maps at the same location…',
   'map.closeList': 'Close list',
   'map.distanceFrom': 'From reference point',
@@ -211,6 +216,7 @@ const en = {
   'nav.main': 'Main navigation',
   'auth.account': 'My account',
   'auth.login': 'Log in / Sign up',
+  'auth.loginShort': 'Log in',
 } satisfies Dictionary
 
 const ja = { ...ko, ...jaUi, ...jaActivityExtra, ...jaReviewExtra, ...jaAccountExtra } satisfies Dictionary

@@ -1,7 +1,16 @@
 import { kakaoJavascriptKey } from '../config/kakao'
+import { kakaoSdkUrl } from './kakaoSdkUrl'
 import { getDisplayAddress } from './address'
 import type { PlaceSearchResult } from './placeSearchTypes'
 import { loadMapSdkScript } from './mapSdkScript'
+
+type KakaoAddress = {
+  address_name: string
+  road_address?: { address_name: string } | null
+  address?: { address_name: string } | null
+  x: string
+  y: string
+}
 
 export type KakaoOverlay = { setMap(map: KakaoMapInstance | null): void }
 export type KakaoMapInstance = {
@@ -31,7 +40,10 @@ declare global {
       }
       services: {
         Places: new () => { keywordSearch(keyword: string, callback: (results: Array<{ id: string; place_name: string; address_name: string; road_address_name: string; x: string; y: string }>, status: string) => void): void }
-        Geocoder: new () => { coord2Address(longitude: number, latitude: number, callback: (results: Array<{ road_address?: { address_name: string }; address?: { address_name: string } }>, status: string) => void): void }
+        Geocoder: new () => {
+          coord2Address(longitude: number, latitude: number, callback: (results: Array<{ road_address?: { address_name: string }; address?: { address_name: string } }>, status: string) => void): void
+          addressSearch(query: string, callback: (results: KakaoAddress[], status: string) => void): void
+        }
         Status: { OK: string; ZERO_RESULT: string }
       }
     } }
@@ -45,7 +57,7 @@ export function loadKakaoSdk() {
   if (window.kakao?.maps?.Map) return Promise.resolve()
   kakaoSdkPromise = loadMapSdkScript({
     provider: 'kakao',
-    src: `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${kakaoJavascriptKey}&autoload=false&libraries=services`,
+    src: kakaoSdkUrl(kakaoJavascriptKey),
     ready: () => Boolean(window.kakao?.maps?.Map),
     initialize: () => new Promise<void>(resolve => window.kakao.maps.load(resolve)),
     errorMessage: '카카오맵 SDK를 불러오지 못했습니다.',
@@ -62,8 +74,36 @@ export async function createKakaoMap(container: HTMLElement, center: { latitude:
   return new window.kakao.maps.Map(container, { center: new window.kakao.maps.LatLng(center.latitude, center.longitude), level })
 }
 
-export async function searchKakaoPlaces(keyword: string): Promise<PlaceSearchResult[]> {
+function searchRoadAddress(query: string): Promise<PlaceSearchResult[]> {
+  const { Geocoder, Status } = window.kakao.maps.services
+  return new Promise((resolve, reject) => {
+    new Geocoder().addressSearch(query, (results, status) => {
+      if (status === Status.ZERO_RESULT) return resolve([])
+      if (status !== Status.OK) return reject(new Error('주소 검색에 실패했습니다.'))
+      resolve(results.flatMap((result, index) => {
+        const latitude = Number(result.y), longitude = Number(result.x)
+        const name = getDisplayAddress(result.road_address?.address_name, result.address_name)
+        if (!name || !(latitude >= 32 && latitude <= 40 && longitude >= 124 && longitude <= 132)) return []
+        return [{
+          id: 'address-' + index, name, category: '주소', latitude, longitude,
+          address: getDisplayAddress(result.address?.address_name, name),
+        }]
+      }))
+    })
+  })
+}
+
+export async function searchKakaoPlaces(keyword: string, signal?: AbortSignal, includeAddresses = false): Promise<PlaceSearchResult[]> {
   await loadKakaoSdk()
+  signal?.throwIfAborted()
+
+  // Only the manual location picker opts in. Ordinary place names need one keyword search.
+  const roadNumber = /([로길])\s*(\d+(?:-\d+)?)$/
+  if (includeAddresses && roadNumber.test(keyword)) {
+    const addresses = await searchRoadAddress(keyword.replace(roadNumber, '$1 $2'))
+    signal?.throwIfAborted()
+    if (addresses.length) return addresses
+  }
 
   return new Promise((resolve, reject) => {
     const places = new window.kakao.maps.services.Places()

@@ -187,7 +187,8 @@ test('language selector uses fixed local flags, keyboard controls, and no remote
 })
 
 test('locale-only navigation is distinguished from selecting/closing a facility', () => {
-  assert.equal(isLanguageOnlyNavigation('/', '/en'), true)
+  assert.equal(isLanguageOnlyNavigation('/map', '/en/map'), true)
+  assert.equal(isLanguageOnlyNavigation('/', '/en/map'), false)
   assert.equal(isLanguageOnlyNavigation('/toilet/123', '/en/toilet/123'), true)
   for (const next of ['/en/toilet/124', '/en', '/toilet/123', '/en/policies/terms']) assert.equal(isLanguageOnlyNavigation('/toilet/123', next), false)
   assert.equal(localeForPath('/enough'), 'ko')
@@ -289,7 +290,7 @@ test('the same map owns both routes; English preview remains gated and unindexed
   assert.match(shell, /key=\{testToiletHash\}/)
   assert.doesNotMatch(shell, /key=\{(?:locale|path|route.path)\}/)
   assert.match(app, /if \(languageOnly\) return/)
-  assert.match(app, /!snapshot && !initialRouteRef\.current\.detail && \(!resume \|\| usedFallback\) && !testToilet/)
+  assert.match(app, /!snapshot && !initialSearch\.requested && !initialRouteRef\.current\.detail && \(!resume \|\| usedFallback\) && !testToilet/)
   assert.match(await read('next.config.ts'), /SITE_INDEXABLE === 'false' && process.env.ENGLISH_UI_PREVIEW === 'true'/)
   assert.match(await read('next.config.ts'), /SITE_INDEXABLE === 'true' && process.env.ENGLISH_UI_RELEASE === 'true'/)
   assert.match(await read('src/app/(map)/en/layout.tsx'), /robots: \{ index: false, follow: false \}/)
@@ -313,5 +314,5 @@ test('login restores only a recent local English route and never hijacks ordinar
     assert.equal(consumeLanguageLoginReturn(store, 'success', now), null)
   }
   saveLanguageLoginReturn(store, '/en', now)
-  assert.equal(consumeLanguageLoginReturn(store, 'failed', now), '/en')
+  assert.equal(consumeLanguageLoginReturn(store, 'failed', now), '/en/map')
 })

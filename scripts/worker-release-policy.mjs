@@ -50,6 +50,8 @@ export function validateWorkerConfig(config, target, {deploy = false, stage = fa
   assert.equal(config.vars?.CACHE_RUNTIME, 'workers')
   indexNowReleaseFeature(config, target)
   assert.equal(config.vars?.MAP_CELL_CACHE_ENABLED, 'true', 'Map cell R2 cache must be enabled in both targets')
+  if (production) assert.equal(config.vars?.MAP_PREVIEW_RECTANGLE_ENABLED, undefined,
+    'Legacy public rectangle reads are restricted to preview')
   assert.equal(config.vars?.MAP_CLUSTER_CACHE_ENABLED, 'true', 'Map cluster R2 cache must be enabled in both targets')
   assert.equal(config.vars?.MAP_CLUSTER_LEGACY_SOURCE_FALLBACK, production ? undefined : 'true',
     'Full-marker source fallback is allowed only on preview')
@@ -70,6 +72,14 @@ export function validateWorkerConfig(config, target, {deploy = false, stage = fa
     assert.equal(config.vars?.SHARED_TOILET_CACHE_NEGATIVE_SECONDS, '300', 'Production negative cache must stay short')
   }
   const d1 = config.d1_databases?.find(row => row.binding === 'NEXT_TAG_CACHE_D1')
+  const announcements = config.d1_databases?.find(row => row.binding === 'ANNOUNCEMENTS_PREVIEW')
+  if (production) {
+    assert.equal(announcements, undefined, 'Preview announcements must stay isolated')
+  } else {
+    assert.equal(announcements?.database_name, 'geupddong-announcements-preview')
+    assert.equal(announcements?.database_id, 'eeb4202b-f8be-441e-9916-b1f54abcfc04')
+    assert.equal(config.d1_databases.filter(row => row.database_id === announcements.database_id).length, 1)
+  }
   const placeSearchD1 = config.d1_databases?.find(row => row.binding === 'PLACE_SEARCH_D1')
   assert.equal(d1?.database_name, `geupddong-next-${suffix}-tags`)
   assert.equal(config.route, undefined, 'Unexpected singular route')

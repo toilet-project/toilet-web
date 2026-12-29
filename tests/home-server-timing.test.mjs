@@ -85,6 +85,15 @@ test('production, ordinary preview, non-home and navigation-protocol requests re
   }
 })
 
+test('map documents expose separate preview metrics without revealing search values', async () => {
+  for (const prefix of ['', '/en', '/ja', '/zh-cn', '/zh-tw', '/zh-hk']) {
+    const measured = await withHomeServerTiming(request(`${prefix}/map?q=private&map-server-timing=1`), fixture(),
+      new NativeContext(), html)
+    assert.ok(timing(measured).has('map-handler'))
+    assert.doesNotMatch(measured.headers.get('Server-Timing'), /home-|private/)
+  }
+})
+
 test('all six explicit home documents expose only numeric timing while native receivers and D1 batches remain valid', async () => {
   for (const path of ['/', '/en', '/ja', '/zh-cn', '/zh-tw', '/zh-hk']) {
     const env = fixture(), ctx = new NativeContext(), bucket = env.NEXT_INC_CACHE_R2_BUCKET, database = env.NEXT_TAG_CACHE_D1

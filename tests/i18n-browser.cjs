@@ -71,12 +71,16 @@ async function main() {
     await pause(300)
   }
   assert.ok(ready, logs)
-  for (const [url, lang] of [['/', 'ko'], ['/en', 'en'], ['/en/toilet/123', 'en'], ['/toilet/123', 'ko']]) {
+  for (const [url, lang] of [['/', 'ko'], ['/en', 'en'], ['/map', 'ko'], ['/en/map', 'en'], ['/en/toilet/123', 'en'], ['/toilet/123', 'ko']]) {
     const response = await fetch(origin + url)
     const html = await response.text()
     assert.equal(response.status, 200, `${url}: ${html.slice(0, 200)}`)
     assert.match(html, new RegExp(`<html[^>]*lang="${lang}"`), `SSR document language ${url}`)
-    if (url.startsWith('/en')) {
+    if (url.endsWith('/map')) {
+      assert.match(html, /<meta name="robots" content="noindex, nofollow"/)
+      assert.match(html, /class="app-shell has-mobile-navigation map-startup"/)
+      assert.ok(html.includes(`href="${url}" aria-current="page"`))
+    } else if (url.startsWith('/en')) {
       assert.match(html, /noindex/)
       const title = html.match(/<title>(.*?)<\/title>/s)?.[1]
       assert.match(title, /restroom.*Korea/i)
@@ -115,12 +119,42 @@ async function main() {
       class Overlay { constructor(options) { this.content = options.content } setMap(map) { if (map) { if (!this.content.isConnected) map.container.append(this.content) } else this.content.remove() } }
       window.kakao = { maps: { Map: MapStub, LatLng: Point, CustomOverlay: Overlay, load: callback => callback(),
         event: { addListener() {}, preventMap() {} }, services: { Status: { OK: 'OK', ZERO_RESULT: 'ZERO_RESULT' },
-          Places: class { keywordSearch(query, callback) { callback([], 'ZERO_RESULT') } }, Geocoder: class { coord2Address(a, b, callback) { callback([], 'ZERO_RESULT') } } } } }
-      Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition(ok, fail) { if (window.__fixtureLocation) ok({ coords: { latitude: 36.35, longitude: 127.38, accuracy: 10 }, timestamp: Date.now() }); else fail({ code: 1 }) }, watchPosition() { return 1 }, clearWatch() {} } })
+          Places: class {
+            keywordSearch(query, callback) {
+              if (query !== '대전역') return callback([], 'ZERO_RESULT')
+              callback([{ id: 'station', place_name: '대전역', road_address_name: '검증로', address_name: '', x: '127.43', y: '36.33' }], 'OK')
+            }
+          }, Geocoder: class { coord2Address(a, b, callback) { callback([], 'ZERO_RESULT') } } } } }
+      window.__locationRequests = 0
+      Object.defineProperty(navigator, 'geolocation', { value: {
+        getCurrentPosition(ok, fail) {
+          window.__locationRequests++
+          if (window.__fixtureLocation) ok({ coords: { latitude: 36.35, longitude: 127.38, accuracy: 10 }, timestamp: Date.now() })
+          else fail({ code: 1 })
+        },
+        watchPosition() { window.__locationRequests++; return 1 }, clearWatch() {},
+      } })
       document.addEventListener('DOMContentLoaded', () => { const style = document.createElement('style'); style.textContent = 'nextjs-portal{pointer-events:none!important}'; document.head.append(style) })
     })
     const page = await context.newPage(), errors = []
     page.on('pageerror', error => errors.push(error.message))
+    await page.goto(origin + '/map?q=' + encodeURIComponent('대전역'))
+    const search = page.locator('#place-search-input')
+    await page.getByRole('option', { name: /대전역/ }).waitFor()
+    await search.focus()
+    assert.equal(await search.inputValue(), '대전역')
+    const steps = await page.evaluate(() => history.length)
+    await page.getByRole('option', { name: /대전역/ }).click()
+    await page.waitForURL(origin + '/map')
+    assert.equal(await page.evaluate(() => history.length), steps)
+    assert.equal(await page.evaluate(() => window.__lastMap.getCenter().getLat()), 36.33)
+    assert.equal(await page.evaluate(() => window.__locationRequests), 0, 'place search must not request current location')
+    assert.equal(await page.locator('.brand').first().getAttribute('href'), '/')
+    await page.goto(origin + '/map?nearby=1')
+    await page.waitForURL(origin + '/map')
+    await page.waitForFunction(() => window.__locationRequests > 0)
+    assert.equal(await page.evaluate(() => window.__locationRequests), 1, 'a denied nearby search runs once over the saved map')
+    assert.equal(await page.evaluate(() => window.__lastMap.getCenter().getLat()), 36.33)
     await page.goto(origin + '/toilet/123')
     await page.locator('.language-selector-trigger').waitFor()
     await page.waitForFunction(() => Boolean(window.__lastMap))

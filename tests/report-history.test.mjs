@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createReportHistoryPager, decodeReportHistoryPage, emptyReportCounts, reportHistoryPath } from '../src/lib/reportHistory.ts'
+import { createReportHistoryPager, decodeReportHistoryPage, emptyReportCounts, reportHistoryPath, reportSelection } from '../src/lib/reportHistory.ts'
 import { historyRange } from '../src/lib/history.ts'
 
 const report = id => ({ id, toiletId: 477, toiletName: '가상 시설', reportType: 'OPEN_TIME_CORRECTION', reason: '가상 제보', status: 'PENDING', createdAt: '2026-10-04T12:00:00' })
@@ -22,7 +22,7 @@ test('malformed page, duplicate IDs and misleading counts never become account r
     assert.throws(() => decodeReportHistoryPage(bad, 0, 'ALL'))
   }
 })
-test('double more requests share one page; a failure retains rows and retries the same page', async () => {
+test('duplicate navigation requests have one read; a failure retains rows and retries the requested page', async () => {
   const pending = deferred(), requested = [], states = []
   let attempts = 0
   const pager = createReportHistoryPager(async number => {
@@ -32,17 +32,39 @@ test('double more requests share one page; a failure retains rows and retries th
     return page(1, [14, 13, 12])
   }, null, value => states.push(value), () => false)
   await pager.start()
-  const more = pager.more()
-  await pager.more()
+  const move = pager.goTo(1)
+  await pager.goTo(1)
+  assert.equal(states.at(-1).page, 0)
+  assert.equal(states.at(-1).switching, true)
   assert.deepEqual(requested, [0, 1])
   pending.reject(new TypeError('fixture offline'))
-  await more
+  await move
   assert.equal(states.at(-1).items.length, 10)
-  assert.ok(states.at(-1).moreError)
+  assert.ok(states.at(-1).pageError)
   await pager.retry()
   assert.deepEqual(requested, [0, 1, 1])
-  assert.equal(states.at(-1).items.length, 12)
-  assert.equal(states.at(-1).moreError, null)
+  assert.equal(states.at(-1).page, 1)
+  assert.deepEqual(states.at(-1).items.map(item => item.id), [14, 13, 12])
+  assert.equal(states.at(-1).pageError, null)
+  pager.dispose()
+})
+test('each request replaces the page, including direct jumps, a short final page and previous navigation', async () => {
+  const requested = [], states = []
+  const ids = Array.from({ length: 23 }, (_, i) => 23 - i)
+  const pager = createReportHistoryPager(async number => {
+    requested.push(number)
+    return page(number, ids.slice(number * 10, number * 10 + 10))
+  }, null, value => states.push(value), () => false)
+  await pager.start()
+  for (const invalid of [0, -1, 0.5, 3, NaN]) await pager.goTo(invalid)
+  await pager.goTo(2)
+  assert.deepEqual(states.at(-1).items.map(item => item.id), [3, 2, 1])
+  assert.equal(states.at(-1).hasNext, false)
+  await pager.goTo(1)
+  await pager.goTo(0)
+  assert.deepEqual(requested, [0, 2, 1, 0])
+  assert.ok(states.every(state => state.items.length <= 10))
+  assert.deepEqual(states.at(-1).items.map(item => item.id), ids.slice(0, 10))
   pager.dispose()
 })
 test('old filter or owner completion cannot publish after disposal', async () => {
@@ -64,6 +86,26 @@ test('a notification reads its single older report without loading intermediate 
   assert.deepEqual(requested, [0])
   assert.equal(states.at(-1).focused.id, 1)
   assert.deepEqual(states.at(-1).items.map(item => item.id), [23, 22])
+})
+test('opening an older notification never displaces a row from the first page', () => {
+  const items = Array.from({ length: 10 }, (_, i) => report(15 - i))
+  const focused = report(1)
+  assert.deepEqual(reportSelection(items, focused, 1), { reports: [focused], standalone: true })
+  assert.deepEqual(reportSelection(items, focused, null), { reports: items, standalone: false })
+  assert.deepEqual(reportSelection(items, report(7), 7), { reports: items, standalone: false })
+})
+test('session expiry while paging removes the previous owner rows and blocks retries', async () => {
+  const states = [], requested = []
+  const pager = createReportHistoryPager(async number => {
+    requested.push(number)
+    if (number) throw new Error('expired')
+    return page(0, [23, 22])
+  }, null, state => states.push(state), error => error.message === 'expired')
+  await pager.start()
+  await pager.goTo(1)
+  await pager.retry()
+  assert.deepEqual(states.at(-1).items, [])
+  assert.deepEqual(requested, [0, 1])
 })
 test('expired focused read clears private history and ignores a later successful page', async () => {
   const pending = deferred(), states = []

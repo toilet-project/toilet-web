@@ -1,18 +1,22 @@
 'use client'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
+import { AccountPagination } from '../AccountPagination'
+import { AccountSelect } from '../AccountSelect'
 import type { AuthProfile } from '../../api/auth'
 import { useLocale } from '../../i18n/context'
 import { achievementText } from '../../i18n/achievementText'
 import { localizedPublicPath } from '../../i18n/routes'
 import { GROWTH_ENABLED, type GrowthBadge, type GrowthSummary, type MedalTier } from '../../lib/growth'
 import { growthBadgePath } from '../../lib/growthBadgeAssets'
-import { growthAchievementRegions, growthAchievementName, growthAchievementKey, growthEarnedAchievements, growthHighestRegionalAwards, growthBronzeGoal, growthMedalTiers, growthMedalProgress, growthNextMedalProgress, type GrowthMedalProgress } from '../../lib/growthAchievements'
+import { growthAchievementRegions, growthAchievementName, growthAchievementKey, growthAchievementPage, growthEarnedAchievements, growthHighestRegionalAwards, growthBronzeGoal, growthMedalTiers, growthMedalProgress, growthNextMedalProgress, type GrowthMedalProgress } from '../../lib/growthAchievements'
 import { useGrowth } from '../../lib/useGrowth'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { urlName } from '../../lib/urlName'
 import { GrowthStatus } from './GrowthStatus'
+import { AchievementsLoading } from '../AccountSkeleton'
+import styles from '../AccountSkeleton.module.css'
 
 type CollectionItem = { type: GrowthBadge['type']; code: string; tier: MedalTier | null; name: string; regionCode: string }
 type Filter = 'all' | 'earned' | 'locked'
@@ -39,9 +43,12 @@ export function MobileAchievements({ profile, onBack, onSessionExpired, layout =
   const state = useGrowth(GROWTH_ENABLED && eligible ? profile.userId : null)
   const t = achievementText(useLocale())
   useEffect(() => { if (state.status === 'signedOut') onSessionExpired() }, [state.status, onSessionExpired])
-  return <section className={`achievement-page${layout === 'desktop' ? ' is-desktop' : ''}`} aria-labelledby="achievement-title">
+  return <section className={`achievement-page ${styles.achievements}${layout === 'desktop' ? ' is-desktop' : ''}`} aria-labelledby="achievement-title">
     <header className="achievement-heading">{layout === 'mobile' && <button type="button" onClick={onBack} aria-label={t.back}><Mark kind="back" /></button>}<h1 id="achievement-title">{t.title}</h1>{layout === 'mobile' && <span aria-hidden="true">✦</span>}</header>
-    {!eligible ? <p className="achievement-empty" role="status">{t.unavailable}</p> : state.summary ? <><AchievementCollection summary={state.summary} layout={layout} />{state.checkInError && <GrowthStatus state={state} retry={state.refresh} />}</> : <div className="achievement-loading"><GrowthStatus state={state} retry={state.refresh} /></div>}
+    {!eligible ? <p className="achievement-empty" role="status">{t.unavailable}</p>
+      : state.summary ? <><AchievementCollection summary={state.summary} layout={layout} />{state.checkInError && <GrowthStatus state={state} retry={state.refresh} />}</>
+      : state.status === 'idle' || state.status === 'loading' ? <AchievementsLoading />
+      : <div className="achievement-loading"><GrowthStatus state={state} retry={state.refresh} /></div>}
   </section>
 }
 
@@ -54,7 +61,9 @@ export function AchievementCollection({ summary, layout = 'mobile' }: { summary:
   const [regionCode, setRegionCode] = useState('all')
   const [tab, setTab] = useState<'district' | 'regional_medal'>('regional_medal')
   const [filter, setFilter] = useState<Filter>('all')
-  const [limit, setLimit] = useState(30)
+  const [requestedPage, setRequestedPage] = useState(0)
+  const tabs = useRef<HTMLDivElement>(null)
+  const book = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<CollectionItem | null>(null)
   const region = growthAchievementRegions.find(item => item.code === regionCode)
   const record = summary.regions.find(item => item.code === regionCode)
@@ -80,9 +89,18 @@ export function AchievementCollection({ summary, layout = 'mobile' }: { summary:
   const isEarned = (item: CollectionItem) => item.type === 'regional_medal' ? regionalAwards.has(item.code) : awards.has(growthAchievementKey(item))
   const matching = items.filter(item => filter === 'all' || (filter === 'earned') === isEarned(item))
     .sort((a, b) => Number(isEarned(b)) - Number(isEarned(a)))
-  const visible = matching.slice(0, limit)
+  const { page, totalPages, visible } = growthAchievementPage(matching, requestedPage)
   const ownedHere = items.filter(isEarned).length
-  const resetView = () => { setLimit(30); setSelected(null) }
+  const resetView = () => { setRequestedPage(0); setSelected(null) }
+  function changePage(value: number) {
+    setRequestedPage(value)
+    book.current?.focus({ preventScroll: true })
+    const anchor = tabs.current
+    const scroller = anchor?.closest<HTMLElement>('.account-workspace-content, .mobile-page')
+    if (!scroller || !anchor) return
+    const offset = anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 12
+    if (offset < 0) scroller.scrollBy({ top: offset })
+  }
   return <>
     <section className="achievement-cover" aria-label={t.collected}>
       <div className="achievement-cover-top"><div><p>{t.collectionTitle}</p><strong>{collectionCount.toLocaleString(locale)}<span>{t.collected}</span></strong></div><div className="achievement-cover-art" aria-hidden="true">{featured.length ? featured.map(badge => <BadgeArt key={growthAchievementKey(badge)} item={badge} size={68} />) : <BadgeArt item={{ type: 'regional_medal', code: initialRegion, tier: 'gold' }} size={78} locked />}</div></div>
@@ -90,12 +108,17 @@ export function AchievementCollection({ summary, layout = 'mobile' }: { summary:
       {!collectionCount && <p className="achievement-first-note">{t.emptyCollection}</p>}
     </section>
 
-    <div className="achievement-tabs" role="group" aria-label={t.total}>
+    <div ref={tabs} className="achievement-tabs" role="group" aria-label={t.total}>
       <button type="button" aria-pressed={tab === 'regional_medal'} onClick={() => { setTab('regional_medal'); resetView() }}>{t.medalTab}<span>{medalCount}</span></button>
       <button type="button" aria-pressed={tab === 'district'} onClick={() => { setTab('district'); resetView() }}>{t.badgeTab}<span>{districtCount}</span></button>
     </div>
 
-    <div className="achievement-region-picker"><label htmlFor="achievement-region">{t.region}</label><select id="achievement-region" value={regionCode} onChange={event => { setRegionCode(event.target.value); resetView() }}><option value="all">{t.allRegions}</option>{growthAchievementRegions.map(item => <option key={item.code} value={item.code}>{growthAchievementName(item, locale)}</option>)}</select><span>{t.earned} <b>{ownedHere}</b></span></div>
+    <div className="achievement-region-picker"><label htmlFor="achievement-region">{t.region}</label>
+      <AccountSelect id="achievement-region" label={t.region} value={regionCode}
+        options={[{ value: 'all', label: t.allRegions }, ...growthAchievementRegions.map(item => ({
+          value: item.code, label: growthAchievementName(item, locale),
+        }))]} onChange={code => { setRegionCode(code); resetView() }} />
+      <span>{t.earned} <b>{ownedHere}</b></span></div>
 
     {tab === 'regional_medal' && filter !== 'earned' && bronzeGoal && <BronzeGoalCard goal={bronzeGoal} first={medalCount === 0} onDetails={() => setSelected({ type: 'regional_medal', code: bronzeGoal.region.code, regionCode: bronzeGoal.region.code, tier: 'bronze', name: growthAchievementName(bronzeGoal.region, locale) })} />}
 
@@ -105,9 +128,9 @@ export function AchievementCollection({ summary, layout = 'mobile' }: { summary:
       <BadgeArt item={{ type: 'regional_medal', code: region.code, tier: next.tier }} size={44} /><span><small>{t.nextStageCondition}</small><strong>{growthAchievementName(region, locale)} · {t[next.tier]}</strong><em>{t.facilities} {next.facilities.count}/{next.facilities.required} · {t.districts} {next.districts.count}/{next.districts.required}</em></span><Mark kind="chevron" />
     </button>}
 
-    <div className="achievement-filter-row"><div role="group" aria-label={t.earnedOnly}>{(['all', 'earned', 'locked'] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setLimit(30) }}>{t[value]}</button>)}</div><span aria-live="polite">{matching.length}</span></div>
+    <div className="achievement-filter-row"><div role="group" aria-label={t.earnedOnly}>{(['all', 'earned', 'locked'] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); resetView() }}>{t[value]}</button>)}</div><span aria-live="polite">{matching.length}</span></div>
 
-    <div className="achievement-sticker-book" aria-label={tab === 'district' ? t.badgeTab : t.medalTab}>
+    <div ref={book} className="achievement-sticker-book" role="group" tabIndex={-1} aria-label={tab === 'district' ? t.badgeTab : t.medalTab}>
       {visible.length ? <div className="achievement-grid">{visible.map(item => {
         const key = growthAchievementKey(item), earned = isEarned(item)
         const regional = item.type === 'regional_medal'
@@ -117,8 +140,8 @@ export function AchievementCollection({ summary, layout = 'mobile' }: { summary:
           <span className="achievement-sticker-art"><BadgeArt item={item} size={layout === 'desktop' ? 96 : 72} locked={!earned} /><span className="achievement-sticker-status"><Mark kind={earned ? 'check' : 'lock'} /></span></span><strong>{item.name}</strong>{regional && <span className="achievement-stage-track" aria-hidden="true">{growthMedalTiers.map(tier => <i key={tier} className={awards.has(growthAchievementKey({ ...item, tier })) ? `is-earned is-${tier}` : ''} />)}</span>}<span>{regional ? `${t.stage} ${stage}/3` : earned ? t.earned : t.locked}</span>
         </button>
       })}</div> : <p className="achievement-empty">{t.emptyFilter}</p>}
-      {matching.length > limit && <button type="button" className="achievement-more" onClick={() => setLimit(value => value + 30)}>{t.more} <span>{visible.length} / {matching.length}</span></button>}
     </div>
+    <AccountPagination page={page} totalPages={totalPages} hasNext={page + 1 < totalPages} onPage={changePage} />
     <p className="achievement-policy-note">{t.policyNote}{regions.some(item => summary.regions.find(value => value.code === item.code)?.targetDistricts !== item.districts.length) && <> {t.policyDifference}</>}</p>
     {selected && <AchievementDetail item={selected} summary={summary} awards={awards} layout={layout} onClose={() => setSelected(null)} />}
   </>

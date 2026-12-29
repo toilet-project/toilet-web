@@ -1,7 +1,8 @@
 'use client'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import Link from 'next/link'
-import { getCurrentUser, type AuthProfile } from '../../api/auth'
+import { AccountSelect } from '../AccountSelect'
+import { useSessionProfile } from '../../lib/useSessionProfile'
 import { useLocale } from '../../i18n/context'
 import { growthText } from '../../i18n/growthText'
 import { growthMobileText } from '../../i18n/growthMobileText'
@@ -18,18 +19,17 @@ function GuideLabel({ full, compact }: { full: string; compact: string }) { retu
 
 export function GrowthGuide({ page }: { page: 'ranks' | 'levels' }) {
   const locale = useLocale(), t = growthText(locale), mobile = growthMobileText(locale)
-  const [profile, setProfile] = useState<AuthProfile | null>(null), [profileLoading, setProfileLoading] = useState(GROWTH_ENABLED)
-  useEffect(() => { if (!GROWTH_ENABLED) return; let active = true; void getCurrentUser().then(value => { if (active) setProfile(value) }).catch(() => undefined).finally(() => { if (active) setProfileLoading(false) }); return () => { active = false } }, [])
+  const profile = useSessionProfile()
   const state = useGrowth(profile?.status === 'ACTIVE' && !profile.consentRequired ? profile.userId : null)
   const url = (path: string) => localizedPublicPath(path, locale)!
   return <main className="growth-guide" aria-labelledby="growth-page-title"><div className="guide-shell"><h1 id="growth-page-title" className="sr-only">{page === 'ranks' ? t.rankGuide : t.levelGuide}</h1>
-    <div className="guide-nav"><Link className="guide-back" href={url('/?tab=account')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>{mobile.backAccount}</Link><nav className="breadcrumb" aria-label={t.growthGuide}><Link href={url('/')}>급똥</Link><span aria-hidden="true">/</span><span>{t.growthGuide}</span></nav><nav className="guide-tabs" aria-label={t.growthGuide}><Link href={url('/growth/ranks')} aria-current={page === 'ranks' ? 'page' : undefined}><GuideLabel full={t.rankGuide} compact={mobile.ranksTab} /></Link><Link href={url('/growth/levels')} aria-current={page === 'levels' ? 'page' : undefined}><GuideLabel full={t.levelGuide} compact={mobile.levelsTab} /></Link></nav></div>
+    <div className="guide-nav"><Link className="guide-back" href={url('/map?tab=account')} prefetch={false}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>{mobile.backAccount}</Link><nav className="breadcrumb" aria-label={t.growthGuide}><Link href={url('/')}>급똥</Link><span aria-hidden="true">/</span><span>{t.growthGuide}</span></nav><nav className="guide-tabs" aria-label={t.growthGuide}><Link href={url('/growth/ranks')} aria-current={page === 'ranks' ? 'page' : undefined}><GuideLabel full={t.rankGuide} compact={mobile.ranksTab} /></Link><Link href={url('/growth/levels')} aria-current={page === 'levels' ? 'page' : undefined}><GuideLabel full={t.levelGuide} compact={mobile.levelsTab} /></Link></nav></div>
     {page === 'ranks' ? <RankCollection /> : <div className="level-dashboard"><EarningMethods /><section className="planning-column" aria-labelledby="growth-goal-title"><div className="section-heading"><h2 id="growth-goal-title"><GuideLabel full={t.goalTitle} compact={mobile.goalTitle} /></h2></div>
-      {state.summary || !GROWTH_ENABLED || (!profileLoading && !profile) ? <GoalCalculator summary={state.summary} /> : <div className="goal-card growth-unavailable"><GrowthStatus state={state} retry={state.refresh} /></div>}
+      {state.summary || !GROWTH_ENABLED || profile === null ? <GoalCalculator summary={state.summary} /> : <div className="goal-card growth-unavailable"><GrowthStatus state={state} retry={state.refresh} /></div>}
       {state.summary && state.checkInError && <GrowthStatus state={state} retry={state.refresh} />}
       <RankRanges summary={state.summary} />
     </section></div>}
-    <footer className="footer"><p>{t.support}</p>{!GROWTH_ENABLED && <p className="page-note">{t.preparing}</p>}<Link href={url('/')}>{t.backMap} ↗</Link></footer>
+    <footer className="footer"><p>{t.support}</p>{!GROWTH_ENABLED && <p className="page-note">{t.preparing}</p>}<Link href={url('/map')} prefetch={false}>{t.backMap} ↗</Link></footer>
   </div></main>
 }
 
@@ -51,7 +51,7 @@ function EarningMethods() {
   return <section className="earning-column" aria-labelledby="growth-earning-title"><div className="section-heading"><h2 id="growth-earning-title">{t.methodTitle}</h2><p>{t.methodNote}</p></div><div className="earning-stack">
     <article className="earn-card earn-review">{symbol('review')}<div className="earn-copy"><span className="earn-frequency">{t.reviewOnce}</span><h3><GuideLabel full={t.reviewTitle} compact={mobile.reviewTitle} /></h3><p>{t.reviewDescription}</p><span className="earn-small">{t.reviewNote}</span></div><div className="earn-amount"><strong>+10</strong><span>XP</span></div></article>
     <article className="earn-card earn-visit">{symbol('daily')}<div className="earn-copy"><span className="earn-frequency"><GuideLabel full={t.daily} compact={mobile.dailyCondition} /></span><h3><GuideLabel full={t.visitTitle} compact={mobile.visitTitle} /></h3><p>{t.visitDescription}</p></div><div className="earn-amount"><strong>+2</strong><span>XP</span></div></article>
-    <article className="earn-badges"><div className="earn-badge-heading">{symbol('badge')}<div className="earn-copy"><span className="earn-frequency">{t.badgeOnce}</span><h3><GuideLabel full={t.badgeTitle} compact={mobile.badgeTitle} /></h3><p>{t.badgeDescription}</p></div></div><div className="earn-badge-grid">{rewards.map(([name, xp, tier]) => <div key={tier}><span><i className={`reward-dot ${tier}`} />{name}</span><strong>+{xp} <small>XP</small></strong></div>)}</div><p className="earn-small">{t.badgeNote}</p></article>
+    <article id="achievements" className="earn-badges"><div className="earn-badge-heading">{symbol('badge')}<div className="earn-copy"><span className="earn-frequency">{t.badgeOnce}</span><h3><GuideLabel full={t.badgeTitle} compact={mobile.badgeTitle} /></h3><p>{t.badgeDescription}</p></div></div><div className="earn-badge-grid">{rewards.map(([name, xp, tier]) => <div key={tier}><span><i className={`reward-dot ${tier}`} />{name}</span><strong>+{xp} <small>XP</small></strong></div>)}</div><p className="earn-small">{t.badgeNote}</p></article>
   </div></section>
 }
 
@@ -64,7 +64,14 @@ function GoalCalculator({ summary }: { summary: GrowthSummary | null }) {
   const [extra, setExtra] = useState(0), maximum = minimum + 100 + extra
   const target = Math.max(minimum, chosen), targetXp = Math.max(0, growthTotalXp(target)), remaining = Math.max(0, targetXp - currentXp)
   const rank = growthRankFor(target), currentRank = growthRankFor(currentLevel), progress = targetXp ? Math.min(100, currentXp / targetXp * 100) : 0
-  return <article className="goal-card"><div className="member-summary"><div className="member-identity"><RankIcon rank={summary?.rank ?? 'white'} size={36} /><div><strong>{summary ? `Lv.${currentLevel}` : t.guestCalculator}</strong><span>{summary ? t.ranks[growthRanks.indexOf(currentRank)] : t.guestCalculatorNote}</span></div></div>{summary && <p><GuideLabel full={t.memberXp} compact={mobile.earnedXp} /><strong>{currentXp.toLocaleString(locale)}</strong> XP</p>}</div><div className="goal-calculation"><div className="goal-form"><label htmlFor="growth-goal-level">{t.targetLevel}</label><div className="goal-input-group"><span>Lv.</span><select id="growth-goal-level" value={target} onChange={event => { if (event.target.value === 'more') setExtra(value => value + 100); else setChosen(Number(event.target.value)) }}>{Array.from({ length: maximum - minimum + 1 }, (_, index) => minimum + index).map(level => <option key={level} value={level}>{level}</option>)}<option value="more">{t.moreLevels} +100</option></select></div></div><div className="goal-result" aria-live="polite"><RankIcon rank={rank.key} size={40} /><div><p><GuideLabel full={t.remaining} compact={mobile.remaining} /></p><strong>{remaining.toLocaleString(locale)}</strong><span className="goal-unit"> XP</span></div></div></div><div className="goal-rail"><div role="progressbar" aria-label={t.targetLevel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} style={{ width: `${progress}%` }} /></div><div className="goal-meta"><span>{target === 0 ? t.selectGoal : `Lv.${target} · ${t.cumulative} ${targetXp.toLocaleString(locale)} XP`}</span>{target > 0 && <b>{t.ranks[growthRanks.indexOf(rank)]}</b>}</div></article>
+  return <article className="goal-card"><div className="member-summary"><div className="member-identity"><RankIcon rank={summary?.rank ?? 'white'} size={36} /><div><strong>{summary ? `Lv.${currentLevel}` : t.guestCalculator}</strong><span>{summary ? t.ranks[growthRanks.indexOf(currentRank)] : t.guestCalculatorNote}</span></div></div>{summary && <p><GuideLabel full={t.memberXp} compact={mobile.earnedXp} /><strong>{currentXp.toLocaleString(locale)}</strong> XP</p>}</div><div className="goal-calculation"><div className="goal-form"><label htmlFor="growth-goal-level">{t.targetLevel}</label>
+    <div className="goal-input-group">
+      <AccountSelect id="growth-goal-level" prefix="Lv." label={t.targetLevel} value={String(target)}
+        options={[...Array.from({ length: maximum - minimum + 1 }, (_, index) => ({
+          value: String(minimum + index), label: String(minimum + index),
+        })), { value: 'more', label: t.moreLevels + ' +100' }]}
+        onChange={next => { if (next === 'more') setExtra(value => value + 100); else setChosen(Number(next)) }} />
+    </div></div><div className="goal-result" aria-live="polite"><RankIcon rank={rank.key} size={40} /><div><p><GuideLabel full={t.remaining} compact={mobile.remaining} /></p><strong>{remaining.toLocaleString(locale)}</strong><span className="goal-unit"> XP</span></div></div></div><div className="goal-rail"><div role="progressbar" aria-label={t.targetLevel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)} style={{ width: `${progress}%` }} /></div><div className="goal-meta"><span>{target === 0 ? t.selectGoal : `Lv.${target} · ${t.cumulative} ${targetXp.toLocaleString(locale)} XP`}</span>{target > 0 && <b>{t.ranks[growthRanks.indexOf(rank)]}</b>}</div></article>
 }
 
 function RankRanges({ summary }: { summary: GrowthSummary | null }) {

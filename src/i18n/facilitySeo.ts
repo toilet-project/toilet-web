@@ -1,5 +1,6 @@
 import type { ToiletDetailResponse } from '../api/toilets'
-import { regionToiletPath } from '../lib/regionToiletPath.ts'
+import { regionToiletPathForDistrict } from '../lib/regionToiletPath.ts'
+import { districtForToilet } from '../lib/regions.ts'
 import { SUPPORTED_LOCALES, type Locale } from './locale.ts'
 import { ENGLISH_UI_ENABLED } from './feature.ts'
 import { localizedPublicPath } from './routes.ts'
@@ -20,11 +21,15 @@ export function facilitySeoSignals(detail: Facility, locale: Locale, foreignUiEn
   const locales = foreignUiEnabled ? indexableFacilityLocales(detail) : (['ko'] as Locale[])
   const eligible = locales.includes(locale)
   const canonicalLocale = eligible ? locale : 'ko'
-  const pathFor = (language: Locale) => localizedPublicPath(regionToiletPath(detail, language), language)!
+  const district = detail.latitude == null || detail.longitude == null
+    ? null : districtForToilet(detail.id, detail.longitude, detail.latitude)
+  const languages = Object.fromEntries(locales.map(language => [
+    language, localizedPublicPath(regionToiletPathForDistrict(detail, language, district?.code), language)!,
+  ]))
   return {
     eligible,
-    canonical: pathFor(canonicalLocale),
-    languages: Object.fromEntries(locales.map(language => [language, pathFor(language)])),
+    canonical: languages[canonicalLocale],
+    languages,
     robots: { index: process.env.SITE_INDEXABLE === 'true' && eligible, follow: true },
   }
 }

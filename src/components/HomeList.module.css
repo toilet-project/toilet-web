@@ -1,0 +1,63 @@
+.list {
+  --inset: 3px;
+  --column-gap: 8px;
+  --columns: 26px minmax(0, 1fr) minmax(40px, max-content);
+}
+.columns, .rows li > :is(a, button, div), .rows .loading {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+  column-gap: var(--column-gap);
+  width: 100%;
+  padding-inline: var(--inset);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.columns {
+  flex: none;
+  height: 24px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #486553;
+  box-shadow: inset 0 -1px #e3ebe6;
+}
+.columns span:first-child { text-align: center; }
+.columns span:last-child, .rows li > :is(a,button,div) > :last-child { text-align: right; }
+.rows li + li { box-shadow: inset 0 1px #e3ebe6; }
+.rows li > :is(a,button,div) {
+  height: 100%;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.rows li > :is(a,button) > :first-child {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+.rows li > :is(a,button) > :last-child { color: #486553; font-size: 13px; font-weight: 600; }
+.rows li > :is(a,button):is(:hover,:focus-visible) { color: var(--green); background: #eff8f2; outline-offset: -3px; }
+.loading::before, .loading::after, .loading span { content: ""; height: 12px; background: #e5eee9; border-radius: 6px; }
+.loading::before { width: 13px; justify-self: center; }
+.loading span { width: 82%; }
+.loading:nth-child(even) span { width: 66%; }
+.loading::after { width: 32px; justify-self: end; }
+/* Let longer post numbers widen the first column across every row. */
+@supports (grid-template-columns: subgrid) {
+  article.list {
+    display: grid;
+    grid-template-columns: minmax(calc(26px + var(--inset)), max-content) minmax(0, 1fr) minmax(calc(40px + var(--inset)), max-content);
+    grid-template-rows: auto 24px minmax(0, 1fr);
+    column-gap: var(--column-gap);
+  }
+  article.list > * { grid-column: 1 / -1; }
+  article.list :is(.columns, .rows, .rows li, .rows button) {
+    display: grid; grid-column: 1 / -1; grid-template-columns: subgrid;
+  }
+}
+@media (max-width: 370px), (min-width: 901px) and (max-width: 1024px) {
+  .list { --column-gap: 5px; --inset: 0px; }
+  .rows li > :is(a,button) { font-size: 13px; letter-spacing: -.04em; }
+}

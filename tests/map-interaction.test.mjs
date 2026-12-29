@@ -1,7 +1,28 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, relayoutPreservingCenter } from '../src/lib/mapInteraction.ts'
+import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, focusSearchPlace, relayoutPreservingCenter } from '../src/lib/mapInteraction.ts'
+
+test('place selection reads only the final camera and relies on idle for deferred SDK updates', () => {
+  const point = (lat, lng) => ({ getLat: () => lat, getLng: () => lng })
+  const target = point(37.55, 126.97)
+  for (const mode of ['instant', 'same zoom', 'deferred zoom', 'deferred center']) {
+    let center = point(35.1, 129.04), level = mode === 'same zoom' ? 4 : 6
+    const calls = []
+    const map = {
+      getLevel: () => level, getCenter: () => center,
+      setLevel(next) { calls.push('zoom'); if (mode !== 'deferred zoom') level = next },
+      setCenter(next) { calls.push('center'); if (mode !== 'deferred center') center = next },
+    }
+    focusSearchPlace(map, target, () => {
+      assert.equal(center, target)
+      assert.equal(level, 4)
+      calls.push('read')
+    })
+    assert.deepEqual(calls, [...(mode === 'same zoom' ? [] : ['zoom']), 'center',
+      ...(mode.startsWith('deferred') ? [] : ['read'])], mode)
+  }
+})
 
 test('resize restores the exact geographic center without pan, zoom or reference changes', () => {
   const center = { lat: 36.3668, lng: 127.3179 }
@@ -78,6 +99,18 @@ test('administrator groups use the ordinary toilet pin and keep the existing gro
   assert.match(groupedMarker, /name\.textContent = point\.displayGroupName/)
   assert.match(groupedMarker, /if \(isCoordinateGroup\) \{\s*openCoordinateGroup\(point\)/)
   assert.match(groupedMarker, /yAnchor: isNamedCoordinateGroup \? 1 : 0\.5/)
+})
+test('opening mobile lists and coordinate groups stays local only on the settled map index', async () => {
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const guard = app.slice(app.indexOf('const mapIndexPath ='), app.indexOf('useLayoutEffect(() => { pendingNavigationPath.current'))
+  assert.match(guard, /mobileTab === 'map' && !route\.detail && activeDetailId === null/)
+  assert.match(guard, /route\.path === localizedPublicPath\('\/map', locale\)/)
+  assert.match(guard, /mapIndexPath\.current === window\.location\.pathname && !window\.location\.search && !window\.location\.hash/)
+  assert.match(guard, /pendingNavigationPath\.current === undefined && !selectedToiletRef\.current/)
+  const group = app.slice(app.indexOf('const openCoordinateGroup ='), app.indexOf('const toggleCoordinateToiletDetail ='))
+  assert.match(group, /const returnToMap = !canStayOnMap\(\)\s+resetDetailCard\(\)\s+preserveGroupOnMapRef\.current = returnToMap\s+if \(returnToMap\) onNavigate\(null\)/)
+  const list = app.slice(app.indexOf('const toggleMobileAreaList ='), app.indexOf('const selectAreaGroup ='))
+  assert.match(list, /if \(canStayOnMap\(\)\) clearMapSelection\(\)\s+else closeDetailCard\(\)/)
 })
 const pointer = (x, y, pointerId = 1) => ({ clientX: x, clientY: y, pointerId })
 test('marker taps and keyboard activation work; a drag returning to its start never selects', () => {

@@ -1,3 +1,4 @@
+import '../../../applicationStyles'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { SiteHeader } from '../../../../components/SiteHeader'

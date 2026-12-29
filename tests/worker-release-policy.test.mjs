@@ -68,6 +68,13 @@ test('no unexpected target, nested env, CPU upgrade or singular route',()=>{
     {vars:{...preview.vars,SHARED_TOILET_CACHE_ENABLED:'true'}}]) assert.throws(()=>validateWorkerConfig({...preview,...change},'preview'))
 })
 
+test('preview notices use a dedicated database with no production binding',()=>{
+  const store = preview.d1_databases.find(row=>row.binding==='ANNOUNCEMENTS_PREVIEW')
+  assert.ok(store)
+  assert.throws(()=>validateWorkerConfig({...production,d1_databases:[...production.d1_databases,store]},'production-candidate'))
+  assert.throws(()=>validateWorkerConfig({...preview,d1_databases:preview.d1_databases.filter(row=>row!==store)},'preview'))
+})
+
 test('approved place search uses separate preview and production storage',()=>{
   const search = preview.d1_databases.find(row=>row.binding==='PLACE_SEARCH_D1')
   const tags = preview.d1_databases.find(row=>row.binding==='NEXT_TAG_CACHE_D1')

@@ -1,0 +1,47 @@
+.frame {
+  position: relative;
+  isolation: isolate;
+  margin-top: 12px;
+  height: clamp(170px, 42dvh, 314px);
+  overflow: hidden;
+  background: #f1f6f2;
+  border: 1px solid #dce9e0;
+  border-radius: 14px;
+}
+.canvas { width: 100%; height: 100%; }
+.message {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px;
+  font-size: 14px; color: #53695e; background: #f1f6f2;
+}
+.pin { display: block; width: 32px; height: 36px; pointer-events: none; }
+.pin::before {
+  content: ""; display: block; width: 28px; height: 28px; margin: auto;
+  background: radial-gradient(circle, #fff 27%, #d53730 31%);
+  border: 2px solid white; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  box-shadow: -2px 2px 5px #072e2540;
+}
+.zoom {
+  position: absolute; right: 10px; top: 10px;
+  display: grid; z-index: 2; border-radius: 12px; overflow: hidden;
+  border: 1px solid #dbe5dd; box-shadow: 0 1px 8px #143b2922;
+}
+.zoom button, .message button, .actions button {
+  cursor: pointer; color: #146941; background: white; border: none;
+  font: inherit; font-weight: 650;
+}
+.zoom button { width: 38px; height: 38px; font-size: 20px; }
+.zoom button:focus-visible { outline-offset: -3px; }
+.zoom button + button { border-top: 1px solid #dbe5dd; }
+.message button { padding: 8px 12px; border-radius: 12px; }
+.message button:hover, .zoom button:hover, .actions button:hover { background: #eaf5ee; }
+.summary {
+  display: flex; align-items: center; gap: 6px; min-height: 46px; padding-block: 8px;
+  font-size: 14px; font-weight: 650; color: #184d33; overflow-wrap: anywhere;
+}
+.summary svg { flex: none; }
+.actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.actions button { min-height: 46px; border: 1px solid #d5e6db; border-radius: 12px; font-size: 15px; }
+.actions button:last-child { background: #146941; color: white; border: 0; }
+.actions button:last-child:enabled:hover { background: #105334; }
+.actions button:disabled { background: #e6eee9; color: #65776d; cursor: default; }

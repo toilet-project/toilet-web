@@ -48,7 +48,7 @@ const policies = [
       }))
       const page = await context.newPage(), errors = []
       page.on('pageerror', e => errors.push(e.message))
-      await page.goto(origin, { waitUntil: 'networkidle' })
+      await page.goto(origin + '/map', { waitUntil: 'networkidle' })
       const nav = page.getByRole('navigation', { name: '하단 내비게이션' }), shell = page.locator('.mobile-page')
       let homeTitle
       const openAccount = async () => {
@@ -121,7 +121,7 @@ const policies = [
       await page.getByRole('dialog', { name: '탈퇴 처리 안내' }).waitFor()
       // New signup expands each original policy without toggling any consent.
       signedIn = true; consentRequired = true
-      await page.goto(origin, { waitUntil: 'networkidle' })
+      await page.goto(origin + '/map', { waitUntil: 'networkidle' })
       await page.getByRole('dialog', { name: '급똥 가입을 위한 동의가 필요해요' }).waitFor()
       for (let i = 0; i < policies.length; i++) {
         const toggle = page.locator('.consent-list .policy-disclosure-toggle').nth(i)

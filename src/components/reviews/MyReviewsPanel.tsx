@@ -1,28 +1,58 @@
 import { useLocale, useMessages } from '../../i18n/context'
 import { reviewErrorMessage } from '../../i18n/reviewErrors'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { historyDateLabel, historyRange, selectHistory, type HistoryRange } from '../../lib/history'
-import { ReviewApiError } from '../../lib/reviewApi'
+import { MY_REVIEW_PAGE_SIZE, ReviewApiError } from '../../lib/reviewApi'
 import { canManageReview, reviewAverageLabel, waitLabel, type Review } from '../../lib/review'
-import { HistoryFilters, HistoryHeading, HistoryMore } from '../HistoryControls'
-import { historyScroller, useHistoryWindow } from '../../lib/useHistoryWindow'
+import { HistoryFilters, HistoryHeading } from '../HistoryControls'
+import { AccountPagination } from '../AccountPagination'
+import { HistoryCountLoading, HistoryLoading } from '../HistoryLoading'
+import { historyScroller } from '../../lib/useHistoryWindow'
 import { ReviewIcon } from './ReviewIcon'
 
-export function MyReviewsPanel<T extends Review>({ reviews, loading, error, message, focusedReviewId, onRetry, onBack, onEdit, onDetach, remote }: {
+export function MyReviewsPanel<T extends Review>({ reviews, loading, error, message, focusedReviewId, onRetry, onBack, onBackToList, onEdit, onDetach, remote }: {
   reviews: T[]; loading: boolean; error: string; message: string; onRetry: () => void; onBack?: () => void;
   onEdit: (review: T) => void; onDetach: (review: T) => void | Promise<void>;
   focusedReviewId?: string;
-  remote?: { range: HistoryRange; onRangeChange: (value: HistoryRange) => void; hasMore: boolean; loadingMore: boolean; moreError: string; onMore: () => void };
+  onBackToList?: () => void;
+  remote?: { range: HistoryRange; onRangeChange: (value: HistoryRange) => void; page: number; pageFailed: boolean; hasNext: boolean; onPage: (page: number) => void };
 }) {
   const locale = useLocale(), t = useMessages()
-  const [localRange, setRange] = useState(() => historyRange())
+  const [localRange, setRange] = useState(() => historyRange('all'))
   const range = remote?.range ?? localRange
   const [removingBusy, setRemovingBusy] = useState(false), [removalError, setRemovalError] = useState('')
   const removalLock = useRef(false)
   const [expanded, setExpanded] = useState<string | null>(focusedReviewId ?? null), [removing, setRemoving] = useState<string | null>(null)
   const matching = useMemo(() => selectHistory(reviews.filter(item => !item.authorRemoved), range), [reviews, range])
-  const page = useHistoryWindow(matching.length, JSON.stringify(range), matching.findIndex(item => item.id === focusedReviewId))
-  const visible = remote ? matching : matching.slice(0, page.count)
+  const [localPage, setLocalPage] = useState(() => Math.floor(Math.max(0, matching.findIndex(item => item.id === focusedReviewId)) / MY_REVIEW_PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(matching.length / MY_REVIEW_PAGE_SIZE))
+  const page = remote?.page ?? Math.min(localPage, totalPages - 1)
+  const hasNext = remote?.hasNext ?? page + 1 < totalPages
+  const visible = remote ? matching : matching.slice(page * MY_REVIEW_PAGE_SIZE, (page + 1) * MY_REVIEW_PAGE_SIZE)
+  const waitingForReviews = loading && (!remote || !matching.length)
+  const panel = useRef<HTMLElement>(null)
+  const previousPage = useRef(page)
+  useLayoutEffect(() => {
+    const changed = previousPage.current !== page
+    previousPage.current = page
+    if (!changed && !error) return
+    const scroll = panel.current && historyScroller(panel.current)
+    if (scroll) scroll.scrollTop = 0
+    panel.current?.querySelector<HTMLElement>('.history-heading h1')?.focus({ preventScroll: true })
+  }, [page, error])
+  const clearDetail = () => { setExpanded(null); setRemoving(null); setRemovalError('') }
+  function changePage(next: number) {
+    if (removalLock.current || loading) return
+    clearDetail()
+    if (remote) remote.onPage(next)
+    else setLocalPage(next)
+  }
+  function changeRange(value: HistoryRange) {
+    if (removalLock.current) return
+    clearDetail()
+    if (remote) remote.onRangeChange(value)
+    else { setRange(value); setLocalPage(0) }
+  }
   const detach = async (item: T) => {
     if (removalLock.current || !canManageReview(item)) return
     removalLock.current = true; setRemovingBusy(true); setRemovalError('')
@@ -43,13 +73,14 @@ export function MyReviewsPanel<T extends Review>({ reviews, loading, error, mess
       if (card.top < viewport.top || card.bottom > viewport.bottom) scroller.scrollTop += card.top - viewport.top - 12
     }
   }, [loading, error, focusedReviewId])
-  return <section className="history-list history-reviews" aria-label={t('review.list')}>
+  return <section ref={panel} className="history-list history-reviews" aria-label={t('review.list')} aria-busy={loading}>
     <HistoryHeading title={t('nav.myReviews')} onClose={onBack} />
-    <HistoryFilters embedded={Boolean(onBack)} value={range} count={matching.length} countLabel={remote ? t('history.loaded', { count: matching.length }) : undefined} onChange={value => { if (removalLock.current) return; page.reset(); setRange(value); remote?.onRangeChange(value); setExpanded(null); setRemoving(null); setRemovalError('') }} />
-    {loading ? <p className="mobile-page-loading" role="status">{t(remote ? 'review.loading' : 'auth.checking')}</p> : error ? <div className="my-reports-retry"><p className="my-reports-retry-message" role="alert">{error}</p><button type="button" className="my-reports-retry-button" onClick={onRetry}>{t('common.retry')}</button></div> : <>
+    <HistoryFilters embedded={Boolean(onBack)} value={range} count={matching.length} countLabel={waitingForReviews ? <HistoryCountLoading /> : remote ? t('history.loaded', { count: matching.length }) : undefined} onChange={changeRange} />
+    {error && <div className="my-reports-retry"><p className="my-reports-retry-message" role="alert">{error}</p><button type="button" className="my-reports-retry-button" disabled={removingBusy} onClick={onRetry}>{t('common.retry')}</button></div>}
+    {waitingForReviews ? <HistoryLoading variant="reviews" /> : (!error || remote?.pageFailed) && <>
       {message && <p className="rv-retention-note" role="status">{message}</p>}
       {!matching.length && <div className="history-empty"><strong>{t('review.empty')}</strong><p>{t('review.emptyHint')}</p></div>}
-      {visible.map(item => <article className="history-card" key={item.id}>
+      {visible.map(item => <article className="history-card" key={item.id} inert={loading}>
         <button ref={item.id === focusedReviewId ? focusedButton : undefined} type="button" className="history-review-summary rv-my-item" aria-expanded={expanded === item.id} disabled={removingBusy} onClick={() => { setExpanded(expanded === item.id ? null : item.id); setRemoving(null); setRemovalError('') }}>
           <span className="rv-my-top"><strong>{item.toiletName}</strong><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></span>
           <span className="rv-my-stars"><span title={t('review.average')}>★ {reviewAverageLabel(item)} / 5</span> <small>{t(item.paper ? 'review.paperShortYes' : 'review.paperShortNo')}</small></span>
@@ -63,7 +94,10 @@ export function MyReviewsPanel<T extends Review>({ reviews, loading, error, mess
           </>}
         </div>}
       </article>)}
-      {remote ? remote.loadingMore ? <p role="status">{t('review.loadingMore')}</p> : remote.moreError ? <div className="my-reports-retry"><p role="alert">{remote.moreError}</p><button className="my-reports-retry-button" onClick={remote.onMore}>{t('common.retry')}</button></div> : <HistoryMore count={matching.length} total={matching.length + (remote.hasMore ? 1 : 0)} onMore={remote.onMore} label={t('review.more')} /> : <HistoryMore count={page.count} total={matching.length} onMore={page.loadMore} />}
+      {onBackToList
+        ? <button type="button" className="history-more" disabled={loading || removingBusy} onClick={onBackToList}>{t('review.backList')}</button>
+        : <AccountPagination page={page} hasNext={hasNext} totalPages={remote ? undefined : totalPages}
+          busy={loading || removingBusy} onPage={changePage} />}
     </>}
   </section>
 }

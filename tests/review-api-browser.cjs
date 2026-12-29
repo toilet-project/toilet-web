@@ -22,6 +22,7 @@ const iso = time => new Date(time).toISOString()
         createdAt: iso(now-(i+1)*60000), updatedAt: iso(now-(i+1)*60000), editableUntil: iso(now-(i+1)*60000+7*day), canManage: true, authorRemoved: false, authorDisplayName: '합성 사용자' }))
       rows.push({ ...rows[0], id: '50', toiletName: '40일 전 합성 리뷰', createdAt: iso(now-40*day), updatedAt: iso(now-40*day), editableUntil: iso(now-33*day), canManage: false })
       const keys = new Map()
+      let failNextPage = true
       const error = (route, code, status=409, extra={}) => route.fulfill({ status, json: { error: { code, message: 'server diagnostic should not echo', ...extra } } })
       const currentStatus = () => {
         const r = rows.find(row => row.toiletId === 13144 && Date.parse(row.createdAt) > now-day)
@@ -38,6 +39,10 @@ const iso = time => new Date(time).toISOString()
           if (p === '/api/v1/reviews/creation-status') return statusMode === 'disabled' ? error(route, 'REVIEWS_DISABLED', 503) : route.fulfill({ json: currentStatus() })
           if (p === '/api/v1/reviews/me') {
             mineReads.push(Object.fromEntries(u.searchParams)); assert.equal(u.searchParams.get('size'), '10')
+            if (failNextPage && u.searchParams.has('cursor')) {
+              failNextPage = false
+              return error(route, 'REQUEST_FAILED', 500)
+            }
             const start = u.searchParams.has('from') ? Date.parse(u.searchParams.get('from')+'T00:00:00+09:00') : -Infinity
             const end = u.searchParams.has('to') ? Date.parse(u.searchParams.get('to')+'T00:00:00+09:00')+day : Infinity
             const matching = (owner === 'api-fixture-owner' ? rows : []).filter(r => !r.authorRemoved && Date.parse(r.createdAt) >= start && Date.parse(r.createdAt) < end).sort((a,b) => Date.parse(b.createdAt)-Date.parse(a.createdAt))
@@ -135,8 +140,20 @@ const iso = time => new Date(time).toISOString()
       assert.equal(await list.getByText('수정한 API 합성 리뷰',{exact:true}).count(),0)
       await list.getByRole('group',{name:'조회 기간'}).getByRole('button',{name:'전체',exact:true}).click()
       await list.locator('.history-card').first().waitFor()
-      for(let n=0;n<2;n++){const more=list.getByRole('button',{name:'리뷰 더 보기',exact:true});await more.scrollIntoViewIfNeeded();await page.waitForFunction(min=>document.querySelectorAll('.history-reviews .history-card').length>=min,(n+2)*10>26?26:(n+2)*10)}
-      assert.equal(await list.locator('.history-card').count(),26)
+      for (const n of [2,3]) {
+        await list.locator('.account-pagination [data-action=next]').click()
+        if (n === 2) {
+          await list.getByRole('alert').waitFor()
+          assert.equal(await list.locator('.history-card').count(),10)
+          assert.equal(await list.locator('.account-pagination [aria-current=page]').innerText(),'1')
+          await list.locator('.my-reports-retry-button').click()
+        }
+        await list.locator('.account-pagination [aria-current=page]').filter({hasText:String(n)}).waitFor()
+        assert.equal(await list.locator('.history-card').count(), n === 2 ? 10 : 6)
+      }
+      await list.locator('.account-pagination [data-action=previous]').click()
+      await list.getByText('합성 목록 11',{exact:true}).waitFor()
+      assert.equal(await list.locator('.history-card').count(),10)
       assert.ok(mineReads.some(r=>r.cursor==='10') && mineReads.some(r=>r.cursor==='20'))
       await list.getByRole('button',{name:'날짜 직접 선택'}).click()
       await selectCalendarDate(list,'시작일','2026-08-03');await selectCalendarDate(list,'종료일','2026-08-03');await list.getByRole('button',{name:'적용',exact:true}).click()

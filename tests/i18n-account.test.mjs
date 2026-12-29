@@ -12,7 +12,7 @@ import { privacySections } from '../src/i18n/asianPolicyPrivacy.ts'
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 
 test('only current verified policy paths are localized; versions and archives never silently upgrade', () => {
-  for (const path of ['/policies/terms', '/policies/terms#age', '/policies/privacy#collection', '/policies/all', '/policies/location']) {
+  for (const path of ['/policies/terms', '/policies/terms#age', '/policies/privacy#collection', '/policies/privacy#ranking', '/policies/all', '/policies/location']) {
     assert.equal(policyDisplayPath(path, 'en', '1.0'), '/en' + path)
     for (const version of [undefined, '0.9', '2.0', '__proto__']) assert.equal(policyDisplayPath(path, 'en', version), path)
     assert.equal(policyDisplayPath(path, 'ko', '1.0'), path)
@@ -76,7 +76,7 @@ test('Korean original policy returns to the language of the referring map', () =
 test('Asian reading translations cover each current policy section and preserve numerical limits', () => {
   assert.equal(termsSections.length, 7)
   assert.equal(locationSections.length, 4)
-  assert.equal(privacySections.length, 11)
+  assert.equal(privacySections.length, 12)
   for (const sections of [termsSections, privacySections, locationSections]) for (const section of sections) {
     for (const text of [section.title, ...section.blocks.flatMap(block => block.type === 'p' ? [block.text] : block.type === 'ul' ? block.items : block.items.flat())]) {
       assert.equal(text.length, 3)
@@ -85,6 +85,44 @@ test('Asian reading translations cover each current policy section and preserve 
   }
   const source = JSON.stringify([termsSections, privacySections, locationSections])
   for (const number of ['14', '24', '7', '150', '50', '5', '35', '32', '256']) assert.ok(source.includes(number), number)
+})
+
+test('ranking is a separate optional policy with a versioned disclosure in every language', () => {
+  const path = '/policies/privacy#ranking'
+  const key = 'RANKING_PUBLICATION'
+  const title = '경험치 랭킹 집계 및 닉네임 공개 동의'
+  assert.equal(policyTitle('ko', key, title), title)
+  assert.equal(policyDisplayPath('/policies/terms#ranking', 'en', '1.0'), '/policies/terms#ranking')
+  assert.equal(koreanPolicySourcePath(path, 'ja'), '/policies/privacy?return=ja#ranking')
+  const ko = read('src/components/PolicyPage.tsx'), en = read('src/components/EnglishPolicyPage.tsx')
+  const fragment = (page, id) => page.split('<section id="' + id + '">')[1].split('</section>')[0]
+  const korean = fragment(ko, 'ranking'), english = fragment(en, 'ranking')
+  assert.ok(korean.includes(title + ' (선택)'))
+  assert.ok(english.includes(policyTitle('en', key, title)))
+  assert.doesNotMatch(fragment(ko, 'collection'), /랭킹/)
+  assert.doesNotMatch(fragment(en, 'collection'), /leaderboard/i)
+  assert.match(korean, /현재 버전.*별도로 동의하기 전에는 순위 집계와 공개에서 제외/)
+  assert.match(korean, /내 페이지 → 프로필 수정 → 랭킹 집계 공개/)
+  assert.match(english, /exclude you from ranking calculations and public display until you separately agree/)
+  assert.match(english, /My page → Edit profile → Share my ranking/)
+  const ranking = privacySections.filter(section => section.id === 'ranking')
+  assert.equal(ranking.length, 1)
+  const [{ blocks, title: headings }] = ranking
+  const facts = blocks.find(block => block.type === 'dl')
+  assert.equal(facts.items.length, 5)
+  for (const page of [korean, english]) {
+    assert.equal(page.split('<dt>').length - 1, facts.items.length)
+    for (const token of ['4-5.', '1.0', 'ON', 'OFF']) assert.ok(page.includes(token))
+  }
+  for (const [locale, prefix, i] of [['ja', '/ja', 0], ['zh-CN', '/zh-cn', 1], ['zh-TW', '/zh-tw', 2], ['zh-HK', '/zh-hk', 2]]) {
+    assert.equal(policyDisplayPath(path, locale, '1.0'), prefix + path)
+    assert.equal(policyDisplayPath(path, locale, '2.0'), path)
+    assert.equal(headings[i], '4-5. ' + policyTitle(locale, key, title))
+    assert.ok(blocks[0].text[i].includes('1.0'))
+    assert.ok(facts.items[0][1][i].includes('ON'))
+    assert.ok(facts.items[3][1][i].includes('OFF'))
+    assert.ok(termsSections[2].blocks.some(block => block.type === 'p' && block.text[i].includes('4-5')))
+  }
 })
 
 test('recovery callback returns to a bounded English map route without storing account data', () => {
@@ -103,7 +141,7 @@ test('translation tracks reviewed Korean source, clause structure and policy pub
   const clauseNumbers = source => [...source.matchAll(/<SectionHeading>(\d+(?:-\d+)?)\./g)].map(x => x[1])
   assert.deepEqual(clauseNumbers(en), clauseNumbers(ko))
   for (const tag of ['<li>', '<dt>', '<dd>']) assert.equal(en.split(tag).length, ko.split(tag).length, tag)
-  for (const id of ['age', 'collection', 'analytics', 'profile-photo-overseas', 'erasure-records', 'terms', 'privacy', 'location']) assert.ok(en.includes(`id="${id}"`))
+  for (const id of ['age', 'collection', 'analytics', 'profile-photo-overseas', 'erasure-records', 'toilet-engagement', 'ranking', 'terms', 'privacy', 'location']) assert.ok(en.includes(`id="${id}"`))
   for (const marker of ['policyPublicationAttributes(accountPolicyPublication)', 'reviewPolicyPublicationAttributes(reviewPolicyPublication)', 'profilePhotoPolicyPublicationAttributes(profilePhotoPolicyPublication)']) assert.ok(en.includes(marker))
   for (const invariant of ['150 m', '50 m', '5 minutes', '24 hours', '7 days', '3 calendar months', '35 days', '32 days', '256×256', '14 days', 'privacy@geupddong.com', 'legal@cloudflare.com', 'Anonymous']) assert.ok(en.includes(invariant), invariant)
   assert.match(en, /not a statutory retention period or automatic deletion date/)

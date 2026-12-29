@@ -3,8 +3,8 @@ import type { Locale } from './locale'
 export const homeCopy: Record<Locale, { title: string; heading: string; intro: string; description: string; regions: string }> = {
   ko: {
     title: '급똥 | 내 주변 공중·개방 화장실 찾기, 위치와 이용정보',
-    heading: '내 주변 공중·개방 화장실 찾기',
-    intro: '현재 위치나 장소명으로 가까운 화장실과 이용정보를 확인하세요.',
+    heading: '내 주변 화장실 찾기',
+    intro: '가까운 공중·개방 화장실의 위치와 개방시간, 편의시설을 확인하세요.',
     description: '급할 때 가까운 화장실을 급똥에서 찾아보세요. 현재 위치나 장소명으로 전국 공중·개방 화장실을 검색하고 주소, 개방시간과 편의시설 정보를 확인할 수 있습니다. 지역별 지도에서 방문할 곳 주변의 화장실도 미리 살펴보세요.',
     regions: '지역별 화장실 지도',
   },

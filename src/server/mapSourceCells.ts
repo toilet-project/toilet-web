@@ -1,7 +1,9 @@
 import type { ToiletMapItemResponse } from '../api/toilets'
 import { cellBounds, cellKey, MAX_VIEWPORT_CELLS, validMapBounds, type MapCell } from '../lib/mapCells.ts'
 import { completeFilterMarker, MAP_FILTER_SCHEMA } from '../lib/mapFilters.ts'
-import { fetchMapCellOrigin, readThroughMapCells, sanitizeMapCellOriginResponse } from './mapCellCache.ts'
+import { canBatchMapCells, fetchMapCellBatch } from './mapCellBatch.ts'
+import { readPublicPoints, type PointCacheOptions } from './mapPointCache.ts'
+import { fetchMapCellOrigin, readThroughMapCells, sanitizeMapCellOriginResponse, type CellReadResult } from './mapCellCache.ts'
 import type { R2BucketLike } from './sharedToiletCache'
 
 export type MapSourceCellsResponse = { schema: 3; cells: Array<{ cell: MapCell; toilets: ToiletMapItemResponse[] }> }
@@ -9,7 +11,7 @@ export const MAP_SOURCE_PREVIEW_FRESH_MS = 60_000
 
 // Complete live API facts cannot share the preview-enriched filter namespace:
 // an older preview snapshot deliberately excludes new or moved public markers.
-export function mapSourceCellBucket(bucket: R2BucketLike): R2BucketLike {
+export function mapSourceCellBucket(bucket: R2BucketLike, isPreview = process.env.SITE_INDEXABLE === 'false'): R2BucketLike {
   const key = (original: string) => {
     if (!original.startsWith('map-cells/v1/')) throw new Error('Invalid source cell key')
     return original.replace('map-cells/v1/', 'map-source-cells/v1/')
@@ -25,7 +27,7 @@ export function mapSourceCellBucket(bucket: R2BucketLike): R2BucketLike {
         // Preview has its own bucket and may not receive production outbox events.
         // Expire only these complete source bodies, retaining the persisted etag
         // so the existing lease/CAS algorithm still arbitrates concurrent refreshes.
-        if (process.env.SITE_INDEXABLE === 'false' && Number.isSafeInteger(value?.storedAt)
+        if (isPreview && Number.isSafeInteger(value?.storedAt)
           && value.storedAt! + MAP_SOURCE_PREVIEW_FRESH_MS <= Date.now()) {
           if (value.state === 'data') return { ...value, state: 'invalidated', data: undefined } as T
           if (value.state === 'loading') return { ...value, data: undefined } as T
@@ -56,23 +58,65 @@ export function parseMapSourceCellsInput(value: unknown): MapCell[] | null {
   return cells
 }
 
-export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[]): Promise<{
+export type MapSourceReadOptions = {
+  isPreview?: boolean
+  pointsOnly?: boolean
+  homeNames?: boolean
+  fetchBatch?: typeof fetchMapCellBatch
+  pointCache?: PointCacheOptions
+}
+
+// Internal records are never a client payload. The viewport strips fields only
+// for the selected rows and emits tuples for the remaining points.
+export async function readMapSourceRecords(bucket: R2BucketLike, cells: MapCell[],
+  readOrigin: typeof fetchMapCellOrigin = fetchMapCellOrigin, options: MapSourceReadOptions = {}) {
+  const { fetchBatch, pointsOnly } = options
+  if (pointsOnly && fetchBatch && canBatchMapCells(cells, true)) {
+    // A live coordinate-only response must never replace a full cell or carry
+    // private IDs. Group details continue to use the normal public cache.
+    const load = () => fetchBatch(cells, true)
+    const { groups, originReads } = options.pointCache
+      ? await readPublicPoints(bucket, cells, load, options.pointCache)
+      : { groups: await load(), originReads: 1 }
+    if (groups.length !== cells.length) throw new Error('Incomplete map point batch')
+    const results: CellReadResult[] = groups.map(toilets => ({ toilets, source: 'miss' }))
+    return { results, originReads, source: options.homeNames ? 'home' : 'points' }
+  }
+  let originReads = 0
+  const results = await readThroughMapCells({
+    bucket: mapSourceCellBucket(bucket, options.isPreview), cells, validateAfterRead: true,
+    canBatch: range => range.length > 1 && canBatchMapCells(range, false),
+    fetchRectangle: fetchBatch && cells.length > 1 && cells.length <= 6 ? async range => {
+      originReads++
+      return fetchBatch(range, false)
+    } : undefined,
+    fetchOrigin: async cell => {
+      originReads++
+      const markers = await readOrigin(cell)
+      if (markers.some(marker => !completeFilterMarker(marker))) throw new Error('Map source attributes not ready')
+      return markers
+    },
+  })
+  return { results, originReads, source: originReads ? 'miss' : 'hit' }
+}
+
+export async function readMapSourceCells(bucket: R2BucketLike, cells: MapCell[],
+  select?: (item: ToiletMapItemResponse) => boolean, pointsOnly = false,
+  readOrigin: typeof fetchMapCellOrigin = fetchMapCellOrigin): Promise<{
   response: MapSourceCellsResponse; originReads: number; source: string
 }> {
-  const publicMarkers = (markers: ToiletMapItemResponse[], cell: MapCell) => {
-    // Apply the whitelist to warm R2 records as well as new origin responses.
-    const sanitized = sanitizeMapCellOriginResponse({ meta: { display_type: 'MARKER' }, toilets: markers }, cell)
-    if (sanitized.some(marker => !completeFilterMarker(marker))) throw new Error('Map source attributes not ready')
-    return sanitized
-  }
-  const results = await readThroughMapCells({ bucket: mapSourceCellBucket(bucket), cells,
-    fetchOrigin: async cell => publicMarkers(await fetchMapCellOrigin(cell), cell) })
-  const originReads = results.filter(result => result.source === 'miss').length
+  const { results, originReads, source } = await readMapSourceRecords(bucket, cells, readOrigin)
   return {
     response: { schema: MAP_FILTER_SCHEMA,
-      // Return complete cells, including markers outside the current viewport.
-      // The browser clips and filters these public facts for each new selection.
-      cells: cells.map((cell, index) => ({ cell, toilets: publicMarkers(results[index].toilets, cell) })) },
-    originReads, source: originReads ? 'miss' : 'hit',
+      // Clip only after reading the complete public cell. Never cache a viewport,
+      // liked selection or list page. Skip copying translations outside the view.
+      cells: cells.map((cell, index) => {
+        const { toilets, source } = results[index]
+        const visible = select ? toilets.filter(select) : toilets
+        // Warm and stale bodies came from storage. Never trust cached extra fields.
+        return { cell, toilets: source === 'miss' ? visible
+          : sanitizeMapCellOriginResponse({ meta: { display_type: 'MARKER' }, toilets: visible }, cell, pointsOnly) }
+      }) },
+    originReads, source,
   }
 }

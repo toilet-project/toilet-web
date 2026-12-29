@@ -1,20 +1,27 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AuthExpiredError, getCurrentUser, logout, type AuthProfile } from '../api/auth'
-import { fetchUnreadNotificationCount } from '../api/notifications'
+import { clearSession, logout } from '../api/auth'
+import { useHeaderNotifications, useSessionProfile } from '../lib/useSessionProfile'
+import { ENGLISH_UI_ENABLED } from '../i18n/feature'
 import { useLocale, useMessages } from '../i18n/context'
 import { localizedPublicPath } from '../i18n/routes'
 import { LanguageSelector } from './LanguageSelector'
 import { BrandWordmark } from './BrandWordmark'
 import { ProfileMenu } from './ProfileMenu'
 import { PrimaryNavigation } from './PrimaryNavigation'
-import { HeaderIcon } from './HeaderIcon'
+import { MobileHomeLink } from './MobileHomeLink'
+import { HeaderLogin } from './HeaderLogin'
+import { LoginDialog } from './LoginDialog'
 import { NotificationMenu } from './NotificationMenu'
 import { regionText } from './regions/regionText'
 import { loadedNaverMapLanguage, naverMapLanguageForLocale, naverMapLanguageNeedsReload } from '../lib/mapProviderSelection'
+import { startMapNavigation } from '../lib/mapStartup'
+import { usePlaceSearch } from '../lib/usePlaceSearch'
+import { placeSelectionHref } from '../lib/placeSelection'
+import { PlaceSearchField } from './PlaceSearchField'
 import type { Locale } from '../i18n/locale'
 
 function BottomIcon({ name }: { name: 'map' | 'regions' | 'notifications' | 'account' }) {
@@ -25,55 +32,52 @@ function BottomIcon({ name }: { name: 'map' | 'regions' | 'notifications' | 'acc
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{shape}</svg>
 }
 
-export function SiteHeader({ path, languagePaths }: { path: string; languagePaths?: Partial<Record<Locale, string>> }) {
+export function SiteHeader({ path, languagePaths }: {
+  path: string
+  languagePaths?: Partial<Record<Locale, string>>
+}) {
   const locale = useLocale(), t = useMessages(), r = regionText(locale), router = useRouter()
-  const [profile, setProfile] = useState<AuthProfile | null>(null)
-  const [ready, setReady] = useState(false)
-  const [search, setSearch] = useState('')
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const [unread, setUnread] = useState(0), [notificationVersion, setNotificationVersion] = useState(0)
-  useEffect(() => { let active = true; void getCurrentUser().then(value => { if (active) setProfile(value) }).catch(() => undefined).finally(() => { if (active) setReady(true) }); return () => { active = false } }, [])
-  useEffect(() => {
-    const update = (event: Event) => { const next = (event as CustomEvent<AuthProfile>).detail; if (next?.userId) setProfile(current => current?.userId === next.userId ? next : current) }
-    window.addEventListener('geupddong-profile-updated', update)
-    return () => window.removeEventListener('geupddong-profile-updated', update)
-  }, [])
-  const notificationOwner = profile?.userId
-  useEffect(() => {
-    if (!notificationOwner) return
-    let active = true
-    const refresh = () => void fetchUnreadNotificationCount().then(count => { if (active) setUnread(count) }).catch(reason => { if (active && reason instanceof AuthExpiredError) { setProfile(null); setUnread(0); setNotificationsOpen(false) } })
-    refresh()
-    const interval = window.setInterval(refresh, 60_000)
-    return () => { active = false; window.clearInterval(interval) }
-  }, [notificationOwner, notificationVersion])
-  const home = localizedPublicPath('/', locale)!, regions = localizedPublicPath('/regions', locale)!
+  const profile = useSessionProfile()
+  const ready = profile !== undefined
+  const [loginOpen, setLoginOpen] = useState(false)
+  const openLogin = () => setLoginOpen(true)
+  const search = usePlaceSearch(locale, '')
+  const [openFor, setOpenFor] = useState<string | null | undefined>()
+  const owner = profile?.userId ?? null
+  const { unread, refresh } = useHeaderNotifications(profile?.userId, clearSession)
+  const home = localizedPublicPath('/', locale)!, map = localizedPublicPath('/map', locale)!
+  const regions = localizedPublicPath('/regions', locale)!
   const account = localizedPublicPath('/account', locale)!
+  const onMapNavigate = path === '/' ? () => startMapNavigation(locale) : undefined
   return <>
     <header className="site-topbar"><div className="site-topbar-inner">
-      <Link className="brand site-header-brand" href={home} aria-label={t('map.home')}><BrandWordmark locale={locale} /></Link>
-      <form className="site-header-search" onSubmit={event => { event.preventDefault(); if (search.trim()) router.push(`${home}?q=${encodeURIComponent(search.trim())}`) }}>
-        <label className="sr-only" htmlFor="region-site-search">{r.search}</label>
-        <input id="region-site-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={r.search} />
-      </form>
-      <PrimaryNavigation className="site-header-links" active={path.startsWith('/regions') ? 'regions' : undefined} />
+      <Link className="brand site-header-brand" href={home} prefetch={false} aria-label={t('map.home')}><BrandWordmark locale={locale} /></Link>
+      <PlaceSearchField id="region-site-search" className="site-header-search" placeholder={r.search}
+        search={search} onPick={place => {
+          onMapNavigate?.()
+          router.push(placeSelectionHref(map, place))
+        }} />
+      <PrimaryNavigation className="site-header-links" active={path.startsWith('/regions') ? 'regions' : undefined} onMapNavigate={onMapNavigate} />
       <div className="site-header-actions">
-        <NotificationMenu owner={profile?.userId ?? null} open={notificationsOpen} onOpenChange={setNotificationsOpen} unread={profile ? unread : 0} onLogin={() => router.push(account)} onCountChange={() => setNotificationVersion(value => value + 1)} onSessionExpired={() => { setProfile(null); setUnread(0) }} onOpenReport={id => router.push(`${account}?view=reports&report=${id}`)} />
-        {ready && (profile ? <ProfileMenu profile={profile} onLogout={() => { void logout().then(() => { setProfile(null); router.push(home) }) }} /> : <Link className="site-header-login" href={account}><HeaderIcon name="account" /><span>{t('auth.login')}</span></Link>)}
-        <LanguageSelector locale={locale} onSelect={next => {
+        <NotificationMenu owner={owner} open={openFor === owner} onOpenChange={open => setOpenFor(open ? owner : undefined)} unread={unread} onLogin={openLogin} onCountChange={refresh} onSessionExpired={clearSession} onOpenReport={id => router.push(`${account}?view=reports&report=${id}`)} />
+        {ready && profile ? <ProfileMenu key={profile.userId} profile={profile} onLogout={() => { void logout().then(() => router.push(home)) }} />
+          : <HeaderLogin locale={locale} onClick={ready ? openLogin : undefined} />}
+        {ENGLISH_UI_ENABLED && <LanguageSelector locale={locale} onSelect={next => {
           const target = languagePaths?.[next] ?? localizedPublicPath(path, next) ?? localizedPublicPath('/', next)!
           // NAVER fixes label language when its SDK loads; switching it in-place leaves this map blank.
           if (naverMapLanguageNeedsReload(loadedNaverMapLanguage(), naverMapLanguageForLocale(next))) {
             window.location.assign(target)
           } else router.push(target)
-        }} />
+        }} />}
       </div>
     </div></header>
+    {loginOpen && !profile && path !== '/account' && <LoginDialog purpose="general" returnHome onClose={() => setLoginOpen(false)} />}
     <nav className="mobile-navigation site-mobile-nav" aria-label={t('nav.main')}>
-      <Link href={home} aria-current={path === '/' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="map" /></span><span>{t('nav.map')}</span></Link>
-      <Link href={regions} prefetch={!path.startsWith('/regions')} aria-current={path.startsWith('/regions') ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="regions" /></span><span>{t('nav.community')}</span></Link>
-      <Link href={`${home}?tab=notifications`}><span className="mobile-nav-icon"><BottomIcon name="notifications" /></span><span>{t('nav.notifications')}</span></Link>
-      <Link href={`${home}?tab=account`} aria-current={path === '/account' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="account" /></span><span>{t('nav.account')}</span></Link>
+      <MobileHomeLink locale={locale} active={path === '/'} />
+      <Link href={map} prefetch={false} onNavigate={onMapNavigate} aria-current={path === '/map' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="map" /></span><span>{t('nav.map')}</span></Link>
+      <Link href={regions} prefetch={false} aria-current={path.startsWith('/regions') ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="regions" /></span><span>{t('nav.community')}</span></Link>
+      <Link href={`${map}?tab=notifications`} prefetch={false}><span className="mobile-nav-icon"><BottomIcon name="notifications" /></span><span>{t('nav.notifications')}</span></Link>
+      <Link href={`${map}?tab=account`} prefetch={false} aria-current={path === '/account' ? 'page' : undefined}><span className="mobile-nav-icon"><BottomIcon name="account" /></span><span>{t('nav.account')}</span></Link>
     </nav>
   </>
 }

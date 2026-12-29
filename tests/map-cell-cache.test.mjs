@@ -26,6 +26,74 @@ const event = bounds => ({ toiletId: 1, revision: 1, action: 'UPSERT', catalogCh
   regionScopeComplete: true, regionBounds: bounds })
 const viewportCells = [cell, { ...cell, x: cell.x + 1 }, { ...cell, y: cell.y + 1 }, { x: cell.x + 1, y: cell.y + 1 }]
 
+test('a public miss starts its refill while another body is pending and a racing global edit wins', { timeout: 1500 }, async () => {
+  const bucket = new FakeR2(), cells = viewportCells.slice(0, 2)
+  await readThroughMapCell({ bucket, cell, fetchOrigin: async () => [marker('old')] })
+  const get = bucket.get.bind(bucket), started = Promise.withResolvers(), release = Promise.withResolvers()
+  let delayed = false
+  bucket.get = async key => {
+    const object = await get(key)
+    if (delayed || key !== mapCellObjectKey(cell)) return object
+    delayed = true
+    await release.promise
+    return object
+  }
+  let edited = false
+  const viewport = readThroughMapCells({ bucket, cells, validateAfterRead: true, fetchOrigin: async () => {
+    started.resolve()
+    return [marker(edited ? 'new' : 'old')]
+  } })
+  await started.promise
+  await invalidateMapCells(bucket, [{ ...event(null), regionScopeComplete: false }])
+  edited = true
+  release.resolve()
+  const result = await viewport
+  assert.ok(result.every(entry => entry.toilets[0].name === 'new'))
+  assert.ok(cells.every(item => bucket.value(mapCellObjectKey(item)).globalRevision === 1))
+})
+
+test('six public tasks overlap final writes without taking leases ahead of four origin slots', { timeout: 1500 }, async () => {
+  const bucket = new FakeR2(), cells = Array.from({ length: 8 }, (_, index) => ({ ...cell, x: cell.x + index }))
+  const put = bucket.put.bind(bucket), origins = [], leases = []
+  const writes = Promise.withResolvers(), first = Promise.withResolvers(), next = Promise.withResolvers()
+  const reads = cells.map(() => Promise.withResolvers())
+  let time = 100
+  bucket.put = async (key, value, options) => {
+    const record = JSON.parse(value)
+    if (record.state === 'loading') leases.push(record.leaseUntil)
+    if (record.state === 'data') await writes.promise
+    return put(key, value, options)
+  }
+  const viewport = readThroughMapCells({ bucket, cells, validateAfterRead: true, now: () => time,
+    fetchOrigin: async item => {
+      const index = origins.push(item) - 1
+      if (origins.length === 4) first.resolve()
+      if (origins.length === 6) next.resolve()
+      await reads[index].promise
+      return [marker(String(item.x))]
+    } })
+  await first.promise
+  assert.equal(leases.length, 4)
+  assert.equal(bucket.readKeys.length, 7)
+  time += 5000
+  reads[0].resolve()
+  reads[1].resolve()
+  await next.promise
+  assert.equal(leases.length, 6)
+  assert.equal(leases[4] - leases[0], 5000)
+  assert.equal(bucket.readKeys.length, 7, 'two final writes and four origin calls occupy all six tasks')
+  writes.resolve()
+  reads.forEach(read => read.resolve())
+  const result = await viewport
+  assert.deepEqual(result.map(row => row.toilets[0].name), cells.map(item => String(item.x)))
+  assert.equal(bucket.readKeys.length, cells.length + 2)
+  assert.equal(bucket.sequence, cells.length * 2)
+  bucket.readKeys = []
+  await readThroughMapCells({ bucket, cells, validateAfterRead: true, now: () => time,
+    fetchOrigin: async () => assert.fail('warm viewport should not refill') })
+  assert.deepEqual(bucket.readKeys, [...cells.map(mapCellObjectKey), mapCellGlobalKey()])
+})
+
 test('a warm four-cell viewport shares two generation reads without sharing results between requests', async () => {
   const bucket = new FakeR2()
   const fetchOrigin = async cell => [marker(`cell-${cell.x}-${cell.y}`)]
@@ -65,12 +133,83 @@ test('a warm single cell starts its body alongside the initial generation and st
   assert.equal(bucket.readKeys.filter(key => key === mapCellGlobalKey()).length, 2)
 })
 
-test('a cold single cell reuses its lease generation check without adding another R2 read', async () => {
+test('a cold single cell has one initial and one final generation check', async () => {
   const bucket = new FakeR2()
   const [result] = await readThroughMapCells({ bucket, cells: [cell], fetchOrigin: async () => [marker('new')] })
   assert.deepEqual(result, { toilets: [marker('new')], source: 'miss' })
   assert.equal(bucket.readKeys.length, 3)
   assert.equal(bucket.readKeys.filter(key => key === mapCellGlobalKey()).length, 2)
+})
+
+test('cold and mixed viewports share one final generation read after all conditional writes', async () => {
+  for (const warm of [0, 2]) {
+    const bucket = new FakeR2()
+    const cells = viewportCells
+    const fetchOrigin = async () => [marker('fresh')]
+    await readThroughMapCells({ bucket, cells: cells.slice(0, warm), fetchOrigin })
+    bucket.readKeys = []
+    const get = bucket.get.bind(bucket)
+    const writesAtCheck = []
+    bucket.get = async key => {
+      if (key === mapCellGlobalKey()) writesAtCheck.push(bucket.sequence)
+      return get(key)
+    }
+    const results = await readThroughMapCells({ bucket, cells, fetchOrigin })
+    assert.equal(results.filter(result => result.source === 'miss').length, cells.length - warm)
+    assert.deepEqual(writesAtCheck, [warm * 2, cells.length * 2])
+    assert.equal(bucket.readKeys.length, cells.length + 2)
+  }
+})
+
+test('a delayed initial generation cannot overwrite a cell refreshed by a newer request', async () => {
+  const bucket = new FakeR2()
+  const get = bucket.get.bind(bucket)
+  let first = true
+  bucket.get = async key => {
+    if (key === mapCellObjectKey(cell) && first) {
+      first = false
+      await invalidateMapCells(bucket, [{ ...event(null), regionScopeComplete: false }])
+      await readThroughMapCell({ bucket, cell, fetchOrigin: async () => [marker('current')] })
+    }
+    return get(key)
+  }
+  const result = await readThroughMapCell({ bucket, cell, fetchOrigin: async () => assert.fail('unnecessary origin read') })
+  assert.deepEqual(result.toilets, [marker('current')])
+  assert.equal(bucket.value(mapCellObjectKey(cell)).globalRevision, 1)
+})
+
+test('missing or damaged generation metadata fails closed with one confirmation read', async () => {
+  for (const damaged of [false, true]) {
+    const bucket = new FakeR2()
+    await invalidateMapCells(bucket, [{ ...event(null), regionScopeComplete: false }])
+    await readThroughMapCell({ bucket, cell, fetchOrigin: async () => [marker('previous')] })
+    if (damaged) await bucket.put(mapCellGlobalKey(), JSON.stringify({ revision: 'broken' }))
+    else bucket.objects.delete(mapCellGlobalKey())
+    bucket.readKeys = []
+    await assert.rejects(readThroughMapCell({ bucket, cell,
+      fetchOrigin: async () => assert.fail('do not overwrite a later generation') }), /inconsistent map cell generation/i)
+    assert.deepEqual(bucket.readKeys, [mapCellGlobalKey(), mapCellObjectKey(cell), mapCellGlobalKey()])
+    assert.equal(bucket.value(mapCellObjectKey(cell)).globalRevision, 1)
+  }
+})
+
+test('global invalidation after the last cold write retries the entire mixed viewport', async () => {
+  const bucket = new FakeR2()
+  const cells = viewportCells.slice(0, 2)
+  await readThroughMapCell({ bucket, cell, fetchOrigin: async () => [marker('previous')] })
+  const put = bucket.put.bind(bucket)
+  let edited = false
+  bucket.put = async (key, value, options) => {
+    const result = await put(key, value, options)
+    if (!edited && key === mapCellObjectKey(cells[1]) && JSON.parse(value).state === 'data') {
+      edited = true
+      await invalidateMapCells(bucket, [{ ...event(null), regionScopeComplete: false }])
+    }
+    return result
+  }
+  const results = await readThroughMapCells({ bucket, cells,
+    fetchOrigin: async () => [marker(edited ? 'current' : 'previous')] })
+  assert.ok(results.every(result => result.toilets[0].name === 'current'))
 })
 
 for (const cells of [[cell], viewportCells]) {

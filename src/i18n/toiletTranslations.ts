@@ -45,6 +45,13 @@ function displayField(candidates: DisplayCandidate[], field: TranslationField) {
   return candidates.find(candidate => candidate.text[field]?.trim())
 }
 
+/** Directory links may show a fallback translation without putting it in the permanent URL. */
+export function toiletDirectoryNames(toilet: TranslatableToilet, locale: Locale) {
+  const source = displayField(displayCandidates(toilet, locale), 'name')
+  const name = source?.text.name.trim() || toilet.name
+  return { name, canonicalName: source?.locale === 'exact' ? name : toilet.name }
+}
+
 /** Only visible facility text falls back; this does not create a regional translation for SEO. */
 export function fallbackToiletDisplayLanguages<T extends TranslatableToilet>(toilet: T, locale: Locale | string): Array<'zh-CN' | 'en'> {
   if (!isTraditionalChinese(locale)) return []

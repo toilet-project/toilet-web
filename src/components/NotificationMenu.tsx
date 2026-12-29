@@ -5,6 +5,7 @@ import { AuthExpiredError } from '../api/auth'
 import { fetchNotifications, markNotificationRead, type UserNotification } from '../api/notifications'
 import { useLocale, useMessages } from '../i18n/context'
 import { historyDateLabel } from '../lib/history'
+import { HeaderBell } from './HeaderVisuals'
 
 export function NotificationMenu({ owner, open, onOpenChange, unread = 0, onLogin, onOpenReport, onCountChange, onSessionExpired }: {
   owner: string | null; open: boolean; onOpenChange: (open: boolean) => void; unread?: number
@@ -25,8 +26,7 @@ export function NotificationMenu({ owner, open, onOpenChange, unread = 0, onLogi
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) onOpenChange(false)
   }}>
     <button ref={trigger} type="button" className="notification-button" aria-expanded={open} aria-controls={id} onClick={() => onOpenChange(!open)} aria-label={unread ? t('map.unread', { count: unread }) : t('nav.notifications')}>
-      <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2.5 7-2.5 9h17C20.5 15 18 15 18 8ZM10 21h4" /></svg>
-      {unread > 0 && <span className="header-notifications-dot" />}
+      <HeaderBell unread={unread} />
     </button>
     {open && <section id={id} className="header-notifications-panel" aria-label={t('nav.notifications')}>
       <header><h2>{t('nav.notifications')}</h2>{unread > 0 && <span>{unread > 99 ? '99+' : unread}</span>}<button type="button" onClick={() => { onOpenChange(false); trigger.current?.focus() }} aria-label={t('common.close')}>×</button></header>

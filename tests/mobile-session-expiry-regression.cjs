@@ -39,7 +39,7 @@ const origin = 'http://127.0.0.1:4187'
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message))
   page.on('console', message => { if (/same key|Cannot update|unmounted component/i.test(message.text())) errors.push(message.text()) })
   await page.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent='nextjs-portal {pointer-events:none!important}';document.head.append(s)}))
-  await page.goto(origin+'/')
+  await page.goto(origin+'/map')
   const nav=page.getByRole('navigation',{name:'하단 내비게이션'})
   const reports=async()=>{await nav.getByRole('button',{name:'내 페이지',exact:true}).click();await page.locator('.mobile-account-links').getByRole('button',{name:'내 제보',exact:true}).click()}
   await reports()

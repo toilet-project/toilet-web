@@ -29,7 +29,7 @@ assert.ok(['http://127.0.0.1:4187', 'https://preview.geupddong.com'].includes(or
   })
   const page = await context.newPage(), errors = []
   page.on('pageerror', e => errors.push(e.message))
-  await page.goto(origin+'/#review-test=36.3663520,127.3149258', { waitUntil: 'networkidle' })
+  await page.goto(origin+'/map#review-test=36.3663520,127.3149258', { waitUntil: 'networkidle' })
   const marker = page.locator('.review-test-marker')
   await marker.waitFor()
   if (await page.locator('.place-card').count()) await page.getByRole('button', { name: '정보 닫기', exact: true }).click()

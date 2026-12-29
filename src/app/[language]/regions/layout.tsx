@@ -1,3 +1,5 @@
+import '../../../fonts/regions.css'
+import '../../applicationStyles'
 import type { ReactNode } from 'react'
 import { RegionShell } from '../../../components/regions/RegionShell'
 

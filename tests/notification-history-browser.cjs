@@ -57,7 +57,7 @@ const iso = age => new Date(now-age*day).toISOString()
    })
    const page=await context.newPage(),errors=[]
    page.on('pageerror',e=>errors.push(e.message))
-   await page.goto(origin+'/#review-test=36.3504,127.3845',{waitUntil:'networkidle'})
+   await page.goto(origin+'/map#review-test=36.3504,127.3845',{waitUntil:'networkidle'})
    if(origin.includes('127.0.0.1'))await page.addStyleTag({content:'nextjs-portal {pointer-events:none!important}'})
    await page.locator('.review-test-marker').waitFor()
    const nav=page.getByRole('navigation',{name:'하단 내비게이션'}), shell=page.locator('.mobile-page')

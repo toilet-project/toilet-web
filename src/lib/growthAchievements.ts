@@ -291,6 +291,16 @@ export const growthAchievementRegions: readonly GrowthAchievementRegion[] = regi
 }))
 export const growthMedalTiers = ['bronze', 'silver', 'gold'] as const
 
+const ACHIEVEMENTS_PER_PAGE = 10
+
+/** Page the filtered catalogue, including any awards kept from older policies. */
+export function growthAchievementPage<T>(matching: readonly T[], requestedPage: number) {
+  const totalPages = Math.ceil(matching.length / ACHIEVEMENTS_PER_PAGE)
+  const page = Math.max(0, Math.min(requestedPage, totalPages - 1))
+  const start = page * ACHIEVEMENTS_PER_PAGE
+  return { page, totalPages, visible: matching.slice(start, start + ACHIEVEMENTS_PER_PAGE) }
+}
+
 const regionNames: Record<string, { en: string; ja: string; zh: string; traditional?: string }> = {
   '11': { en: 'Seoul', ja: 'ソウル', zh: '首尔', traditional: '首爾' },
   '26': { en: 'Busan', ja: '釜山', zh: '釜山' },

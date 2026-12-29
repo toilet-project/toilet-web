@@ -1,7 +1,13 @@
-.region-site-shell { min-height: 100svh; display: flex; flex-direction: column; background: #f6f9f7; color: #173527; }
 .region-site-shell.is-region-page { height: 100dvh; min-height: 0; overflow: hidden; }
-.region-main { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 1480px; margin: 0 auto; padding: 14px 24px 18px; font-family: 'Jua', Pretendard, sans-serif; font-weight: 400; }
-.region-main :is(h1, h2, strong, button) { font-weight: 400; }
+.region-main { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: calc(var(--site-content-width) + 48px); margin: 0 auto; padding: 14px 24px 18px; }
+/* Only these Korean labels are covered by the inline Jua subset. Facility
+   names, details and reviews inherit the same body font as the main map. */
+.region-main:lang(ko) :is(
+  .region-breadcrumbs, .region-hero, .region-atlas-wrap, .region-card-heading,
+  .region-source, .region-facility-directory > summary, .region-loading-label,
+  .region-district-loading, .district-map-error, .district-map-fallback > p
+) { font-family: 'Jua', var(--font-body); }
+.region-main:lang(ko) :is(.region-atlas-picker strong, .region-card-heading h2) { font-weight: 400; }
 .region-breadcrumbs { display: flex; flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 9px; color: #98a99d; font-size: 11px; }
 .region-breadcrumbs a { color: #71927d; text-decoration: none; }
 .region-breadcrumbs a:hover { color: #236442; text-decoration: underline; text-underline-offset: 3px; }
@@ -30,6 +36,10 @@
 .region-atlas-area.is-emphasized:hover use, .region-atlas-area.is-emphasized:focus use, .region-atlas-area.is-emphasized.is-active use { fill: #205d40; }
 .region-atlas-area:focus-visible { outline: none; }
 .region-atlas-labels { pointer-events: none; }
+/* The server only knows the SVG viewBox. Keep its links usable without JavaScript. */
+@media (scripting: enabled) {
+  .region-atlas-labels[data-measured="false"] { visibility: hidden; }
+}
 .region-atlas-label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; height: 100%; padding: 0; color: #304337; text-align: center; text-decoration: none; pointer-events: auto; cursor: pointer; }
 .region-atlas-label strong { font-size: var(--atlas-label-size, 15px); font-weight: 400; line-height: 1.25; white-space: nowrap; }
 .region-atlas-label > span { color: #708076; font-size: 12px; font-weight: 400; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -69,8 +79,16 @@
 .region-card-heading { flex: 0 0 auto; padding: 16px 20px 12px; }
 .region-card-heading h2 { margin: 5px 0 0; font-size: 18px; letter-spacing: -.03em; }
 .region-card-heading p { margin: 5px 0 0; color: #819889; font-size: 11px; }
-.district-map-wrap { position: relative; flex: 1; min-height: 0; margin: 0 10px 10px; border: 1px solid #e3ece5; border-radius: 15px; overflow: hidden; background: #f1f7f1; }
+.district-map-wrap { position: relative; flex: 1; min-height: 0; margin: 0 10px 10px; border: 1px solid #e3ece5; border-radius: 15px; overflow: hidden; background: var(--page-background); }
 .district-naver-map { width: 100%; height: 100%; }
+.district-map-fallback { display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 10px 16px; padding: 12px; overflow-y: auto; color: #415d4d; font-size: 14px; text-align: center; }
+.district-map-fallback p { margin: 0; line-height: 1.5; }
+.district-map-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.district-map-actions :is(button, a) { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 14px; border: 1px solid #bad7c6; border-radius: 10px; background: #fff; color: #165e3f; font: inherit; text-decoration: none; cursor: pointer; }
+.district-map-fallback:has(~ .region-facility-directory[open]) { flex: 0 0 auto; max-height: 45%; align-content: safe center; }
+.district-map-fallback ~ .region-facility-directory[open] { flex: 1; min-height: 0; overflow-y: auto; }
+.district-map-fallback ~ .region-facility-directory nav { max-height: none; }
+.region-main:has(.district-map-fallback) .region-hero .region-mobile-hint { display: none; }
 .region-district-loading { display: grid; place-items: center; color: #59806a; }
 .region-district-loading img { grid-area: 1 / 1; width: min(78%, 680px); max-height: 78%; object-fit: contain; }
 .region-district-loading span { grid-area: 1 / 1; align-self: end; margin-bottom: 16px; padding: 7px 12px; border-radius: 999px; background: #ffffffde; font-size: 12px; }
@@ -87,7 +105,7 @@
 .district-selection-link:hover { background: #e0eee4; }
 .district-selection-facilities { margin-top: 12px; }
 .district-selection-facilities > button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 12px 0; border: 0; border-top: 1px solid #e8f0e9; background: transparent; color: #284e37; font: inherit; text-align: left; cursor: pointer; }
-.district-selection-facilities strong { font-size: 15px; line-height: 1.4; }
+.district-selection-facilities strong { min-width: 0; font-size: 15px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .district-selection-facilities > button > span { flex: 0 0 auto; color: #60856c; font-size: 12px; }
 .district-selection-back { min-height: 36px; margin: -6px 0 4px; padding: 0; border: 0; background: transparent; color: #648672; font: inherit; font-size: 13px; cursor: pointer; }
 .district-selection-error { color: #895427; font-size: 13px; }
@@ -96,7 +114,7 @@
 .district-selection-actions { position:absolute; top:6px; right:6px; display:flex; align-items:center; gap:6px; }
 .district-selection-actions .region-selection-close { position:static; }
 .district-map-selection.is-facility .district-selection-heading { padding-right:82px; }
-.region-map-marker { display: flex; flex-direction: column; align-items: center; }
+.region-map-marker { display: flex; flex-direction: column; align-items: center; font-family: var(--font-body); }
 .region-map-cluster { display: grid; place-items: center; min-width: 46px; height: 46px; padding: 0 10px; border: 4px solid #ffffffb8; border-radius: 50%; background: #267b53; background-clip: padding-box; color: #fff; box-shadow: 0 3px 12px #184b332e; font: inherit; font-size: 14px; font-weight: 750; cursor: pointer; }
 .region-map-cluster:hover, .region-map-cluster:focus-visible { background-color: #155b3a; outline: 3px solid #75b29180; }
 .region-marker-count { position: absolute; top: -5px; right: -8px; min-width: 18px; padding: 2px 4px; border: 1px solid white; border-radius: 10px; background: #1c6745; color: #fff; font-size: 10px; font-weight: 700; }
@@ -120,6 +138,9 @@
 @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) {
   .region-main { padding: 12px 12px 14px; }
   .region-breadcrumbs { margin-bottom: 9px; font-size: 10px; }
+  /* AccountWorkspace forwards mobile visits to the account tab. Its desktop
+     search field must not appear briefly while that transition is pending. */
+  .is-account-page > .site-topbar,
   .is-region-page > .site-topbar { display: none; }
   .region-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(44px, auto) auto; gap: 4px 10px; margin-bottom: 10px; }
   .region-hero-heading { gap: 12px; flex-wrap: wrap; row-gap: 2px; }
@@ -155,19 +176,19 @@
 .region-site-shell.is-account-page { height: 100dvh; min-height: 0; overflow: hidden; }
 .account-page-main { width: 100%; max-width: 1248px; flex: 1; min-height: 0; margin: 0 auto; padding: 24px; }
 .account-workspace { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 28px; height: 100%; min-height: 0; align-items: start; }
-.account-workspace-rail { display: flex; flex-direction: column; gap: 5px; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 16px 12px; border: 1px solid #e0e9e3; border-radius: 20px; background: #fff; }
+.account-workspace-rail { display: flex; flex-direction: column; gap: 5px; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 16px 12px; border: 1px solid #d4e1d8; border-radius: 20px; background: #fff; }
 .account-workspace-rail > * { flex-shrink: 0; }
 .account-workspace-profile { display: grid; gap: 7px; justify-items: center; margin: 0 6px 18px; padding: 12px 0 26px; border-bottom: 1px solid #edf1ee; text-align: center; }
 .account-workspace-avatar { display: grid; width: 64px; height: 64px; margin-bottom: 6px; place-items: center; overflow: hidden; border: 4px solid #fff; border-radius: 50%; background: #e0eee5; box-shadow: 0 0 0 1px #e0e9e3; color: #27704b; font-size: 26px; font-weight: 750; }
 .account-workspace-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .account-workspace-profile strong { color: #274a35; font-size: 18px; }
 .account-workspace-profile small { max-width: 100%; color: #87968c; font-size: 11px; overflow-wrap: anywhere; }
-.account-workspace-rail > a, .account-workspace-rail > button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 12px 15px; border: 0; border-radius: 12px; background: transparent; color: #6c8173; font: inherit; font-size: 14px; font-weight: 650; text-align: left; text-decoration: none; cursor: pointer; }
+.account-workspace-rail > a, .account-workspace-rail > button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 12px 15px; border: 0; border-radius: 12px; background: transparent; color: #5c6e61; font: inherit; font-size: 14px; font-weight: 650; text-align: left; text-decoration: none; cursor: pointer; }
 .account-workspace-rail > a svg, .account-workspace-rail > button svg { width: 19px; height: 19px; flex-shrink: 0; }
 .account-workspace-rail > a:hover, .account-workspace-rail > a[aria-current] { color: #166b43; background: #edf6f0; }
 .account-workspace-rail > a[aria-current]::after { width: 5px; height: 5px; margin-left: auto; border-radius: 50%; background: #287f53; content: ''; }
 .account-workspace-rail > button { margin-top: 16px; color: #987e72; font-size: 12px; font-weight: 500; }
-.account-workspace-content { --history-page-gutter: 34px; min-width: 0; min-height: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 30px 34px; border: 1px solid #e0e9e3; border-radius: 20px; background: #fff; box-shadow: 0 4px 18px #24433203; }
+.account-workspace-content { --history-page-gutter: 34px; min-width: 0; min-height: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 30px 34px; border: 1px solid #d4e1d8; border-radius: 20px; background: #fff; box-shadow: 0 4px 18px #24433203; }
 .account-workspace-content .history-list { position: static; display: block; width: 100%; height: auto; margin: 0; padding: 0; background: transparent; }
 .account-workspace-content .my-reports-panel, .account-workspace-content .notification-panel, .account-workspace-content .account-embedded { width: 100%; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
 .account-workspace-content .history-heading { margin-bottom: 24px; padding-bottom: 22px; border-bottom: 1px solid #e7eee9; }
@@ -175,24 +196,20 @@
 .account-workspace-content .history-close { display: none; }
 .account-workspace-content .history-periods { max-width: 520px; }
 .account-workspace-content .history-filter-shell.has-floating-calendar .history-date-popover { left: calc(var(--history-calendar-left) + var(--history-page-gutter)); width: min(520px, calc(var(--history-calendar-width) - 2 * var(--history-page-gutter))); padding: 16px; border: 1px solid #dfe9e2; border-radius: 16px; box-shadow: 0 12px 30px #244b3221; }
-.account-workspace-content .history-range-caption { font-size: 12px; }
+.account-workspace-content .history-range-caption { color: #5c6e61; font-size: 12px; }
 .account-workspace-content .my-reports-filters { flex-wrap: wrap; margin-top: 18px; }
 .account-workspace-content .my-reports-content, .account-workspace-content .notification-list { overflow: visible; }
 .account-workspace-content .my-report-summary { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px 18px; min-height: 88px; }
 .account-workspace-content .my-report-summary > strong { grid-column: 1; grid-row: 1; font-size: 16px; }
-.account-workspace-content .my-report-type { grid-column: 1; grid-row: 2; color: #829389; font-size: 12px; }
+.account-workspace-content .my-report-type { grid-column: 1; grid-row: 2; color: #5c6e61; font-size: 12px; }
 .account-workspace-content .my-report-status { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 11px; }
-.account-workspace-content .my-report-summary time { grid-column: 3; grid-row: 1 / span 2; align-self: center; font-size: 11px; }
+.account-workspace-content .my-report-summary time { grid-column: 3; grid-row: 1 / span 2; align-self: center; color: #5c6e61; font-size: 11px; }
 .account-workspace-content .my-report-detail { padding: 20px 24px; }
 .account-workspace-content .account-profile-details { grid-template-columns: 1fr 1fr; gap: 24px; padding: 22px 24px; }
 .account-workspace-content .account-profile-details > div { display: grid; gap: 10px; border: 0; }
 .account-workspace-content .account-profile-details dd { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .account-workspace-content .account-agreements-inline { margin-top: 30px; }
-.account-workspace-status { padding: 40px; color: #718476; text-align: center; }
-.account-login { max-width: 400px; margin: 80px auto; padding: 30px; border: 1px solid #dce9df; border-radius: 20px; background: #fff; }
-.account-login h1 { font-size: 24px; }
-.account-login p { color: #748c7a; font-size: 13px; }
-.account-login button { display: block; width: 100%; min-height: 46px; margin: 10px 0; border: 1px solid #cfe2d3; border-radius: 10px; background: #f4f8f5; color: #22593b; font: inherit; font-weight: 700; cursor: pointer; }
+.account-workspace-status { padding: 40px; color: #5c6e61; text-align: center; }
 @media (min-width: 641px) and (max-width: 1000px) { .account-workspace { grid-template-columns: 190px minmax(0, 1fr); gap: 16px; } .account-workspace-content { padding: 24px; } .account-workspace-content .my-report-summary time { grid-column: 1; grid-row: 3; } .account-workspace-content .account-profile-details { grid-template-columns: 1fr; } }
 @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) { .account-workspace { visibility: hidden; } }
 

@@ -14,7 +14,7 @@ const origin=mobileTestOrigin(process.env.MOBILE_TEST_ORIGIN,{allowLoopback:true
    await page.locator('.toilet-marker').first().waitFor()
    await page.locator('.desktop-area-list-item').nth(2).waitFor()
    assert.equal(await page.locator('.connection-status-banner').count(),0)
-   await page.locator('.desktop-header-actions .header-account-button').waitFor()
+   await page.locator('.desktop-header-actions button.site-header-login').waitFor()
    const header=await page.locator('.topbar-inner').boundingBox()
    assert.ok(header.width<=1201 && Math.abs(header.x-(viewport.width-header.width)/2)<2)
    const menu=page.getByRole('button',{name:'전체 메뉴',exact:true})

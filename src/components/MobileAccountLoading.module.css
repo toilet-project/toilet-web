@@ -1,0 +1,20 @@
+.title, .name span, .growth span, .links, .row span, .panel span {
+  display: block;
+  width: min(100%, 96px);
+  height: 12px;
+  border-radius: 6px;
+  background: #e4ece7;
+}
+.title { height: 24px; width: 132px; }
+.name { display: grid; gap: 12px; align-content: center; min-height: 87px; }
+.name span:first-child { width: 50px; }
+.name span:nth-child(2) { height: 20px; width: 70%; }
+.growth > div:first-child { min-height: 50px; }
+.growth > div:first-child span:first-child { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+.growth > div span:last-child { height: 19px; width: 55%; }
+.links { width: 68%; margin-block: 16px; }
+.row { display: flex; align-items: center; gap: 14px; min-height: 56px; }
+.row span:first-child { width: 22px; height: 22px; }
+.panel { display: grid; gap: 14px; }
+.panel span { width: 100%; height: 70px; border-radius: 14px; background: #f2f5f3; }
+.panel span:first-child { width: 40%; height: 24px; margin-block: 10px; }

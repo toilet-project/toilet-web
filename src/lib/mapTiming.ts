@@ -36,7 +36,7 @@ function publish() {
         if (kind === 'map-tiles') return entry.initiatorType === 'img' && (/^map\d*\.daumcdn\.net$/.test(path.hostname)
           || ['map.pstatic.net', 'nrbe.map.naver.net'].includes(path.hostname))
         if (kind === 'region-prefetch') return path.origin === window.location.origin && /^(?:\/[a-z-]+)?\/regions$/.test(path.pathname)
-        return (path.origin === window.location.origin && ['/api/map-area', '/api/map-filter-area', '/api/map-source-cells', '/api/map-clusters'].includes(path.pathname))
+        return (path.origin === window.location.origin && ['/api/map-viewport', '/api/map-area', '/api/map-filter-area', '/api/map-source-cells', '/api/map-clusters'].includes(path.pathname))
           || (path.hostname === 'api.geupddong.com' && path.pathname === '/api/v1/toilets')
       })
       return { kind, count: entries.length, transferBytes: entries.reduce((sum, entry) => sum + entry.transferSize, 0),
