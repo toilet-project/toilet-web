@@ -1,0 +1,11 @@
+.toilet-marker.private-toilet-marker { width: 40px; height: 40px; }
+.private-toilet-marker .toilet-marker-pin { background: #105458; box-shadow: 0 3px 9px rgb(10 55 55 / 35%); }
+.private-toilet-marker .toilet-marker-pin svg { width: 21px; height: 21px; transform: rotate(45deg); fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.private-toilet-marker:is(:hover, :focus-visible) .toilet-marker-pin { background: #083739; box-shadow: 0 0 0 4px rgb(16 84 88 / 25%); }
+.private-toilet-detail { width: min(380px, calc(100% - 32px)); max-height: calc(100dvh - 48px); padding: 18px 22px 24px; overflow: auto; border: 1px solid #dce8df; border-radius: 20px; background: #fff; color: #203026; box-shadow: 0 16px 58px rgb(13 43 25 / 24%); overflow-wrap: anywhere; }
+.private-toilet-detail::backdrop { background: rgb(14 38 28 / 35%); }
+.private-toilet-detail h2 { margin: 5px 0 16px; font-size: 20px; }
+.private-toilet-detail dl { display: grid; gap: 12px; margin: 0; padding-top: 16px; border-top: 1px solid #dce8df; font-size: 14px; line-height: 1.5; }
+.private-toilet-detail dl div { display: grid; grid-template-columns: 30% 1fr; gap: 12px; }
+.private-toilet-detail dt { color: #53695b; }
+.private-toilet-detail dd { margin: 0; }
