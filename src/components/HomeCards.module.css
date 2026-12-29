@@ -160,17 +160,13 @@
 .pin svg { width: 30px; height: 30px; }
 .notice a, .notice button { color: var(--green); font-size: 14px; font-weight: 650; padding: 6px; }
 .notice a:hover, .notice button:hover, .rankTitle button:hover { text-decoration: underline; }
-.cards .members, .cards .own {
-  padding-inline-end: 10px;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-}
 .cards .members {
   margin-top: 6px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  scrollbar-width: thin;
   scrollbar-color: #bed4c6 transparent;
   font-variant-numeric: tabular-nums;
 }
@@ -198,6 +194,13 @@
 .metric { display: flex; justify-content: flex-end; gap: 8px; white-space: nowrap; }
 .metric b { font-weight: inherit; color: inherit; }
 .member { min-height: 33px; padding: 3px 4px; }
+.ranking .member { padding-inline-end: 10px; }
+@supports (max-inline-size: 100cqi) {
+  /* Keep the scrollable and pinned rows as wide as the tabs, with the scrollbar in the card padding. */
+  .ranking { container-type: inline-size; }
+  .cards .members { margin-inline-end: -12px; }
+  .members .member { max-inline-size: 100cqi; }
+}
 .member + .member { border-top: 1px solid #e3ebe6; }
 .member img { flex: none; }
 .member[data-me=true] { border-radius: 8px; background: #e7f6ec; color: #105832; }
