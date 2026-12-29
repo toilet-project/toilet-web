@@ -31,7 +31,7 @@ const hooks = registerHooks({
   },
 })
 const { MapRouteBridge } = await import('../src/components/MapRouteBridge.tsx')
-const { mapMetadata } = await import('../src/i18n/mapPageSeo.ts')
+const { mapMetadata, mapStructuredData } = await import('../src/i18n/mapPageSeo.ts')
 const { ToiletRouteBridge } = await import('../src/components/ToiletRouteBridge.tsx')
 const { MapRouteContext } = await import('../src/components/mapRouteContext.ts')
 const { LocaleContext } = await import('../src/i18n/context.ts')
@@ -47,15 +47,45 @@ function render(locale, mounted) {
     }, React.createElement(MapRouteBridge, { locale }))))
 }
 
-test('every map has its own localized title and canonical path and stays out of search results', () => {
-  for (const locale of SUPPORTED_LOCALES) {
-    const meta = mapMetadata(locale)
-    assert.deepEqual(meta.robots, { index: false, follow: false })
-    assert.ok(meta.title.absolute.startsWith(message(locale, 'map.title')))
-    assert.equal(meta.alternates.canonical, localizedPublicPath('/map', locale))
-    assert.equal(meta.openGraph.url, meta.alternates.canonical)
-    assert.equal(meta.openGraph.title, meta.title.absolute)
+test('only the production Korean map is indexable and all locales use their own canonical URL', t => {
+  const previous = process.env.SITE_INDEXABLE
+  t.after(() => {
+    if (previous === undefined) delete process.env.SITE_INDEXABLE
+    else process.env.SITE_INDEXABLE = previous
+  })
+  for (const site of ['true', 'false', undefined]) {
+    if (site === undefined) delete process.env.SITE_INDEXABLE
+    else process.env.SITE_INDEXABLE = site
+    for (const locale of SUPPORTED_LOCALES) {
+      const meta = mapMetadata(locale)
+      const allowed = site === 'true' && locale === 'ko'
+      assert.deepEqual(meta.robots, { index: allowed, follow: allowed })
+      assert.ok(meta.title.absolute.startsWith(message(locale, 'map.title')))
+      assert.equal(meta.alternates.canonical, localizedPublicPath('/map', locale))
+      assert.equal(meta.openGraph.url, meta.alternates.canonical)
+      assert.equal(meta.openGraph.title, meta.title.absolute)
+      assert.equal(meta.openGraph.description, meta.description)
+      assert.equal(meta.twitter.description, meta.description)
+    }
   }
+})
+
+test('Korean map structured data describes the same page, application and breadcrumb as the metadata', () => {
+  const metadata = mapMetadata('ko')
+  const canonical = 'https://geupddong.com/map'
+  const graph = mapStructuredData()['@graph']
+  const page = graph.find(node => node['@type'] === 'WebPage')
+  const app = graph.find(node => node['@type'] === 'WebApplication')
+  const breadcrumb = graph.find(node => node['@type'] === 'BreadcrumbList')
+  assert.equal(page.url, canonical)
+  assert.equal(page.name, metadata.title.absolute)
+  assert.equal(page.description, metadata.description)
+  assert.equal(page.mainEntity['@id'], app['@id'])
+  assert.equal(app.url, canonical)
+  assert.equal(page.breadcrumb['@id'], breadcrumb['@id'])
+  assert.deepEqual(breadcrumb.itemListElement.map(item => [item.position, item.item]), [
+    [1, 'https://geupddong.com/'], [2, canonical],
+  ])
 })
 
 test('map startup links the brand to the home page and both navigation menus to the localized map', () => {

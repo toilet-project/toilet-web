@@ -16,8 +16,10 @@ const execute = promisify(execFile), digest = value => createHash('sha256').upda
 const verifier = fileURLToPath(new URL('../scripts/verify-worker-release.mjs', import.meta.url))
 const writer = fileURLToPath(new URL('../scripts/write-worker-release-manifest.mjs', import.meta.url))
 const assetHeaders = await readFile(new URL('../public/_headers', import.meta.url), 'utf8')
-const mapHtml = version => `<!DOCTYPE html><html data-dpl-id="${version}"><meta name="robots" content="noindex, nofollow"/><div class="map-startup-status"></div></html>`
-const mapCache = version => JSON.stringify({ type: 'app', meta: { headers: { 'x-nextjs-prerender': '1' } }, html: mapHtml(version) })
+const mapHtml = ({ appVersion, indexable }) => `<!DOCTYPE html><html data-dpl-id="${appVersion}" lang="ko"><head>` +
+  `<meta name="robots" content="${indexable ? 'index, follow' : 'noindex, nofollow'}"/>` +
+  '<link rel="canonical" href="https://geupddong.com/map"/></head><body><div class="map-startup-status"></div></body></html>'
+const mapCache = manifest => JSON.stringify({ type: 'app', meta: { headers: { 'x-nextjs-prerender': '1' } }, html: mapHtml(manifest) })
 
 async function homeFixtures(cache, version, indexable) {
   const expected = {}
@@ -45,10 +47,11 @@ test('only direct map HTML hints at the current, unambiguous App import without 
   await mkdir(cache, { recursive: true })
   await mkdir(chunks, { recursive: true })
   await writeFile(join(assets, '_headers'), assetHeaders)
-  const input = JSON.parse(mapCache(version))
-  const tags = '<head><script src="/_next/static/chunks/shell.js?dpl=app-preview"></script>' +
+  const manifest = { appVersion: version, indexable: false }
+  const input = JSON.parse(mapCache(manifest))
+  const tags = '<script src="/_next/static/chunks/shell.js?dpl=app-preview"></script>' +
     '<script src="/_next/static/chunks/old.js?dpl=previous"></script>' +
-    '<link rel="stylesheet" href="/_next/static/chunks/base.css?dpl=app-preview"/></head>'
+    '<link rel="stylesheet" href="/_next/static/chunks/base.css?dpl=app-preview"/>'
   input.html = input.html.replace('<meta', tags + '<meta')
   await writeFile(join(cache, 'map.cache'), JSON.stringify(input))
   const group = files => `Promise.all(${JSON.stringify(files.map(file => 'static/chunks/' + file))}.map(e=>load(e)))`
@@ -59,20 +62,49 @@ test('only direct map HTML hints at the current, unambiguous App import without 
   await writeFile(join(chunks, 'map.css'), '.map{}')
   await writeFile(join(chunks, 'district.js'), 'mark("map-create")')
   const output = join(assets, '_map-shell.txt')
-  await writeMapDocument(root, version)
+  await writeMapDocument(root, manifest)
   const expected = input.html.replace('</head>',
     '<link rel="preload" as="script" href="/_next/static/chunks/app.js?dpl=app-preview" fetchpriority="low" data-map-app/>' +
     '<link rel="preload" as="style" href="/_next/static/chunks/map.css?dpl=app-preview" fetchpriority="low" data-map-app/></head>')
   assert.equal(await readFile(output, 'utf8'), expected)
   assert.equal(await readFile(join(cache, 'map.cache'), 'utf8'), JSON.stringify(input))
-  await verifyMapDocument(root, version)
+  await verifyMapDocument(root, manifest)
   await writeFile(output, expected.replace('map.css?dpl=app-preview', 'map.css?dpl=other'))
-  await assert.rejects(verifyMapDocument(root, version), /Map document differs/)
+  await assert.rejects(verifyMapDocument(root, manifest), /Map document differs/)
   for (const source of ['unknownLoader()', app + ';' + group(['app.js', 'district.js'])]) {
     await writeFile(shell, source)
-    await writeMapDocument(root, version)
+    await writeMapDocument(root, manifest)
     assert.equal(await readFile(output, 'utf8'), input.html)
   }
+})
+
+test('the Korean map must match release indexing and canonical while the backing asset stays excluded', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'map-indexing-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const appVersion = 'test-map'
+  const assets = join(root, '.open-next/assets')
+  const cache = join(root, '.open-next/cache', appVersion, 'map.cache')
+  await mkdir(assets, { recursive: true })
+  await mkdir(dirname(cache), { recursive: true })
+  const headers = join(assets, '_headers')
+  await writeFile(headers, assetHeaders)
+  for (const indexable of [true, false]) {
+    const manifest = { appVersion, indexable }
+    const input = JSON.parse(mapCache(manifest))
+    for (const html of [
+      mapHtml({ appVersion, indexable: !indexable }),
+      input.html.replace('/map"', '/map?q=station"'),
+      input.html.replace('</head>', '<meta name="robots" content="noindex"/></head>'),
+    ]) {
+      await writeFile(cache, JSON.stringify({ ...input, html }))
+      await assert.rejects(writeMapDocument(root, manifest), /Invalid static map document/)
+    }
+    await writeFile(cache, mapCache(manifest))
+    await writeMapDocument(root, manifest)
+    await verifyMapDocument(root, manifest)
+  }
+  await writeFile(headers, assetHeaders.replaceAll('X-Robots-Tag: noindex, nofollow', 'X-Robots-Tag: index, follow'))
+  await assert.rejects(verifyMapDocument(root, { appVersion, indexable: false }), /Missing map document headers/)
 })
 
 test('extracted artifact verification rejects a missing or altered IndexNow helper and mismatched release plan', async t => {
@@ -90,8 +122,8 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
     runtime: { indexNowDispatchSha256: digest(helper) } }
   const files = { 'wrangler.production.jsonc': raw, 'worker-release-manifest.json': JSON.stringify(manifest),
     '.open-next/assets/_headers': assetHeaders,
-    '.open-next/assets/_map-shell.txt': mapHtml(manifest.appVersion),
-    [`.open-next/cache/${manifest.appVersion}/map.cache`]: mapCache(manifest.appVersion),
+    '.open-next/assets/_map-shell.txt': mapHtml(manifest),
+    [`.open-next/cache/${manifest.appVersion}/map.cache`]: mapCache(manifest),
     '.open-next/assets/version.json': JSON.stringify({version:manifest.appVersion,detailCache:'shared-content-v1'}),
     '.next/BUILD_ID': 'test-build', 'indexnow-dispatch.mjs': helper }
   const mapRuntime = await readFile(new URL('../scripts/worker-map-files.txt', import.meta.url), 'utf8')
@@ -114,9 +146,9 @@ test('extracted artifact verification rejects a missing or altered IndexNow help
   await assert.rejects(run(), /Static version asset differs/)
   await writeFile(asset, files['.open-next/assets/version.json'])
   const document = join(root, '.open-next/assets/_map-shell.txt')
-  await writeFile(document, mapHtml('previous'))
+  await writeFile(document, mapHtml({ ...manifest, appVersion: 'previous' }))
   await assert.rejects(run(), /Map document differs/)
-  await writeFile(document, mapHtml(manifest.appVersion))
+  await writeFile(document, mapHtml(manifest))
   await writeFile(join(homeAssets, 'ja.txt'), homes['en.txt'])
   await assert.rejects(run(), /Home document differs/)
   await writeFile(join(homeAssets, 'ja.txt'), homes['ja.txt'])
@@ -145,7 +177,7 @@ for (const target of ['preview', 'production-candidate']) {
     await mkdir(assets, {recursive:true})
     const cache = join(root, '.open-next/cache', version)
     await mkdir(cache, {recursive:true})
-    await writeFile(join(cache, 'map.cache'), mapCache(version))
+    await writeFile(join(cache, 'map.cache'), mapCache({ appVersion: version, indexable: !preview }))
     const homes = await homeFixtures(cache, version, !preview)
     await mkdir(join(root, '.next'))
     await writeFile(join(root, configName), JSON.stringify(config))
@@ -167,7 +199,7 @@ for (const target of ['preview', 'production-candidate']) {
     await build(version)
     const manifest = JSON.parse(await readFile(join(root, 'worker-release-manifest.json'), 'utf8'))
     assert.equal(manifest.appVersion, version)
-    assert.equal(await readFile(join(assets, '_map-shell.txt'), 'utf8'), mapHtml(version))
+    assert.equal(await readFile(join(assets, '_map-shell.txt'), 'utf8'), mapHtml(manifest))
     for (const [file, html] of Object.entries(homes)) {
       assert.equal(await readFile(join(assets, '_home-shell', file), 'utf8'), html)
     }

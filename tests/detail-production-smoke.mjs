@@ -141,9 +141,10 @@ try {
   assert.match(homeHtml, /<script type="application\/ld\+json">/)
   assert.ok((homeHtml.match(/<a [^>]*href="\/regions\/[^"]+"/g) ?? []).length >= 16)
   assert.doesNotMatch(homeHtml, /map-startup|dapi\.kakao\.com|oapi\.map\.naver\.com/)
-  for (const locale of foreignUiEnabled ? SUPPORTED_LOCALES : ['ko']) {
+  const mapLocales = foreignUiEnabled ? SUPPORTED_LOCALES : ['ko']
+  for (const locale of mapLocales) {
     const path = localizedPublicPath('/map', locale)
-    const map = await fetch(origin + path + '?q=Seoul+Station')
+    const map = await fetch(origin + path)
     assert.equal(map.status, 200, path)
     const mapHtml = await map.text()
     assert.equal(mapHtml.includes('https://dapi.kakao.com/v2/maps/sdk.js?'), locale === 'ko', path)
@@ -155,8 +156,24 @@ try {
     assert.doesNotMatch(firstTab, /aria-current/)
     assert.ok(mapHtml.includes(`<title>${message(locale, 'map.title')} |`), path)
     assert.ok(mapHtml.includes(`<link rel="canonical" href="https://geupddong.com${path}"`), path)
-    assert.match(mapHtml, /<meta name="robots" content="noindex, nofollow"/)
-    assert.doesNotMatch(mapHtml, /home-initial-content|application\/ld\+json/)
+    const mapRobots = indexable && locale === 'ko' ? 'index, follow' : 'noindex, nofollow'
+    assert.ok(mapHtml.includes(`<meta name="robots" content="${mapRobots}"`), path)
+    assert.equal(map.headers.get('x-robots-tag')?.includes('noindex') ?? false, !indexable, path)
+    assert.doesNotMatch(mapHtml, /home-initial-content/)
+    if (locale === 'ko') {
+      const script = mapHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)
+      assert.ok(script, 'the Korean map includes structured data in the initial HTML')
+      const graph = JSON.parse(script[1])['@graph']
+      for (const type of ['WebPage', 'WebApplication', 'BreadcrumbList']) {
+        assert.ok(graph.some(node => node['@type'] === type), type)
+      }
+      assert.match(mapHtml, /지도 이용 안내/)
+    } else assert.doesNotMatch(mapHtml, /application\/ld\+json/)
+    const search = await fetch(origin + path + '?q=Seoul+Station')
+    assert.equal(search.status, 200, path)
+    const searchHtml = await search.text()
+    assert.ok(searchHtml.includes(`<link rel="canonical" href="https://geupddong.com${path}"`), path)
+    assert.ok(searchHtml.includes(`<meta name="robots" content="${mapRobots}"`), path)
   }
   const reviewPreview = await fetch(`${origin}/review-preview`)
   assert.equal(reviewPreview.status, indexable ? 404 : 200, 'review design preview must not be published on production')
@@ -215,6 +232,11 @@ try {
   assert.match(index.headers.get('content-type'),/application\/xml/)
   assert.match(await index.text(),/https:\/\/geupddong.com\/sitemap-toilets-90.xml/)
   const indexXml = await (await fetch(`${origin}/sitemap.xml`)).text()
+  assert.match(indexXml, /<loc>https:\/\/geupddong\.com\/pages-sitemap\.xml<\/loc>/)
+  const pagesXml = await (await fetch(`${origin}/pages-sitemap.xml`)).text()
+  assert.match(pagesXml, /<loc>https:\/\/geupddong\.com\/<\/loc>/)
+  const mapUrls = [...pagesXml.matchAll(/<loc>([^<]+\/map(?:[/?#][^<]*)?)<\/loc>/g)].map(match => match[1])
+  assert.deepEqual(mapUrls, indexable ? ['https://geupddong.com/map'] : [])
   if (foreignUiEnabled) assert.match(indexXml,/https:\/\/geupddong.com\/sitemap-toilets-90-en.xml/)
   else assert.doesNotMatch(indexXml,/sitemap-toilets-90-en.xml/)
   for(const [shard,ids] of [[0,[1,10000]],[1,[10001,20000]],[90,[900001,900002]]]) {

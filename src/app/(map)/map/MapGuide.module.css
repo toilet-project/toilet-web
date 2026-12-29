@@ -1,0 +1,66 @@
+/* Keep the disclosure outside the map grid so opening it never resizes the SDK canvas. */
+.guide {
+  position: fixed;
+  z-index: 6;
+  left: 16px;
+  bottom: 9px;
+  color: #233d30;
+  font-size: 14px;
+}
+
+.guide summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #fff;
+  color: #215a3a;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.guide summary::-webkit-details-marker { display: none; }
+.guide summary:hover, .guide[open] summary, .panel a:hover { background: #eaf5ed; }
+.guide[open] { z-index: 8; }
+
+.panel {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(344px, calc(100vw - 32px));
+  max-height: calc(100svh - 156px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 18px 8px;
+  border: 1px solid #d6e5db;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 24px rgb(24 51 36 / 16%);
+  word-break: keep-all;
+  line-height: 1.6;
+}
+
+.panel h2 { margin: 0; font-size: 17px; }
+.panel p { margin: 10px 0; }
+.panel nav { display: flex; flex-wrap: wrap; gap: 0 8px; border-top: 1px solid #e3ebe5; padding-top: 6px; }
+.panel a { padding: 9px 6px; border-radius: 8px; color: #136741; text-underline-offset: 3px; font-weight: 650; }
+
+@media (min-width: 641px) and (max-width: 1199px) {
+  .guide { bottom: 18px; }
+}
+
+@media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) {
+  .guide {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(var(--mobile-nav-height) + 28px);
+  }
+  .guide summary { border: 1px solid #d6e0d8; box-shadow: 0 2px 12px rgb(31 46 34 / 14%); }
+  .panel { max-height: calc(100dvh - var(--mobile-nav-height) - 156px); }
+
+  /* The map shell stays mounted behind the account, notifications and bottom sheets. */
+  :global(.app-shell.is-mobile-page) ~ .guide,
+  :global(.app-shell:has(.mobile-area-list, .map-controls.is-with-card)) ~ .guide { display: none; }
+}
