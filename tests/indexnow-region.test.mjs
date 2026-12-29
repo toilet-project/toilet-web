@@ -59,7 +59,7 @@ test('projection uses the exact localized name and canonical link rendered by th
 test('invalidation captures only the fresh district before-image it already reads', async () => {
   const objects = new Map([[regionMarkerObjectKey(district), { etag: 'one', value: JSON.stringify({
     schema: 1, districtCode: district, revision: 1, globalRevision: 0,
-    state: 'data', storedAt: Date.now(), data: [first],
+    state: 'data', storedAt: Date.now(), validatedCount: 1, data: [first],
   }) }]])
   let sequence = 1
   const bucket = {

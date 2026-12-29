@@ -11,6 +11,12 @@ import {renderToStaticMarkup} from 'react-dom/server'
 const stubs = new Map([
   ['server-only', 'export {}'],
   ['next/server', 'export async function connection() {}'],
+  ['next/cache', `export const writes = []
+    export const unstable_cache = (read, keys, options) => async () => {
+      const value = await read()
+      writes.push({keys, options, value})
+      return value
+    }`],
   ['@opennextjs/cloudflare', 'export const env = {}; export function getCloudflareContext() { return {env} }'],
 ])
 const hooks=registerHooks({
@@ -35,6 +41,7 @@ const {createDetailFragment}=await import('../src/server/detailFragment.ts')
 const {DETAIL_FRAGMENT_TEMPLATE}=await import('../src/server/detailFragmentVersion.ts')
 const {getToiletPage}=await import('../src/server/toiletPage.ts')
 const {env}=await import('@opennextjs/cloudflare')
+const {writes: nextWrites}=await import('next/cache')
 const {renderDetailFragment}=await import('../src/server/detailFragmentTemplate.ts')
 const {ToiletDetailBody}=await import('../src/components/ToiletDetailBody.tsx')
 const {LocaleContext}=await import('../src/i18n/context.ts')
@@ -66,6 +73,7 @@ test('HTML and fingerprint preserve the previous public presentation in all lang
 })
 
 function pageFixture(t, origin) {
+  nextWrites.length = 0
   const settings = {SHARED_TOILET_CACHE_ENABLED: 'true', NEXT_PUBLIC_REVIEW_API_ENABLED: 'false', CACHE_RUNTIME: 'workers'}
   for (const [name, value] of Object.entries(settings)) {
     const previous = process.env[name]
@@ -125,13 +133,55 @@ test('origin failure is not retried as a shared-cache failure, even if R2 is una
 })
 
 test('a missing R2 binding falls back to the tagged public source once', async t => {
-  const fixture = pageFixture(t, async () => Response.json(detail()))
+  const fixture = pageFixture(t, async () => Response.json(detail({privateNote:'not public'})))
   t.mock.method(console, 'error', () => {})
   delete env.PUBLIC_TOILET_DATA_CACHE_R2
   const result = await getToiletPage('7', 'ko')
   assert.match(result.fragment.html, /사직로 161/)
   assert.equal(fixture.fetch.mock.callCount(), 1)
-  assert.deepEqual(fixture.fetch.mock.calls[0].arguments[1].next, {revalidate: 2_592_000, tags: ['toilet:7']})
+  assert.equal(fixture.fetch.mock.calls[0].arguments[1].cache, 'no-store')
+  assert.equal(nextWrites.length, 1)
+  assert.deepEqual(nextWrites[0].options, {revalidate: 2_592_000, tags: ['toilet:7']})
+  assert.equal(nextWrites[0].value.privateNote, undefined)
+  assert.equal(result.detail.privateNote, undefined)
+})
+
+test('a malformed origin cannot enter R2 or the tagged fallback, and the next read recovers', async t => {
+  let value = detail({name:'   '})
+  const fixture = pageFixture(t, async () => Response.json(value))
+  await assert.rejects(getToiletPage('7', 'ko'), /Invalid toilet detail/)
+  assert.equal(fixture.fetch.mock.callCount(), 1)
+  assert.deepEqual(fixture.writes, [])
+  const bucket = env.PUBLIC_TOILET_DATA_CACHE_R2
+  const get = bucket.get
+  bucket.get = async () => { throw Error('R2 unavailable') }
+  await assert.rejects(getToiletPage('7', 'ko'), /Invalid toilet detail/)
+  assert.equal(fixture.fetch.mock.callCount(), 2)
+  assert.deepEqual(nextWrites, [])
+  value = detail({name:'이전 자료'})
+  assert.equal((await getToiletPage('7', 'ko')).detail.name, '이전 자료')
+  assert.equal(nextWrites.length, 1)
+  bucket.get = get
+  value = detail({name:'최신 자료'})
+  assert.equal((await getToiletPage('7', 'ko')).detail.name, '최신 자료')
+  assert.equal(fixture.record.data.name, '최신 자료')
+  assert.equal(nextWrites.length, 1, 'R2 refill does not go through the Next fallback')
+  for (const call of fixture.fetch.mock.calls) {
+    assert.equal(call.arguments[1].cache, 'no-store')
+    assert.equal(call.arguments[1].next, undefined)
+  }
+})
+
+test('the long-lived Next fallback never stores a 404', async t => {
+  let missing = true
+  const fixture = pageFixture(t, async () => missing ? new Response(null, {status:404}) : Response.json(detail()))
+  process.env.SHARED_TOILET_CACHE_ENABLED = 'false'
+  assert.equal(await getToiletPage('7', 'ko'), null)
+  assert.deepEqual(nextWrites, [])
+  missing = false
+  assert.equal((await getToiletPage('7', 'ko')).detail.id, 7)
+  assert.equal(nextWrites.length, 1)
+  assert.deepEqual(fixture.writes, [])
 })
 
 test('fresh HTML matches the interactive public component in all six languages',()=>{

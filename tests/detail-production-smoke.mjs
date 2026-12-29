@@ -26,20 +26,34 @@ let deleted = false
 let mapName = '지역 지도 검증 화장실'
 let mapLatitude = 36.85
 let mapLongitude = 127.15
-let mapUnavailable = false
+let mapFailure = null
 const fixture = { id: 900001, name: '검증용 화장실', toiletType: '공중화장실', latitude: 36.85, longitude: 127.15,
   roadAddress: '충청남도 천안시 서북구 검증로 1', jibunAddress: '', openTime: '상시', openTimeDetail: '',
   region: { sidoName: '충청남도', sidoCode: '44', sigunguName: '천안시 서북구', sigunguCode: '44133', cityName: '천안시', districtName: '서북구' },
-  maleToiletCount: 3, femaleToiletCount: 5, hasEmergencyBell: 'Y', emergencyBellLocation: '', hasCctv: 'N', hasDiaperTable: 'N', diaperTableLocation: '',
+  maleToiletCount: 3, maleUrinalCount: 2, maleDisabledToiletCount: 0, maleDisabledUrinalCount: 0, maleChildToiletCount: 0, maleChildUrinalCount: 0,
+  femaleToiletCount: 5, femaleDisabledToiletCount: 0, femaleChildToiletCount: 0,
+  hasEmergencyBell: 'Y', emergencyBellLocation: '', hasCctv: 'N', hasDiaperTable: 'N', diaperTableLocation: '',
   translations: {
     en: { name: 'Verified restroom', roadAddress: '1 Test Road, Cheonan', jibunAddress: null },
     'zh-CN': { name: '验证用厕所', roadAddress: '韩国天安市测试路1号', jibunAddress: null },
   } }
+const brokenDetails = new Map([
+  [900011, ''],
+  [900012, '<html>unavailable</html>'],
+  [900013, '{}'],
+  [900014, JSON.stringify({ ...fixture, id: 900014, name: '  ' })],
+  [900015, JSON.stringify({ ...fixture, id: 900016 })],
+])
+let detailRecovered = false
 const api = createServer((req,res) => {
   counts.set(req.url,(counts.get(req.url) || 0)+1)
   res.setHeader('Content-Type','application/json')
   if (req.url?.startsWith('/api/v1/toilets?')) {
-    if (mapUnavailable) { res.statusCode = 503; return res.end('{}') }
+    if (mapFailure === 'unavailable') { res.statusCode = 503; return res.end('{}') }
+    if (mapFailure === 'malformed') return res.end('<html>Bad gateway</html>')
+    if (mapFailure === 'truncated') return res.end(JSON.stringify({
+      meta: { map_level: 8, display_type: 'MARKER', total_count: 1, result_count: 1 }, toilets: [],
+    }))
     const marker = { id: fixture.id, name: mapName, latitude: mapLatitude, longitude: mapLongitude }
     return res.end(JSON.stringify({ meta: { map_level: 8, display_type: 'MARKER', total_count: 1, result_count: 1 }, toilets: [marker], clusters: [] }))
   }
@@ -69,6 +83,10 @@ const api = createServer((req,res) => {
   if (req.url === '/api/v1/toilets/900002') return res.end(JSON.stringify({...fixture,id:900002,latitude:null,longitude:null,roadAddress:'',jibunAddress:'충청남도 천안시 서북구 검증동 1',region:null,translations:{}}))
   if (req.url === '/api/v1/toilets/900003') return res.end(JSON.stringify({...fixture,id:900003,name:'</script><script>alert("x")</script>'}))
   if (req.url === '/api/v1/toilets/900004') return res.end(JSON.stringify({...fixture,id:900004,name:'공학1호관'}))
+  const detailId = Number(req.url?.match(/^\/api\/v1\/toilets\/(\d+)$/)?.[1])
+  if (brokenDetails.has(detailId)) {
+    return res.end(detailRecovered ? JSON.stringify({ ...fixture, id: detailId, name: '복구된 화장실' }) : brokenDetails.get(detailId))
+  }
   res.statusCode = req.url === '/api/v1/toilets/900500' ? 503 : 404
   res.end('{}')
 })
@@ -351,22 +369,43 @@ try {
   const districtChanged=await fetch(districtUrl)
   assert.equal(districtChanged.status,200)
   assert.match(await districtChanged.text(),/갱신된 지역 지도 화장실/)
-  mapUnavailable=true
-  const failedDistrict=await fetch(`${origin}${encodeURI('/regions/서울특별시-11/종로구-11110')}`)
-  assert.equal(failedDistrict.status,200,'the streamed geographic shell remains available during a data failure')
-  assert.match(failedDistrict.headers.get('cache-control'),/no-store/,'the dynamic shell must not cache a failed directory')
-  assert.doesNotMatch(await failedDistrict.text(),/class="region-facility-directory"/)
-  const failedMarkers=await fetch(`${origin}/api/public/region-markers/11110?locale=ko`)
-  assert.equal(failedMarkers.status,503,'a data failure must not return a successful empty marker array')
-  assert.match(failedMarkers.headers.get('cache-control'),/no-store/)
-  await failedMarkers.text()
-  mapUnavailable=false
-  const recoveredDistrict=await fetch(`${origin}${encodeURI('/regions/서울특별시-11/종로구-11110')}`)
-  assert.equal(recoveredDistrict.status,200,'the region page must recover when the upstream map does')
-  await recoveredDistrict.text()
-  const recoveredMarkers=await fetch(`${origin}/api/public/region-markers/11110?locale=ko`)
-  assert.equal(recoveredMarkers.status,200,'the marker route must retry after a data failure')
-  assert.ok(Array.isArray((await recoveredMarkers.json()).toilets))
+  // A cold district for each failure keeps a previous valid data cache from
+  // hiding it. The recovered marker must actually fall inside that district.
+  mapName = '복구 검증 화장실'
+  for (const [failure, code, lat, lng] of [
+    ['unavailable', '11110', 37.57, 126.98],
+    ['truncated', '11440', 37.55, 126.92],
+    ['malformed', '11560', 37.52, 126.93],
+  ]) {
+    mapLatitude = lat
+    mapLongitude = lng
+    const paths = SUPPORTED_LOCALES.map(locale => localizedPublicPath(localizedRegionPath(locale, '11', code), locale))
+    const markerUrl = `${origin}/api/public/region-markers/${code}?locale=ko`
+    mapFailure = failure
+    for (const path of paths) {
+      const shell = await fetch(origin + path)
+      assert.equal(shell.status, 200, `${failure}: ${path} keeps the map shell`)
+      assert.match(shell.headers.get('cache-control'), /no-store/, path)
+      assert.doesNotMatch(await shell.text(), /class="region-facility-directory"/, path)
+    }
+    const failed = await fetch(markerUrl)
+    assert.equal(failed.status, 503, failure)
+    assert.match(failed.headers.get('cache-control'), /no-store/)
+    await failed.text()
+
+    // Retry the identical documents before any marker refresh or invalidation.
+    mapFailure = null
+    for (const path of paths) {
+      const recovered = await fetch(origin + path)
+      assert.equal(recovered.status, 200, path)
+      const html = await recovered.text()
+      const anchor = `<a href="${path}/toilet/${fixture.id}-복구-검증-화장실">${mapName}</a>`
+      assert.ok(html.includes(anchor), `${failure}: ${path} must restore the server-rendered link`)
+    }
+    const recovered = await fetch(markerUrl)
+    assert.equal(recovered.status, 200)
+    assert.deepEqual((await recovered.json()).toilets.map(row => row.id), [fixture.id])
+  }
   const oldSeoulUrl=`${origin}${encodeURI('/regions/서울특별시-11/종로구-11110')}`
   const newSeoulUrl=`${origin}${encodeURI('/regions/서울특별시-11/중구-11140')}`
   const oldSeoulEnUrl=`${origin}${localizedPublicPath(localizedRegionPath('en','11','11110'),'en')}`
@@ -404,6 +443,23 @@ try {
   const unavailable = await fetch(`${origin}/toilet/900500`)
   assert.equal(unavailable.status,500,'upstream outage is not a missing toilet')
   await unavailable.text()
+  for (const id of brokenDetails.keys()) {
+    const failed = await fetch(`${origin}/toilet/${id}`)
+    assert.equal(failed.status, 500, 'a malformed upstream 200 must fail closed')
+    assert.match(await failed.text(), /<meta name="robots" content="noindex/)
+  }
+  detailRecovered = true
+  for (const id of brokenDetails.keys()) {
+    const key = `/api/v1/toilets/${id}`
+    const before = counts.get(key)
+    const canonical = regionToiletPath({ ...fixture, id, name: '복구된 화장실' })
+    for (const path of [`/toilet/${id}`, canonical]) {
+      const recovered = await fetch(origin + path, { redirect: 'manual' })
+      assert.equal(recovered.status, 200, 'the first request after origin recovery must succeed without invalidation')
+      assert.match(await recovered.text(), /<h1[^>]*>복구된 화장실<\/h1>/)
+    }
+    assert.equal(counts.get(key), before + 1, 'only validated public data should be reused')
+  }
   console.log(JSON.stringify({result:'PASS',ssr:true,canonical:true,indexable,sitemapShards:3,sitemapDataCacheHit:true,sitemapFailure503:true,jsonLdEscaping:true,cacheHits:3,initialUpstreamRequests:1,signedInvalidation:true,forgedRequestRejected:true,regionRemoved:true,deletionAndRestoration:true,real404Cases:4,missingCoordinates:true,upstreamFailureStatus:500},null,2))
 } finally {
   if(server && server.exitCode===null) { server.kill(); await once(server,'exit') }

@@ -86,6 +86,8 @@ registry 갱신은 현재 값 재확인과 저장 후 읽기 검증을 수행하
 
 GitHub 설정 변수는 [개별 48KB 한도](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#limits-for-configuration-variables)가 있다. 도구는 등록 목록이 한도를 넘으면 기록을 임의로 잘라내지 않고 활성화 전에 중단한다. 장기 보관 방식 확장과, R2에 객체가 남지 않았음을 확인한 퇴역 기록의 아카이브는 별도 운영 과제다.
 
+운영 환경 변수에서 48,086바이트 저장이 거절된 사례를 반영해 도구의 보수적 상한을 UTF-8 48,000바이트로 둔다. 신규 등록은 manifest의 `appVersion`을 `cacheNamespace`에 한 번만 저장한다. 기존의 두 필드가 있으면 일치 여부를 계속 검사한다. 활성화 계획과 실행 시, 그리고 트래픽 전환 직전에 최종 `deployed` 기록까지 들어가는지 검사한다. 용량이 부족하면 이력을 임의 삭제하지 않고 등록을 중지한다.
+
 ## 설정 위치
 
 GitHub 저장소 변수(job 시작 전 gate 판정용):

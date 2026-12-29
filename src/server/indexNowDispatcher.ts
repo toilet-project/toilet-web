@@ -5,7 +5,12 @@ import type { IndexNowOutboxBucket } from './indexNowOutbox.ts'
 import { indexNowFailureInfo } from './indexNow.ts'
 
 const CONTROL_KEY = 'indexnow/control/v1/dispatch.json'
+// Keep five seconds for the HTTP timeout, and leave time for listing and claiming the outbox.
+const DISPATCH_MS = 20_000
+const INTENT_MS = 10_000
+const OUTBOX_MS = DISPATCH_MS - 5_000
 type RunSummary = { at: number; elapsedMs: number; yielded: boolean; state: string;
+  intentBudgetLimited?: boolean; outboxBudgetLimited?: boolean;
   completed: number; received: number; deferred: number; blocked: number; compacted: number;
   intentScanned: number; outboxScanned: number; observedBlocked: number; staleStaged: number }
 type Control = { schema: 1; leaseUntil: number; nextRunAt: number; intentCursor?: string; outboxCursor?: string; lastRun?: RunSummary }
@@ -33,36 +38,57 @@ export async function dispatchIndexNow(options: {
   })
   if (!lease) return { state: 'busy' }
   let failure: { error: unknown } | undefined
-  const proceed = () => now() - startedAt < 20_000
+  const proceed = () => now() - startedAt < DISPATCH_MS
   const summary = { completed: 0, received: 0, deferred: 0, blocked: 0, compacted: 0,
-    intentScanned: 0, outboxScanned: 0, observedBlocked: 0, staleStaged: 0 }
+    intentScanned: 0, outboxScanned: 0, observedBlocked: 0, staleStaged: 0,
+    intentBudgetLimited: false, outboxBudgetLimited: false }
+  const canDrain = () => {
+    if (now() - startedAt < OUTBOX_MS) return true
+    summary.outboxBudgetLimited = true
+    return false
+  }
   let result: ({ state: 'processed'; yielded: boolean; sampled: true } & typeof summary) | undefined
   try {
     await options.check()
-    let attempted = 0, intentCompacted = 0, outboxCompacted = 0
-    const delivery = createIndexNowDelivery(bucket, now)
-    while (proceed() && attempted < 10 && summary.intentScanned < 1000) {
-      const intents = await delivery.resolvePending(options.resolve, { cursor: active.intentCursor,
-        check: options.check, proceed, limit: Math.min(10 - attempted, 1000 - summary.intentScanned),
-        compactLimit: 2 - intentCompacted })
-      active.intentCursor = intents.cursor; attempted += intents.attempted; intentCompacted += intents.compacted
-      summary.intentScanned += intents.scanned; summary.completed += intents.completed
-      summary.deferred += intents.deferred; summary.blocked += intents.blocked
-      summary.compacted += intents.compacted; summary.observedBlocked += intents.observedBlocked
-      summary.staleStaged += intents.staleStaged
-      if (!intents.cursor || !intents.scanned) break
-    }
+    let attempted = 0, intentCompacted = 0, outboxCompacted = 0, queued = 0
     const queue = createIndexNowOutbox(bucket, now)
-    while (proceed() && summary.outboxScanned < 1000) {
+    let outboxAttempted = false
+    async function drainPage() {
       const outbox = await queue.drain(options.send, { enabled: true, cursor: active.outboxCursor,
-        limit: Math.min(10, 1000 - summary.outboxScanned), check: options.check, proceed,
+        limit: Math.min(10, 1000 - summary.outboxScanned), check: options.check, proceed: canDrain,
         compactLimit: 2 - outboxCompacted })
       active.outboxCursor = outbox.cursor; outboxCompacted += outbox.compacted ?? 0
       summary.outboxScanned += outbox.scanned ?? 0; summary.received += outbox.received
       summary.deferred += outbox.deferred; summary.blocked += outbox.blocked
       summary.compacted += outbox.compacted ?? 0; summary.observedBlocked += outbox.observedBlocked ?? 0
-      // Never make a second remote submission in this invocation, even after rejection.
-      if (outbox.attempted || !outbox.cursor || !outbox.scanned) break
+      outboxAttempted = Boolean(outbox.attempted)
+      return Boolean(outbox.cursor && outbox.scanned)
+    }
+    // Give existing work a turn even when a slow origin lookup overruns the soft budget.
+    // Both passes share one submission attempt, scan limit, compaction limit and cursor.
+    const moreOutbox = canDrain() && await drainPage()
+    const delivery = createIndexNowDelivery(bucket, now)
+    const canResolve = () => {
+      if (now() - startedAt < (outboxAttempted ? DISPATCH_MS : INTENT_MS)) return true
+      summary.intentBudgetLimited = true
+      return false
+    }
+    // A rejected early submission can establish a shared cooldown. Do not begin new origin work then.
+    while ((!outboxAttempted || summary.received > 0) && attempted < 10 && summary.intentScanned < 1000 && canResolve()) {
+      const intents = await delivery.resolvePending(options.resolve, { cursor: active.intentCursor,
+        check: options.check, proceed: canResolve, limit: Math.min(10 - attempted, 1000 - summary.intentScanned),
+        compactLimit: 2 - intentCompacted })
+      active.intentCursor = intents.cursor; attempted += intents.attempted; intentCompacted += intents.compacted
+      summary.intentScanned += intents.scanned; summary.completed += intents.completed; queued += intents.queued
+      summary.deferred += intents.deferred; summary.blocked += intents.blocked
+      summary.compacted += intents.compacted; summary.observedBlocked += intents.observedBlocked
+      summary.staleStaged += intents.staleStaged
+      if (!intents.cursor || !intents.scanned) break
+    }
+    if (!outboxAttempted && (moreOutbox || queued > 0)) {
+      while (summary.outboxScanned < 1000 && canDrain()) {
+        if (!await drainPage() || outboxAttempted) break
+      }
     }
     result = { state: 'processed', yielded: !proceed(), sampled: true, ...summary }
   } catch (error) {

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import {applySharedToiletInvalidation,applySharedToiletInvalidations,readThroughSharedToiletCache,refreshSharedToiletCache,SHARED_TOILET_CACHE_SCHEMA,sharedToiletCacheKey} from '../src/server/sharedToiletCache.ts'
 import {formatOpenTime} from '../src/lib/detailFormatting.ts'
@@ -245,8 +244,19 @@ test('persistent cache contention fails open to the public origin',async()=>{
   assert.equal(calls,4)
 })
 
-test('a shared-cache miss keeps the ISR detail route static-compatible',()=>{
-  const source=readFileSync(new URL('../src/server/toilets.ts',import.meta.url),'utf8')
-  assert.doesNotMatch(source,/cache:\s*['"]no-store['"]/, 'detail origin must not make the ISR route dynamic')
-  assert.match(source,/next:\s*\{\s*revalidate:\s*2_592_000,\s*tags:\s*\[`toilet:\$\{id\}`\]/)
+test('the Next fallback may serve an R2 read outage but cannot repopulate a shared record',async()=>{
+  const bucket = new FakeR2()
+  let reads = 0, fallbacks = 0
+  const options = { bucket, toiletId: 7, fetchOrigin: async () => detail(7, `원본 ${++reads}`),
+    readFallback: async () => { fallbacks++; return detail(7, '이전 자료') } }
+  const outage = { ...options, bucket: { get: async () => { throw Error('R2 unavailable') } } }
+  assert.equal((await readThroughSharedToiletCache(outage)).name, '이전 자료')
+  assert.equal((await readThroughSharedToiletCache(options)).name, '원본 1')
+  await applySharedToiletInvalidation(bucket, {toiletId:7, revision:1, action:'UPSERT', catalogChanged:false})
+  assert.equal((await readThroughSharedToiletCache(options)).name, '원본 2')
+  assert.equal(bucket.value(7).data.name, '원본 2')
+  await applySharedToiletInvalidation(bucket, {toiletId:7, revision:2, action:'PRIVATE', catalogChanged:true})
+  assert.equal(await readThroughSharedToiletCache(options), null)
+  assert.equal(fallbacks, 1)
+  assert.equal(reads, 2)
 })

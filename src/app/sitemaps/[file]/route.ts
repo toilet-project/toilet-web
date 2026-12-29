@@ -1,12 +1,9 @@
 import { MAX_SHARD, sitemapXml } from '../../../lib/seo'
-import { regionToiletPath, regionToiletPathForDistrict } from '../../../lib/regionToiletPath'
-import { localizedPublicPath } from '../../../i18n/routes'
+import { districtToiletHref } from '../../../lib/regionToiletPath'
+import { districtForToilet } from '../../../lib/regions'
 import { SUPPORTED_LOCALES } from '../../../i18n/locale'
 import { ENGLISH_UI_ENABLED } from '../../../i18n/feature'
 import { getSitemapEntries, sitemapUnavailable, xmlResponse } from '../../../server/sitemaps'
-import toiletDistrictCodes from '../../../../data/regions/toilet-district-codes.json' with { type: 'json' }
-
-const districtCodes = toiletDistrictCodes as Array<string | null>
 
 export async function GET(_request: Request, context: { params: Promise<{ file: string }> }) {
   const { file } = await context.params
@@ -19,10 +16,17 @@ export async function GET(_request: Request, context: { params: Promise<{ file: 
   try {
     const entries = await getSitemapEntries(shard, locale)
     if (!entries.length) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
-    return xmlResponse(sitemapXml(entries.map(entry => {
-      const districtCode = districtCodes[entry.id]
-      const path = districtCode ? regionToiletPathForDistrict(entry, locale, districtCode) : regionToiletPath(entry, locale)
-      return localizedPublicPath(path, locale)!
+    // A recorded district can outlive a move. Resolve with the same coordinates as the detail canonical.
+    const hrefs = new Map<string, ReturnType<typeof districtToiletHref>>()
+    return xmlResponse(sitemapXml(entries.map(({ id, longitude, latitude, name }) => {
+      const code = latitude == null || longitude == null ? '' : districtForToilet(id, longitude, latitude)?.code ?? ''
+      let href = hrefs.get(code)
+      if (!href) {
+        href = districtToiletHref(locale, code)
+        hrefs.set(code, href)
+      }
+      // The sitemap API already returns the exact language's name.
+      return href(id, name)
     })))
   } catch { return sitemapUnavailable() }
 }

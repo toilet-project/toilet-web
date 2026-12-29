@@ -1,23 +1,34 @@
 import 'server-only'
 import { cache } from 'react'
+import { unstable_cache } from 'next/cache'
 import { connection } from 'next/server'
 import type { ToiletDetailResponse } from '../api/toilets'
 import { parseToiletId } from '../lib/toiletRoute'
 import { reviewVerificationResponse } from '../../review-verification-proxy.mjs'
-import { getSharedToiletBucket, readThroughSharedToiletCache } from './sharedToiletCache'
+import { getSharedToiletBucket, readThroughSharedToiletCache, sanitizePublicToiletDetail } from './sharedToiletCache'
 
-async function fetchPublicToiletOrigin(id: number): Promise<ToiletDetailResponse | null> {
-  const origin = process.env.TOILET_API_ORIGIN || 'https://api.geupddong.com'
-  const response = await fetch(`${origin.replace(/\/$/, '')}/api/v1/toilets/${id}`, {
-    // Keep public source data cached even though detail documents now compose
-    // the current shell on each request. This also backs the R2 outage fallback.
-    next: { revalidate: 2_592_000, tags: [`toilet:${id}`] }, signal: AbortSignal.timeout(10_000),
-  })
+async function fetchPublicToiletOrigin(url: string, id: number): Promise<ToiletDetailResponse | null> {
+  // Never persist HTTP 200 bytes before validating the public detail contract.
+  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
   if (response.status === 404) return null
-  if (!response.ok) throw new Error(`Public toilet detail unavailable (${response.status})`)
-  const detail = await response.json() as ToiletDetailResponse
-  if (detail.id !== id || typeof detail.name !== 'string') throw new Error('Invalid toilet detail response')
-  return detail
+  if (response.status !== 200) throw new Error(`Public toilet detail unavailable (${response.status})`)
+  return sanitizePublicToiletDetail(await response.json(), id)
+}
+
+class MissingPublicToilet extends Error {}
+
+async function readPublicToiletFallback(url: string, id: number) {
+  const read = unstable_cache(async () => {
+    const detail = await fetchPublicToiletOrigin(url, id)
+    // Only R2 has a short negative TTL. Do not store a 404 for 30 days.
+    if (detail === null) throw new MissingPublicToilet()
+    return detail
+  }, ['public-toilet-v1', url], { revalidate: 2_592_000, tags: [`toilet:${id}`] })
+  try { return await read() }
+  catch (error) {
+    if (error instanceof MissingPublicToilet) return null
+    throw error
+  }
 }
 
 // Public data only: never forward visitor cookies/Authorization into this shared cache.
@@ -46,12 +57,17 @@ export const getToilet = cache(async (rawId: string): Promise<ToiletDetailRespon
       console.error('Shared toilet cache binding unavailable', error)
       return null
     })
-    const fetchOrigin = () => fetchPublicToiletOrigin(id)
-    return bucket ? readThroughSharedToiletCache({ bucket, toiletId: id, fetchOrigin }) : fetchOrigin()
+    const origin = process.env.TOILET_API_ORIGIN || 'https://api.geupddong.com'
+    const url = `${origin.replace(/\/$/, '')}/api/v1/toilets/${id}`
+    // Next may serve stale data during revalidation. Never promote that result
+    // into a fresh R2 record on a miss, expiry or signed invalidation.
+    const readFallback = () => readPublicToiletFallback(url, id)
+    return bucket ? readThroughSharedToiletCache({ bucket, toiletId: id,
+      fetchOrigin: () => fetchPublicToiletOrigin(url, id), readFallback }) : readFallback()
   }
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`Public toilet detail unavailable (${response.status})`)
   const detail = await response.json() as ToiletDetailResponse
-  if (detail.id !== id || typeof detail.name !== 'string') throw new Error('Invalid toilet detail response')
+  if (detail?.id !== id || typeof detail.name !== 'string' || !detail.name.trim()) throw new Error('Invalid toilet detail response')
   return detail
 })

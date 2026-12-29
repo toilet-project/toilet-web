@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { invalidateRegionMarkers, readThroughRegionMarkers, readRegionMarkersOrFallback,
+import { districtMarkerRows, invalidateRegionMarkers, readFreshRegionMarkers, readThroughRegionMarkers, readRegionMarkersOrFallback,
   RegionMarkerOriginError, regionMarkerFreshAge, regionMarkerGlobalKey,
   regionMarkerObjectKey } from '../src/server/regionMarkerCache.ts'
 
@@ -108,4 +108,84 @@ test('R2 outage falls back to the tagged origin path but origin outage does not 
     fetchOrigin: async () => { throw new RegionMarkerOriginError('origin offline') } },
   async () => { fallbackReads++; return [] }), /origin offline/)
   assert.equal(fallbackReads, 0)
+})
+
+const district = { geometry: { type: 'Polygon', coordinates: [[[126, 37], [127, 37], [127, 38], [126, 38], [126, 37]]] } }
+const payload = (toilets, meta = {}) => ({ toilets, meta: { display_type: 'MARKER', map_level: 8,
+  total_count: toilets?.length ?? 0, result_count: toilets?.length ?? 0, ...meta } })
+
+test('district counts describe the bounding box and allow an omitted empty list', () => {
+  const inside = marker('inside'), outside = { ...marker('outside'), id: 2, longitude: 128 }
+  assert.deepEqual(districtMarkerRows({ meta: payload([]).meta }, district), [])
+  assert.deepEqual(districtMarkerRows(payload([]), district), [])
+  assert.deepEqual(districtMarkerRows(payload([outside]), district), [])
+  assert.deepEqual(districtMarkerRows(payload([inside, outside]), district), [inside])
+})
+
+test('incomplete marker responses, including duplicates outside the district, fail before clipping', () => {
+  const row = marker('one'), outside = { ...row, longitude: 128 }
+  for (const invalid of [
+    payload([], { total_count: 1, result_count: 1 }), payload([row], { total_count: 2 }),
+    payload([row], { result_count: 2 }), payload([row], { total_count: undefined }),
+    payload([row], { result_count: undefined }), payload(undefined, { total_count: 1 }),
+    { meta: { display_type: 'MARKER', map_level: 8 }, toilets: [] },
+    payload([row], { display_type: 'CLUSTER' }), payload([row], { map_level: 10 }),
+    { ...payload([row]), clusters: [{}] }, payload([row, outside]), payload([marker('   ')]),
+  ]) assert.throws(() => districtMarkerRows(invalid, district), RegionMarkerOriginError)
+})
+
+test('a partial district response cannot replace a cold cache or prevent a successful retry', async () => {
+  const bucket = new FakeR2(), key = regionMarkerObjectKey(code)
+  let calls = 0
+  const read = () => readRegionMarkersOrFallback({ bucket, districtCode: code, fetchOrigin: async () =>
+    districtMarkerRows(++calls === 1 ? payload([], { total_count: 8 }) : payload([marker('ok')]), district) },
+  async () => assert.fail('never retry an invalid origin via the R2 outage fallback'))
+  await assert.rejects(read(), RegionMarkerOriginError)
+  assert.equal(bucket.value(key).state, 'invalidated')
+  assert.equal(await readFreshRegionMarkers(bucket, code), null)
+  assert.equal((await read()).source, 'miss')
+  assert.equal((await read()).source, 'hit')
+  assert.equal(calls, 2)
+})
+
+test('unchecked pre-upgrade lists and truncated records cannot become hits or stale snapshots', async () => {
+  for (const old of [{ data: [] }, { data: [marker('old')] }, { data: [], validatedCount: 1 }]) {
+    const bucket = new FakeR2(), key = regionMarkerObjectKey(code)
+    const previous = { schema: 1, districtCode: code, globalRevision: 0, revision: 8, state: 'data',
+      storedAt: Date.now(), ...old }
+    await bucket.put(key, JSON.stringify(previous))
+    assert.equal(await readFreshRegionMarkers(bucket, code), null)
+    await assert.rejects(readThroughRegionMarkers({ bucket, districtCode: code,
+      fetchOrigin: async () => { throw new RegionMarkerOriginError('offline') } }), RegionMarkerOriginError)
+    assert.equal(bucket.value(key).state, 'invalidated')
+    assert.equal(bucket.value(key).revision, 9)
+    const read = () => readThroughRegionMarkers({ bucket, districtCode: code, fetchOrigin: async () => [marker('new')] })
+    assert.equal((await read()).source, 'miss')
+    assert.equal((await read()).source, 'hit')
+    assert.equal((await readFreshRegionMarkers(bucket, code))[0].name, 'new')
+    await bucket.put(key, JSON.stringify(previous))
+    await invalidateRegionMarkers(bucket, [code], Date.now, () => assert.fail('no unverified before-image'))
+  }
+})
+
+test('a validated empty district is cached, including on the public Worker read path', async () => {
+  const bucket = new FakeR2()
+  const empty = await readThroughRegionMarkers({ bucket, districtCode: code,
+    fetchOrigin: async () => districtMarkerRows({ meta: payload([]).meta }, district) })
+  assert.equal(empty.source, 'miss')
+  assert.deepEqual(await readFreshRegionMarkers(bucket, code), [])
+  assert.equal((await readThroughRegionMarkers({ bucket, districtCode: code,
+    fetchOrigin: async () => assert.fail('no redundant fetch for a valid zero') })).source, 'hit')
+})
+
+test('existing blank names and duplicate IDs are cache misses on both read paths', async () => {
+  for (const data of [[marker('  ')], [marker('same'), marker('same')]]) {
+    const bucket = new FakeR2(), key = regionMarkerObjectKey(code)
+    const read = () => readThroughRegionMarkers({ bucket, districtCode: code, fetchOrigin: async () => [marker('ok')] })
+    await read()
+    await bucket.put(key, JSON.stringify({ ...bucket.value(key), data }))
+    assert.equal(await readFreshRegionMarkers(bucket, code), null)
+    assert.equal((await read()).source, 'miss')
+    assert.equal((await readFreshRegionMarkers(bucket, code))[0].name, 'ok')
+  }
 })

@@ -6,6 +6,8 @@ export const RELEASE_ENVIRONMENT='production-cache-maintenance'
 export const RELEASE_VARIABLE='CACHE_RELEASE_REGISTRY_JSON'
 export const RELEASE_WORKER='geupddong-web-production'
 export const CLEANUP_EVENT='cache-production-deployed'
+// A 48,086-byte value was rejected by the GitHub environment-variable API.
+const REGISTRY_BYTE_LIMIT=48_000
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const SHA=/^[a-f0-9]{64}$/
 export const sha256=value=>createHash('sha256').update(value).digest('hex')
@@ -49,7 +51,7 @@ export function releaseRecord(manifest,receipt,{deployedAt=receipt.createdOn,lif
     &&/^\d+-\d+-production-candidate$/.test(manifest.appVersion.slice(41))
     &&UUID.test(receipt.workerVersion)&&Number.isFinite(Date.parse(deployedAt))&&['staged','deployed'].includes(lifecycle),'INVALID_RELEASE_RECORD')
   return {schema:1,target:'production-candidate',workerName:RELEASE_WORKER,workerVersion:receipt.workerVersion,
-    cacheNamespace:manifest.appVersion,appVersion:manifest.appVersion,buildId:manifest.buildId,sourceCommit:manifest.sourceCommit,
+    cacheNamespace:manifest.appVersion,buildId:manifest.buildId,sourceCommit:manifest.sourceCommit,
     deployedAt:new Date(deployedAt).toISOString(),lifecycle}
 }
 export function mergeReleaseRecord(registry,record){
@@ -68,7 +70,7 @@ export function mergeReleaseRecord(registry,record){
     if(record.lifecycle==='staged')return rows
   }
   const merged=validateReleaseRegistry(existing?rows.map(row=>row===existing?{...row,...record}:row):[...rows,record])
-  requireValue(Buffer.byteLength(JSON.stringify(merged),'utf8')<=48*1024,'REGISTRY_SIZE_LIMIT')
+  requireValue(Buffer.byteLength(JSON.stringify(merged),'utf8')<=REGISTRY_BYTE_LIMIT,'REGISTRY_SIZE_LIMIT')
   return merged
 }
 export function assertFreshStage(manifest,registry,status,{allowRegisteredStaged=false}={}){
@@ -85,6 +87,12 @@ export function assertFreshStage(manifest,registry,status,{allowRegisteredStaged
   for(const id of active){
     const current=sequence(rows.find(row=>row.workerVersion===id).cacheNamespace)
     requireValue(next[0]>current[0]||next[0]===current[0]&&next[1]>current[1],'ARTIFACT_NOT_NEWER_THAN_ACTIVE_RELEASE')
+  }
+  if(!allowRegisteredStaged){
+    // Before upload the real UUID and UTC timestamp are unknown, but their encoded lengths are fixed.
+    const sizeOnly={workerVersion:'00000000-0000-0000-0000-000000000000',createdOn:'1970-01-01T00:00:00.000Z'}
+    const final=releaseRecord(manifest,sizeOnly,{lifecycle:'deployed'})
+    requireValue(Buffer.byteLength(JSON.stringify([...rows,final]),'utf8')<=REGISTRY_BYTE_LIMIT,'REGISTRY_SIZE_LIMIT')
   }
 }
 function sameStatus(left,right){
@@ -117,6 +125,9 @@ export async function activateProductionRelease({manifest,receipt,execute=false,
     }else assertFreshStage(manifest,registry,before,{allowRegisteredStaged:true})
     const staged=releaseRecord(manifest,receipt)
     const proposed=mergeReleaseRecord(registry,staged)
+    // Check the longer deployed record before writing. Both timestamps serialize as ISO UTC.
+    const projected=releaseRecord(manifest,receipt,{lifecycle:'deployed',deployedAt:resume?before.created_on:receipt.createdOn})
+    mergeReleaseRecord(proposed,projected)
     if(!execute){report.status='planned';report.resume=resume;report.registryWouldChange=JSON.stringify(registry)!==JSON.stringify(proposed);return report}
     if(!resume){
       await stage('register-staged-release')
@@ -126,6 +137,7 @@ export async function activateProductionRelease({manifest,receipt,execute=false,
       const registered=await actions.registry()
       requireValue(registered.some(row=>row.workerVersion===staged.workerVersion&&row.cacheNamespace===staged.cacheNamespace),'REGISTERED_RELEASE_LOST')
       validateActiveReleaseRegistry(registered,activeVersions)
+      mergeReleaseRecord(registered,projected)
       await stage('activate-version')
       report.activationAttempted=true;report.activated=null;report.activationOutcome='unknown';await onReport({...report})
       await actions.activate(receipt.workerVersion)
