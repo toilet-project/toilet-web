@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import Link from 'next/link'
-import { LOCALE_OPTIONS, type Locale } from '../i18n/locale'
+import type { Locale } from '../i18n/locale'
 import { browserSession } from '../lib/browserSession'
 import { HeaderBell, HeaderProfile } from './HeaderVisuals'
+import { LanguageFlag } from './LanguageFlag'
 import { message } from '../i18n/messages'
 import { localizedPublicPath } from '../i18n/routes'
 import { BrandWordmark } from './BrandWordmark'
@@ -42,7 +43,7 @@ export function MapStartup({ locale }: { locale: Locale }) {
         {profile ? <div className="profile-menu"><span className="profile-menu-trigger"><HeaderProfile profile={profile} /></span></div>
           : <HeaderLogin locale={locale} />}
         {ENGLISH_UI_ENABLED && <span className="language-selector-trigger">
-          <img className="language-selector-flag" src={LOCALE_OPTIONS.find(option => option.locale === locale)?.flag} width="26" height="18" alt="" />
+          <LanguageFlag locale={locale} />
         </span>}
       </div>
     </div></header>
