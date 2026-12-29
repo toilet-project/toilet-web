@@ -168,7 +168,7 @@ async function main() {
     await page.waitForFunction(() => document.documentElement.lang === 'en')
     assert.ok(await mapNode.evaluate(node => node === document.querySelector('.map')), 'map DOM must survive locale change')
     assert.deepEqual(await page.evaluate(() => ({ count: window.__mapCount, level: window.__lastMap.getLevel(), lat: window.__lastMap.getCenter().getLat() })), before)
-    assert.equal(await page.locator('.language-selector-trigger img').getAttribute('src'), '/flags/us.svg')
+    assert.match(await page.locator('.language-selector-trigger .language-selector-flag').evaluate(el => getComputedStyle(el).backgroundImage), /\/flags\/us\.svg/)
     await page.locator('.language-selector-trigger').click()
     await page.keyboard.press('Escape')
     assert.equal(await page.getByRole('menu').count(), 0)

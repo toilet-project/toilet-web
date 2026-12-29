@@ -19,6 +19,7 @@ import { createMapAccountScope } from './lib/mapAccountScope'
 import { createMapViewportClient } from './lib/mapViewportSourceCache'
 import { createCompactViewportClient, MAX_LIST_ZOOM_LEVEL, type MapViewport } from './lib/mapViewport'
 import { afterMarkerPaint, nextMapListWindow, type MapListWindow } from './lib/mapListWindow'
+import { createToiletMarkerPin, trackKakaoMapImages } from './lib/mapImages'
 import { createMapMarkerLayer, type MarkerBinding } from './lib/mapMarkerLayer'
 import { fetchMapSourceCells } from './api/mapSourceCells'
 import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, focusSearchPlace, relayoutPreservingCenter } from './lib/mapInteraction'
@@ -94,7 +95,6 @@ import { prefetchPublicReviews, PUBLIC_REVIEW_API_ENABLED } from './lib/publicRe
 import { trackEvent } from './lib/analytics'
 import { beginMapTiming, installMapTimingOutput, mapTimingEnabled, markMapTiming } from './lib/mapTiming'
 import { localizeToiletDetail, localizeToiletMapItem, localizeToiletMapSearch } from './i18n/toiletTranslations'
-const toiletMarkerLogo = '/toilet-marker-logo.svg'
 const GrowthAwardNotifications = lazy(() => import('./components/growth/GrowthAwardNotifications').then(module => ({ default: module.GrowthAwardNotifications })))
 
 const MAP_FILTERS_ENABLED = process.env.NEXT_PUBLIC_MAP_FILTERS_ENABLED === 'true'
@@ -875,16 +875,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     content.type = 'button'
     content.className = `toilet-marker review-test-marker${selectedToilet?.id === testToilet.id ? ' is-selected' : ''}`
     content.setAttribute('aria-label', message(locale, 'map.reviewTestAria', { name: testToilet.name }))
-    const pin = document.createElement('span')
-    pin.className = 'toilet-marker-pin'
-    const logo = document.createElement('img')
-    logo.src = toiletMarkerLogo
-    logo.className = 'toilet-marker-logo'
-    logo.alt = ''
-    logo.setAttribute('aria-hidden', 'true')
-    logo.width = 24
-    logo.height = 24
-    pin.append(logo)
+    const pin = createToiletMarkerPin()
     const name = document.createElement('span')
     name.className = 'toilet-marker-name'
     name.textContent = message(locale, 'map.reviewTestMarker')
@@ -956,16 +947,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     content.type = 'button'
     content.className = 'toilet-marker is-selected'
     content.setAttribute('aria-label', displaySelected.name)
-    const pin = document.createElement('span')
-    pin.className = 'toilet-marker-pin'
-    const logo = document.createElement('img')
-    logo.className = 'toilet-marker-logo'
-    logo.src = toiletMarkerLogo
-    logo.alt = ''
-    logo.setAttribute('aria-hidden', 'true')
-    logo.width = 24
-    logo.height = 24
-    pin.append(logo)
+    const pin = createToiletMarkerPin()
     content.append(pin)
     content.addEventListener('click', suppressMapClickFromMarker)
     const overlay = createMapOverlay(map, {
@@ -1025,17 +1007,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
           : isCoordinateGroup ? 'coordinate-group-marker' : 'cluster-marker'
         content.type = 'button'
         if (isNamedCoordinateGroup) {
-          const pin = document.createElement('span')
-          pin.className = 'toilet-marker-pin'
-          pin.setAttribute('aria-hidden', 'true')
-          const logo = document.createElement('img')
-          logo.className = 'toilet-marker-logo'
-          logo.src = toiletMarkerLogo
-          logo.alt = ''
-          logo.setAttribute('aria-hidden', 'true')
-          logo.width = 24
-          logo.height = 24
-          pin.append(logo)
+          const pin = createToiletMarkerPin()
           const name = document.createElement('span')
           name.className = 'toilet-marker-name'
           name.textContent = point.displayGroupName ?? ''
@@ -1081,17 +1053,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       content.className = 'toilet-marker'
       content.type = 'button'
       const toiletName = compact ? message(mapLocale.current, 'detail.title') : point.name || message(mapLocale.current, 'map.unnamed')
-      const pin = document.createElement('span')
-      pin.className = 'toilet-marker-pin'
-      pin.setAttribute('aria-hidden', 'true')
-      const logo = document.createElement('img')
-      logo.className = 'toilet-marker-logo'
-      logo.src = toiletMarkerLogo
-      logo.alt = ''
-      logo.setAttribute('aria-hidden', 'true')
-      logo.width = 24
-      logo.height = 24
-      pin.append(logo)
+      const pin = createToiletMarkerPin()
       content.append(pin)
       if (shouldShowToiletName) {
         const name = document.createElement('span')
@@ -1491,6 +1453,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         const mapDone = beginMapTiming('map-create')
         const map = await createMap(container, center, level, mapLocale.current, controller.signal).finally(mapDone)
         if (disposed) return
+        if (map.provider === 'kakao') trackKakaoMapImages(container, controller.signal)
         mapRef.current = map
         mapSwitchSnapshotRef.current = null
         setMapZoomLevel(map.getLevel())

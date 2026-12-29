@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { LOCALE_OPTIONS, type Locale } from '../i18n/locale'
+import { LanguageFlag } from './LanguageFlag'
 import { message } from '../i18n/messages'
 import './language-selector.css'
 
@@ -50,7 +51,7 @@ export function LanguageSelector({ locale, onSelect }: { locale: Locale; onSelec
       onClick={() => setOpen(value => !value)} onKeyDown={event => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true) }
       }}>
-      <img className="language-selector-flag" src={current.flag} width="26" height="18" alt="" aria-hidden="true" />
+      <LanguageFlag locale={current.locale} />
     </button>
     {open && <div ref={menu} id={menuId} className="language-selector-menu" role="menu" aria-label={message(locale, 'language.choose')}
       onKeyDown={event => {
@@ -65,7 +66,7 @@ export function LanguageSelector({ locale, onSelect }: { locale: Locale; onSelec
       {LOCALE_OPTIONS.map(option => <button key={option.locale} type="button" role="menuitemradio"
         aria-checked={locale === option.locale} aria-label={option.name} lang={option.languageTag}
         onClick={() => { close(); if (option.locale !== locale) onSelect(option.locale) }}>
-        <img className="language-selector-flag" src={option.flag} width="26" height="18" alt="" aria-hidden="true" />
+        <LanguageFlag locale={option.locale} />
         <span>{option.label}</span>
         {locale === option.locale && <svg className="language-selector-check" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 10 4 4 8-8" /></svg>}
       </button>)}
