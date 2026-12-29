@@ -43,8 +43,7 @@ export async function POST(request: Request) {
     // Persist the original public before-image before any invalidation can remove it.
     // Legacy v1 has no revision and retains its existing best-effort contract.
     const releaseDurable = authenticated.protocol !== 'v1' && durableIndexNowEnabled()
-      ? await prepareDurableIndexNow(authenticated.events,
-        canNotifyIndexNowDistricts(districtCodes) ? districtCodes! : []) : null
+      ? await prepareDurableIndexNow(authenticated.events, districtCodes) : null
     // Every affected cache is attempted before acknowledgement. A partial failure returns 503 for outbox retry.
     const persistence = {
       worker: persistWorkerInvalidation(ids, catalogChanged, districtCodes),
