@@ -64,26 +64,27 @@ export function sanitizeDistrictMarkers(value: unknown, region: Region): ToiletM
 export async function getDistrictToiletsWithSource(provinceCode: string, districtCode: string): Promise<RegionMarkerRead> {
   const region = getPreciseDistrict(provinceCode, districtCode)
   if (!region) return { toilets: [], source: 'hit' }
-  // A malformed HTTP 200 must not enter the 30-day Next cache ahead of validation.
-  // Keep ISR and the signed invalidation tags on the checked, clipped result.
   const url = `${API_ORIGIN}/api/v1/toilets?${districtQuery(region)}`
-  const boundary = boundaries[districtCode as keyof typeof boundaries]
-  const fetchOrigin = unstable_cache(async () => {
+  const fetchOrigin = async () => {
     try {
       const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20_000) })
-      if (!response.ok) throw new Error(`Region toilets: HTTP ${response.status}`)
+      if (response.status !== 200) throw new Error(`Region toilets: HTTP ${response.status}`)
       return sanitizeDistrictMarkers(await response.json(), region)
     } catch (error) { throw new RegionMarkerOriginError('Region origin unavailable', { cause: error }) }
-  }, ['district-markers-v1', url, districtCode, boundary.href], {
+  }
+  // Next can return stale data during revalidation. Use its tagged cache only
+  // as a fallback, never as the source for another 30–36 days of R2 freshness.
+  const boundary = boundaries[districtCode as keyof typeof boundaries]
+  const fetchFallback = unstable_cache(fetchOrigin, ['district-markers-v1', url, districtCode, boundary.href], {
     revalidate: 2_592_000, tags: ['region-markers', `region-markers:${districtCode}`],
   })
   let bucket = null
   if (process.env.REGION_MARKER_CACHE_ENABLED === 'true') {
     try { bucket = await getRegionMarkerBucket() }
-    catch { return { toilets: await fetchOrigin(), source: 'fallback' } }
+    catch { return { toilets: await fetchFallback(), source: 'fallback' } }
   }
-  if (bucket) return readRegionMarkersOrFallback({ bucket, districtCode, fetchOrigin }, fetchOrigin)
-  return { toilets: await fetchOrigin(), source: 'miss' }
+  if (bucket) return readRegionMarkersOrFallback({ bucket, districtCode, fetchOrigin }, fetchFallback)
+  return { toilets: await fetchFallback(), source: 'miss' }
 }
 
 function districtQuery(region: Region) {

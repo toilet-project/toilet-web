@@ -148,6 +148,36 @@ test('a partial district response cannot replace a cold cache or prevent a succe
   assert.equal(calls, 2)
 })
 
+test('unchecked pre-upgrade lists and truncated records cannot become hits or stale snapshots', async () => {
+  for (const old of [{ data: [] }, { data: [marker('old')] }, { data: [], validatedCount: 1 }]) {
+    const bucket = new FakeR2(), key = regionMarkerObjectKey(code)
+    const previous = { schema: 1, districtCode: code, globalRevision: 0, revision: 8, state: 'data',
+      storedAt: Date.now(), ...old }
+    await bucket.put(key, JSON.stringify(previous))
+    assert.equal(await readFreshRegionMarkers(bucket, code), null)
+    await assert.rejects(readThroughRegionMarkers({ bucket, districtCode: code,
+      fetchOrigin: async () => { throw new RegionMarkerOriginError('offline') } }), RegionMarkerOriginError)
+    assert.equal(bucket.value(key).state, 'invalidated')
+    assert.equal(bucket.value(key).revision, 9)
+    const read = () => readThroughRegionMarkers({ bucket, districtCode: code, fetchOrigin: async () => [marker('new')] })
+    assert.equal((await read()).source, 'miss')
+    assert.equal((await read()).source, 'hit')
+    assert.equal((await readFreshRegionMarkers(bucket, code))[0].name, 'new')
+    await bucket.put(key, JSON.stringify(previous))
+    await invalidateRegionMarkers(bucket, [code], Date.now, () => assert.fail('no unverified before-image'))
+  }
+})
+
+test('a validated empty district is cached, including on the public Worker read path', async () => {
+  const bucket = new FakeR2()
+  const empty = await readThroughRegionMarkers({ bucket, districtCode: code,
+    fetchOrigin: async () => districtMarkerRows({ meta: payload([]).meta }, district) })
+  assert.equal(empty.source, 'miss')
+  assert.deepEqual(await readFreshRegionMarkers(bucket, code), [])
+  assert.equal((await readThroughRegionMarkers({ bucket, districtCode: code,
+    fetchOrigin: async () => assert.fail('no redundant fetch for a valid zero') })).source, 'hit')
+})
+
 test('existing blank names and duplicate IDs are cache misses on both read paths', async () => {
   for (const data of [[marker('  ')], [marker('same'), marker('same')]]) {
     const bucket = new FakeR2(), key = regionMarkerObjectKey(code)
