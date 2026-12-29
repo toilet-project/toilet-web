@@ -173,6 +173,26 @@
   .district-selection-link { margin-top: 6px; }
 }
 @media (max-height: 540px) { .region-hero p, .region-hero .region-eyebrow { display: none; } .region-hero { margin-bottom: 9px; } .region-hero h1 { margin: 0; font-size: 22px; } .region-breadcrumbs { margin-bottom: 5px; } }
+/* With scripting off, React cannot move a streamed directory out of its
+   staging element. Expose only the native district list, never other chunks. */
+@media (scripting: none) {
+  body > div[hidden]:has(> details.region-facility-directory:only-child) {
+    display: block;
+    max-width: var(--site-content-width);
+    margin: 0 auto;
+    padding: 0 16px calc(20px + var(--mobile-nav-height, 0px));
+  }
+  body:has(.region-facility-directory) .region-site-shell.is-region-page {
+    height: auto;
+    padding-bottom: 0;
+    overflow: visible;
+  }
+  body:has(.region-facility-directory) .region-district-loading,
+  body:has(.region-facility-directory) .region-hero .region-mobile-hint,
+  body:has(> div[hidden] > details.region-facility-directory:only-child) .region-district-layout { display: none; }
+  .region-facility-directory nav { max-height: none; }
+}
+
 .region-site-shell.is-account-page { height: 100dvh; min-height: 0; overflow: hidden; }
 .account-page-main { width: 100%; max-width: 1248px; flex: 1; min-height: 0; margin: 0 auto; padding: 24px; }
 .account-workspace { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 28px; height: 100%; min-height: 0; align-items: start; }
