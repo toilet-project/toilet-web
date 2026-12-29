@@ -86,6 +86,21 @@ test('mobile nearby, search and direct map navigations use a release-bound docum
   }
 })
 
+test('production serves only the canonical map document without inheriting the backing asset noindex header', async () => {
+  const site = 'https://geupddong.com'
+  const html = '<meta name="robots" content="index, follow"/><link rel="canonical" href="https://geupddong.com/map"/>'
+  for (const path of ['/map', '/map?q=station', '/map?nearby=1']) {
+    const input = new Request(site + path, { headers: { Accept: 'text/html' } })
+    const env = { SITE_INDEXABLE: 'true', ASSETS: { async fetch(asset) {
+      assert.equal(asset.url, site + '/_map-shell.txt')
+      return new Response(html, { headers: { ...headers, 'X-Robots-Tag': 'noindex, nofollow' } })
+    } } }
+    const response = protectNavigationResponse(input, await mapDocument(input, env))
+    assert.equal(await response.text(), html)
+    assert.equal(response.headers.get('X-Robots-Tag'), null)
+  }
+})
+
 test('RSC, authorization, prefetch, non-map routes and non-navigation requests still pass to Next', async () => {
   let reads = 0
   const env = { ASSETS: { fetch() { reads++ } } }

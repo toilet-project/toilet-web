@@ -24,6 +24,7 @@ import { fetchMapSourceCells } from './api/mapSourceCells'
 import { createCardHandleGesture, createMarkerTapGesture, createReferenceRequestGate, focusSearchPlace, relayoutPreservingCenter } from './lib/mapInteraction'
 import { cardPlacement } from './lib/cardPlacement'
 import { MapAreaRows } from './components/MapAreaRows'
+import { PrivateToiletLayer } from './components/PrivateToiletLayer'
 import { ProfileMenu } from './components/ProfileMenu'
 import { PrimaryNavigation } from './components/PrimaryNavigation'
 import { HeaderLogin } from './components/HeaderLogin'
@@ -1817,6 +1818,10 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         <div className={`map-stage${mapUnavailable ? ' map-unavailable' : MAP_FILTERS_ENABLED ? ' has-map-filters' : ''}`} inert={!isDesktop && mobileTab !== 'map'} style={!isDesktop && mobileTab !== 'map' ? { visibility: 'hidden' } : undefined}>
         <div ref={mapContainerRef} className="map" inert={mapUnavailable} />
         {!mapUnavailable && <>
+        {activeFilterOwner && isMapReady && !isMapSwitching && !isInitialMapLoad && !testToilet
+          && route.path === localizedPublicPath('/map', locale) && mobileTab === 'map' && !hasMapFilters
+          && <PrivateToiletLayer key={activeFilterOwner} owner={activeFilterOwner} mapRef={mapRef}
+            acceptClick={suppressMapClickFromMarker} />}
         {MAP_FILTERS_ENABLED && <MapFilterBar locale={locale} flags={mapFilterFlags} mine={isMyMapFilter}
           onFlagsChange={setMapFilterFlags}
           onMineChange={selected => {

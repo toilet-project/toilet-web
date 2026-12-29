@@ -43,17 +43,26 @@ async function preloadMapApp(directory, html, version) {
   return html.replace('</head>', hints.join('') + '</head>')
 }
 
-async function mapShell(root, version) {
+async function mapShell(root, { appVersion: version, indexable }) {
   assert.match(version, /^[A-Za-z0-9_-]{1,160}$/)
+  assert.equal(typeof indexable, 'boolean')
   const directory = join(root, '.open-next')
   const cached = JSON.parse(await readFile(join(directory, 'cache', version, 'map.cache'), 'utf8'))
   // Only the build's static map index can take this path. No request data,
   // dynamic HTML, response headers or RSC payloads are copied from runtime.
   assert.equal(cached.type, 'app')
   assert.equal(cached.meta?.headers?.['x-nextjs-prerender'], '1')
-  assert.ok(cached.html.startsWith('<!DOCTYPE html>') && cached.html.includes('data-dpl-id="' + version + '"')
-    && cached.html.includes('class="map-startup-status"') && cached.html.includes('name="robots" content="noindex, nofollow"'),
-    'Map document must match the release and remain a public, non-indexable shell')
+  const robots = indexable ? 'index, follow' : 'noindex, nofollow'
+  assert.ok((cached.meta.status ?? 200) === 200
+    && !Object.keys(cached.meta.headers).some(name => name.toLowerCase() === 'set-cookie')
+    && cached.html.startsWith('<!DOCTYPE html><html data-dpl-id="' + version + '" lang="ko">')
+    && cached.html.includes('class="map-startup-status"')
+    && cached.html.includes('<link rel="canonical" href="https://geupddong.com/map"')
+    && cached.html.match(/<link rel="canonical"/g)?.length === 1
+    && cached.html.includes('<meta name="robots" content="' + robots + '"')
+    && cached.html.match(/<meta name="robots"/g)?.length === 1,
+    'Invalid static map document for /map')
+  // The backing text asset stays excluded even when the public /map URL is indexable.
   const headers = await readFile(join(directory, 'assets', '_headers'), 'utf8')
   const rule = headers.replaceAll('\r\n', '\n').split(/\n(?=\S)/).find(value => value.startsWith(mapDocumentPath + '\n'))
   assert.ok(rule?.includes('X-Map-Document: v1') && rule.includes('X-Robots-Tag: noindex, nofollow')
@@ -62,13 +71,13 @@ async function mapShell(root, version) {
   return { path: join(directory, 'assets', mapDocumentPath), html }
 }
 
-export async function writeMapDocument(root, version) {
-  const { path, html } = await mapShell(root, version)
+export async function writeMapDocument(root, manifest) {
+  const { path, html } = await mapShell(root, manifest)
   await writeFile(path, html)
 }
 
-export async function verifyMapDocument(root, version) {
-  const { path, html } = await mapShell(root, version)
+export async function verifyMapDocument(root, manifest) {
+  const { path, html } = await mapShell(root, manifest)
   assert.ok(await readFile(path, 'utf8') === html, 'Map document differs from the current build')
 }
 

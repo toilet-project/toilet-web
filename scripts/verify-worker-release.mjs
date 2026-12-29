@@ -29,7 +29,7 @@ validateIndexNowRelease(manifest, config, target, createHash('sha256').update(in
 if (extra.length) validateGrowthRelease(manifest, extra[0].endsWith('=true'))
 validateWorkerConfig(config,target,{deploy:true,stage:target==='production-candidate'})
 await verifyVersionAsset(root, config, manifest)
-await verifyMapDocument(root, manifest.appVersion)
+await verifyMapDocument(root, manifest)
 await verifyHomeDocuments(root, manifest)
 console.log(JSON.stringify({verified:true,target,commit,buildId,publicRoutes:config.routes.length,memberGrowth:manifest.features?.memberGrowth ?? null,
   indexNow:manifest.features.indexNow, deploymentApproved:false}))

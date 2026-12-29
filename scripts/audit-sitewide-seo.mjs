@@ -46,6 +46,7 @@ await writeFile(resolve(out, 'urls.json'), JSON.stringify([...urls]))
 await writeFile(resolve(out, 'inventory.json'), JSON.stringify({ at: new Date().toISOString(), origin, total: urls.size, duplicates, malformed, groups, sitemaps: inventory }, null, 2))
 for (const locale of ['', '/en', '/ja', '/zh-cn', '/zh-tw', '/zh-hk']) {
   samples.set(`${locale || 'ko'}:home`, locale || '/')
+  samples.set(family(`${locale}/map`), `${locale}/map`)
   for (const kind of ['terms', 'privacy', 'location', 'all']) samples.set(`${locale}:policy-${kind}`, `${locale}/policies/${kind}`)
   samples.set(`${locale}:legacy-detail`, `${locale}/toilet/13144`)
   samples.set(`${locale}:account`, `${locale}/account`)
