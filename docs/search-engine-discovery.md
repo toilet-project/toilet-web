@@ -32,9 +32,10 @@ Yahoo Japan, DuckDuckGo, Ecosia는 별도 사이트 등록보다 Google/Bing 색
 
 진단·제한된 지역 알림·429 대기 보완은 [PR #340](https://github.com/toilet-project/toilet-web/pull/340), 영속 재전송과 확장 범위의 운영 전환은 [WBS #321](https://github.com/toilet-project/toilet-web/issues/321)에서 추적한다.
 
-### 공개 본문 변경 비교 · 기본 꺼짐
+### 공개 본문 변경 비교 · 운영 전용
 
-- 기존 `SITE_INDEXABLE`, `INDEXNOW_ENABLED`, `INDEXNOW_OUTBOX_ENABLED`가 모두 켜져야 하고 운영 승인 후 `INDEXNOW_EXTENDED_CHANGES_ENABLED=true`를 추가해야 한다. 프리뷰는 계속 끈다. 확장 옵션을 끄면 남은 확장 작업도 전송을 보류한다.
+- 2026년 12월 29일 승인에 따라 운영 설정에만 `INDEXNOW_EXTENDED_CHANGES_ENABLED=true`를 추가했다. 기존 `SITE_INDEXABLE`, `INDEXNOW_ENABLED`, `INDEXNOW_OUTBOX_ENABLED`도 모두 켜져야 동작한다. 프리뷰에는 예약과 발송을 허용하지 않는다. 확장 옵션을 끄면 남은 확장 작업도 전송을 보류한다.
+- 릴리스 검증은 확장 설정과 매니페스트의 `features.indexNow.extendedChanges`가 일치하는지 확인한다. 이전 배포본처럼 양쪽에 모두 설정이 없으면 미활성 상태로 검증할 수 있다. 배포 후 실제 동작과 자연 접수는 [WBS #321](https://github.com/toilet-project/toilet-web/issues/321)에서 확인한다.
 - 한국어 홈과 정책 3개, 6개 언어의 전국·시도 페이지 등 총 106개 경로의 공개 본문 입력을 비교한다. 문구나 지역 자료를 바꾸면 `node scripts/indexnow-content.mjs`로 기준 파일을 다시 만들고 `node scripts/indexnow-content.mjs --check`로 검증한다. 새 본문 구성을 추가하면 생성기의 비교 항목도 갱신한다. 배포 ID, 메타데이터만의 수정, 개인화 정보, 캐시 갱신은 변경 근거에서 제외한다.
 - R2의 `indexnow/changes/v1/`에 공개 페이지 경로별 해시와 대기 지역 코드만 저장한다. 비교할 이전 자료가 없으면 첫 관측값만 저장한다. 시군구는 기존 캐시가 없어도 저장한 해시가 있으면 비교한다. 비공개·삭제 시설의 과거 주소를 추정하지 않는다.
 - 4개 초과 지역 변경은 대상 코드를 합치고 범위가 불명확하면 전국을 점검한다. 초기 기준 수집도 전국 256곳을 대상으로 한다. 기존 전송 후 시간이 남을 때 회당 최대 2곳씩 조회하므로 최소 128회가 필요하다. 실패한 지역은 뒤로 보내고 재시도한다. 추가 R2 읽기·쓰기와 원본 조회 비용이 발생할 수 있다.

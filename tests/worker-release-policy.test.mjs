@@ -105,7 +105,7 @@ test('durable IndexNow requires a paired reviewed schedule and is forbidden in p
     triggers:{crons:[INDEXNOW_APPROVED_SCHEDULE]}}
   validateWorkerConfig(configured,'production-candidate')
   assert.deepEqual(indexNowReleaseFeature(configured,'production-candidate'),
-    {enabled:true,durable:true,cron:INDEXNOW_APPROVED_SCHEDULE})
+    {enabled:true,durable:true,cron:INDEXNOW_APPROVED_SCHEDULE,extendedChanges:true})
   for (const triggers of [undefined,{crons:[]},{crons:['* * * * *']},
     {crons:[INDEXNOW_APPROVED_SCHEDULE,INDEXNOW_APPROVED_SCHEDULE]},{crons:INDEXNOW_APPROVED_SCHEDULE},{other:[]}])
     assert.throws(()=>validateWorkerConfig({...configured,triggers},'production-candidate'))
@@ -114,6 +114,25 @@ test('durable IndexNow requires a paired reviewed schedule and is forbidden in p
   assert.throws(()=>validateWorkerConfig({...preview,vars:{...preview.vars,INDEXNOW_ENABLED:'true'}},'preview'))
   assert.throws(()=>validateWorkerConfig({...production,vars:{...production.vars,INDEXNOW_OUTBOX_ENABLED:'false'},triggers:configured.triggers},'production-candidate'))
   assert.throws(()=>validateWorkerConfig({...production,vars:{...production.vars,INDEXNOW_OUTBOX_ENABLED:undefined}},'production-candidate'))
+})
+
+test('extended comparisons are production-only and cannot silently change across releases',()=>{
+  const target = 'production-candidate', digest = 'c'.repeat(64)
+  const withFlag = (config, value) => ({...config, vars:{...config.vars,INDEXNOW_EXTENDED_CHANGES_ENABLED:value}})
+  const legacy = structuredClone(production)
+  delete legacy.vars.INDEXNOW_EXTENDED_CHANGES_ENABLED
+  const previous = {enabled:true,durable:true,cron:INDEXNOW_APPROVED_SCHEDULE}
+  const manifest = {features:{indexNow:previous},runtime:{indexNowDispatchSha256:digest}}
+  validateIndexNowRelease(manifest,legacy,target,digest)
+  assert.equal(production.vars.INDEXNOW_EXTENDED_CHANGES_ENABLED,'true')
+  assert.throws(()=>validateIndexNowRelease(manifest,production,target,digest),/artifact\/config mismatch/)
+  const disabled = withFlag(production,'false')
+  assert.deepEqual(indexNowReleaseFeature(disabled,target),{...previous,extendedChanges:false})
+  assert.throws(()=>validateWorkerConfig(withFlag(preview,'true'),'preview'),/restricted to production/)
+  assert.throws(()=>validateWorkerConfig({...production,vars:{...production.vars,INDEXNOW_OUTBOX_ENABLED:'false'},
+    triggers:undefined},target),/requires durable/)
+  for (const invalid of [true, false, 1, 'yes', '', null])
+    assert.throws(()=>validateWorkerConfig(withFlag(production,invalid),target),/Invalid extended/)
 })
 
 test('global IndexNow pause is allowed without disabling cache services',()=>{
