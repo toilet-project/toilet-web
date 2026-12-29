@@ -27,6 +27,7 @@ let mapName = '지역 지도 검증 화장실'
 let mapLatitude = 36.85
 let mapLongitude = 127.15
 let mapUnavailable = false
+let mapTruncated = false
 const fixture = { id: 900001, name: '검증용 화장실', toiletType: '공중화장실', latitude: 36.85, longitude: 127.15,
   roadAddress: '충청남도 천안시 서북구 검증로 1', jibunAddress: '', openTime: '상시', openTimeDetail: '',
   region: { sidoName: '충청남도', sidoCode: '44', sigunguName: '천안시 서북구', sigunguCode: '44133', cityName: '천안시', districtName: '서북구' },
@@ -40,6 +41,9 @@ const api = createServer((req,res) => {
   res.setHeader('Content-Type','application/json')
   if (req.url?.startsWith('/api/v1/toilets?')) {
     if (mapUnavailable) { res.statusCode = 503; return res.end('{}') }
+    if (mapTruncated) return res.end(JSON.stringify({
+      meta: { map_level: 8, display_type: 'MARKER', total_count: 1, result_count: 1 }, toilets: [],
+    }))
     const marker = { id: fixture.id, name: mapName, latitude: mapLatitude, longitude: mapLongitude }
     return res.end(JSON.stringify({ meta: { map_level: 8, display_type: 'MARKER', total_count: 1, result_count: 1 }, toilets: [marker], clusters: [] }))
   }
@@ -361,6 +365,12 @@ try {
   assert.match(failedMarkers.headers.get('cache-control'),/no-store/)
   await failedMarkers.text()
   mapUnavailable=false
+  mapTruncated=true
+  const truncatedMarkers=await fetch(`${origin}/api/public/region-markers/11110?locale=ko`)
+  assert.equal(truncatedMarkers.status,503,'a truncated HTTP 200 must fail without caching the origin payload')
+  assert.match(truncatedMarkers.headers.get('cache-control'),/no-store/)
+  await truncatedMarkers.text()
+  mapTruncated=false
   const recoveredDistrict=await fetch(`${origin}${encodeURI('/regions/서울특별시-11/종로구-11110')}`)
   assert.equal(recoveredDistrict.status,200,'the region page must recover when the upstream map does')
   await recoveredDistrict.text()

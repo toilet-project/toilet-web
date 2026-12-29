@@ -1,9 +1,11 @@
 import 'server-only'
-import type { ToiletMapItemResponse, ToiletMapSearchResponse } from '../api/toilets'
+import { unstable_cache } from 'next/cache'
+import boundaries from '../../data/regions/boundary-assets.json' with { type: 'json' }
+import type { ToiletMapItemResponse } from '../api/toilets'
 import preciseSource from '../../data/regions/sgg-precise.json' with { type: 'json' }
 import { allDistricts, getDistrict, regionBounds, regionContains, type Region, type RegionGeometry } from '../lib/regions'
 import type { RegionBounds } from './cacheRevalidation'
-import { getRegionMarkerBucket, readRegionMarkersOrFallback, RegionMarkerOriginError, type RegionMarkerRead } from './regionMarkerCache'
+import { districtMarkerRows, getRegionMarkerBucket, readRegionMarkersOrFallback, RegionMarkerOriginError, type RegionMarkerRead } from './regionMarkerCache'
 
 const API_ORIGIN = process.env.TOILET_API_ORIGIN ?? 'https://api.geupddong.com'
 const preciseGeometry = new Map(preciseSource.features.map(feature => [feature.properties.sgg, feature.geometry]))
@@ -34,16 +36,7 @@ export function getPreciseDistrict(provinceCode: string, districtCode: string): 
 
 /** Keep only public marker fields in the deployment-independent district cache. */
 export function sanitizeDistrictMarkers(value: unknown, region: Region): ToiletMapItemResponse[] {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid region toilet response')
-  const response = value as Partial<ToiletMapSearchResponse>
-  const empty = response.toilets == null && response.meta?.total_count === 0 && response.meta?.result_count === 0
-  if (response.meta?.display_type !== 'MARKER' || (!Array.isArray(response.toilets) && !empty))
-    throw new Error('Invalid region toilet response')
-  return (empty ? [] : response.toilets as ToiletMapItemResponse[]).flatMap(raw => {
-    if (!raw || !Number.isSafeInteger(raw.id) || raw.id < 1 || typeof raw.name !== 'string'
-      || !Number.isFinite(raw.latitude) || !Number.isFinite(raw.longitude))
-      throw new Error('Invalid region toilet marker')
-    if (!regionContains(region, raw.longitude, raw.latitude)) return []
+  return districtMarkerRows(value, region).map(raw => {
     const translations: NonNullable<ToiletMapItemResponse['translations']> = {}
     if (raw.translations && typeof raw.translations === 'object' && !Array.isArray(raw.translations)) {
       for (const [locale, text] of Object.entries(raw.translations)) {
@@ -58,12 +51,12 @@ export function sanitizeDistrictMarkers(value: unknown, region: Region): ToiletM
         if (/^[a-z]{2,3}(?:-[a-zA-Z]{2})?$/.test(locale) && typeof name === 'string' && name.trim())
           groupNames[locale] = name.trim()
     }
-    return [{ id: raw.id, name: raw.name, latitude: raw.latitude, longitude: raw.longitude,
+    return { id: raw.id, name: raw.name, latitude: raw.latitude, longitude: raw.longitude,
       toiletType: typeof raw.toiletType === 'string' ? raw.toiletType : undefined,
       displayGroupId: Number.isSafeInteger(raw.displayGroupId) ? raw.displayGroupId : null,
       displayGroupName: typeof raw.displayGroupName === 'string' ? raw.displayGroupName : null,
       translations: Object.keys(translations).length ? translations : undefined,
-      displayGroupTranslations: Object.keys(groupNames).length ? groupNames : undefined }]
+      displayGroupTranslations: Object.keys(groupNames).length ? groupNames : undefined }
   })
 }
 
@@ -71,19 +64,19 @@ export function sanitizeDistrictMarkers(value: unknown, region: Region): ToiletM
 export async function getDistrictToiletsWithSource(provinceCode: string, districtCode: string): Promise<RegionMarkerRead> {
   const region = getPreciseDistrict(provinceCode, districtCode)
   if (!region) return { toilets: [], source: 'hit' }
-  const query = districtQuery(region)
-  const fetchOrigin = async () => {
+  // A malformed HTTP 200 must not enter the 30-day Next cache ahead of validation.
+  // Keep ISR and the signed invalidation tags on the checked, clipped result.
+  const url = `${API_ORIGIN}/api/v1/toilets?${districtQuery(region)}`
+  const boundary = boundaries[districtCode as keyof typeof boundaries]
+  const fetchOrigin = unstable_cache(async () => {
     try {
-      const response = await fetch(`${API_ORIGIN}/api/v1/toilets?${query}`, {
-        // District pages are ISR routes. A no-store fetch makes a cold R2 read
-        // fail during production rendering; signed changes revalidate this tag.
-        next: { revalidate: 2_592_000, tags: ['region-markers', `region-markers:${districtCode}`] },
-        signal: AbortSignal.timeout(20000),
-      })
+      const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20_000) })
       if (!response.ok) throw new Error(`Region toilets: HTTP ${response.status}`)
       return sanitizeDistrictMarkers(await response.json(), region)
     } catch (error) { throw new RegionMarkerOriginError('Region origin unavailable', { cause: error }) }
-  }
+  }, ['district-markers-v1', url, districtCode, boundary.href], {
+    revalidate: 2_592_000, tags: ['region-markers', `region-markers:${districtCode}`],
+  })
   let bucket = null
   if (process.env.REGION_MARKER_CACHE_ENABLED === 'true') {
     try { bucket = await getRegionMarkerBucket() }

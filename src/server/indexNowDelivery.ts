@@ -163,7 +163,7 @@ export function createIndexNowDelivery(bucket: IndexNowOutboxBucket, now: () => 
         || compactLimit < 0 || compactLimit > 10) throw new Error('Invalid IndexNow intent limits')
       const page = await bucket.list({ prefix: PREFIX, limit, cursor: options.cursor, include: ['customMetadata'] })
       let completed = 0, deferred = 0, blocked = 0, compacted = 0, attempted = 0, cursor = 0
-      let compactionsStarted = 0, observedBlocked = 0, staleStaged = 0
+      let compactionsStarted = 0, observedBlocked = 0, staleStaged = 0, queued = 0
       const objects = page.objects.slice(0, limit)
       await Promise.all(Array.from({ length: Math.min(4, objects.length) }, async () => {
         while (cursor < objects.length && (!options.proceed || options.proceed())) {
@@ -205,7 +205,8 @@ export function createIndexNowDelivery(bucket: IndexNowOutboxBucket, now: () => 
             lease = await put(key, value, lease.etag)
             if (!lease) return
           }
-          await queue.enqueue('intent:' + key.slice(PREFIX.length), value.paths)
+          const job = await queue.enqueue('intent:' + key.slice(PREFIX.length), value.paths)
+          if (job.queued) queued++
           if (await put(key, { ...value, state: 'done', leaseUntil: 0, settledAt: now(), updatedAt: now() }, lease.etag)) completed++
         } catch (error) {
           if (!lease) return
@@ -221,8 +222,9 @@ export function createIndexNowDelivery(bucket: IndexNowOutboxBucket, now: () => 
           }
         }
       }
-      return { completed, deferred, blocked, compacted, attempted, observedBlocked, staleStaged, scanned: cursor,
-        cursor: page.truncated ? page.cursor : undefined }
+      return { completed, deferred, blocked, compacted, attempted, observedBlocked, staleStaged, queued, scanned: cursor,
+        // A page cursor would skip unvisited items if the phase ran out of time.
+        cursor: cursor < objects.length ? options.cursor : page.truncated ? page.cursor : undefined }
     },
   }
 }

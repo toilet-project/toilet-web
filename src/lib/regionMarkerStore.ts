@@ -28,6 +28,17 @@ function validGlobal(value: unknown): GlobalRecord | null {
   const record = value as GlobalRecord
   return record.schema === SCHEMA && Number.isSafeInteger(record.revision) && record.revision >= 0 ? record : null
 }
+export function validRegionMarkerList(value: unknown): value is ToiletMapItemResponse[] {
+  if (!Array.isArray(value)) return false
+  const seen = new Set<number>()
+  for (const item of value) {
+    if (!item || !Number.isSafeInteger(item.id) || item.id < 1 || seen.has(item.id)
+      || typeof item.name !== 'string' || !item.name.trim()
+      || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return false
+    seen.add(item.id)
+  }
+  return true
+}
 function validDistrict(value: unknown, code: string): DistrictRecord | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const record = value as DistrictRecord
@@ -36,9 +47,7 @@ function validDistrict(value: unknown, code: string): DistrictRecord | null {
     || !Number.isSafeInteger(record.globalRevision) || record.globalRevision < 0
     || !Number.isSafeInteger(record.storedAt) || record.storedAt < 0
     || !['data', 'loading', 'invalidated'].includes(record.state)) return null
-  if (record.data !== undefined && (!Array.isArray(record.data)
-    || record.data.some(item => !item || !Number.isSafeInteger(item.id) || item.id < 1
-      || typeof item.name !== 'string' || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)))) return null
+  if (record.data !== undefined && !validRegionMarkerList(record.data)) return null
   if (record.state === 'data' && !record.data) return null
   if (record.state === 'loading' && (!Number.isSafeInteger(record.leaseUntil) || record.leaseUntil! < 0)) return null
   return record
