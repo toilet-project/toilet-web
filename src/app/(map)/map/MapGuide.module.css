@@ -40,6 +40,7 @@
   background: #fff;
   box-shadow: 0 6px 24px rgb(24 51 36 / 16%);
   word-break: keep-all;
+  overflow-wrap: anywhere;
   line-height: 1.6;
 }
 

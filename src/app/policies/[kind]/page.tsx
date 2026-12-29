@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { PolicyPage } from '../../../components/PolicyPage'
 import { socialMetadata } from '../../../i18n/pageSeo'
+import { publicPageSignals } from '../../../i18n/publicPageSeo'
 
 const titles = { terms: '서비스 이용약관', privacy: '개인정보 처리방침', location: '위치정보 이용 안내', all: '이용약관 및 서비스 정책' }
 const descriptions = {
@@ -22,8 +23,8 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { kind } = await params
   if (!isKind(kind)) notFound()
-  const title = `${titles[kind]} | 급똥`, description = descriptions[kind], path = `/policies/${kind}`
-  return { title: { absolute: title }, description, alternates: { canonical: path }, ...socialMetadata(title, description, path, 'ko') }
+  const title = `${titles[kind]} | 급똥`, description = descriptions[kind], path = `/policies/${kind}` as const
+  return { title: { absolute: title }, description, ...publicPageSignals(path, 'ko'), ...socialMetadata(title, description, path, 'ko') }
 }
 
 export default async function Page({ params }: Props) {

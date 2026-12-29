@@ -162,10 +162,10 @@ test('translation tracks reviewed Korean source, clause structure and policy pub
   assert.match(en, /Google Analytics cookies are not used/)
 })
 
-test('English policies are preview gated; disclosure fails closed on missing fragments', () => {
+test('English policies require the localized UI and public SEO gate; disclosure fails closed on missing fragments', () => {
   const route = read('src/app/en/policies/[kind]/page.tsx'), disclosure = read('src/components/PolicyDisclosure.tsx')
   assert.match(route, /!ENGLISH_UI_ENABLED \|\| !isKind\(kind\)/)
-  assert.match(route, /index: false, follow: false/)
+  assert.match(route, /publicPageSignals\(`\/policies\/\$\{kind\}`, 'en'\)/)
   assert.match(disclosure, /credentials: 'omit', mode: 'same-origin'/)
   assert.match(disclosure, /url.hash \? \(fragment && article\?\.contains\(fragment\) \? fragment : null\)/)
   assert.match(disclosure, /loaded\?\.path === displayPath/)

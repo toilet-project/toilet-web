@@ -9,7 +9,7 @@ import { join, dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { indexNowReleaseFeature } from '../scripts/worker-release-policy.mjs'
 import { verifyVersionAsset } from '../scripts/worker-version-asset.mjs'
-import { verifyMapDocument, writeMapDocument } from '../scripts/worker-map-document.mjs'
+import { verifyHomeDocuments, verifyMapDocument, writeHomeDocuments, writeMapDocument } from '../scripts/worker-map-document.mjs'
 import { GET } from '../src/app/version.json/route.ts'
 
 const execute = promisify(execFile), digest = value => createHash('sha256').update(value).digest('hex')
@@ -25,7 +25,7 @@ async function homeFixtures(cache, version, indexable) {
   const expected = {}
   for (const locale of ['ko', 'en', 'ja', 'zh-CN', 'zh-TW', 'zh-HK']) {
     const name = locale === 'ko' ? 'index' : locale.toLowerCase()
-    const robots = indexable && locale === 'ko' ? 'index, follow' : 'noindex, nofollow'
+    const robots = indexable ? 'index, follow' : 'noindex, nofollow'
     const canonical = 'https://geupddong.com' + (locale === 'ko' ? '' : '/' + name)
     const html = '<!DOCTYPE html><html data-dpl-id="' + version + '" lang="' + locale + '"><head>' +
       '<meta name="robots" content="' + robots + '"/><link rel="canonical" href="' + canonical + '"/></head>' +
@@ -38,6 +38,46 @@ async function homeFixtures(cache, version, indexable) {
   }
   return expected
 }
+
+test('all six homes follow the release policy while disabled routes and indexable text assets fail verification', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'home-indexing-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const appVersion = 'test-home'
+  const assets = join(root, '.open-next/assets')
+  const cache = join(root, '.open-next/cache', appVersion)
+  await mkdir(assets, { recursive: true })
+  await mkdir(cache, { recursive: true })
+  const headers = join(assets, '_headers')
+  await writeFile(headers, assetHeaders)
+  for (const indexable of [true, false]) {
+    const manifest = { appVersion, indexable }
+    const homes = await homeFixtures(cache, appVersion, indexable)
+    await writeHomeDocuments(root, manifest)
+    await verifyHomeDocuments(root, manifest)
+    const opposite = indexable ? 'noindex, nofollow' : 'index, follow'
+    for (const [file, html] of Object.entries(homes)) {
+      const path = join(cache, file.replace('.txt', '.cache'))
+      const entry = JSON.parse(await readFile(path, 'utf8'))
+      const wrong = html.replace(/name="robots" content="[^"]+"/, 'name="robots" content="' + opposite + '"')
+      await writeFile(path, JSON.stringify({ ...entry, html: wrong }))
+      await assert.rejects(writeHomeDocuments(root, manifest), /Invalid static home document/, file)
+      await writeFile(path, JSON.stringify(entry))
+    }
+    const path = join(cache, 'en.cache')
+    const entry = JSON.parse(await readFile(path, 'utf8'))
+    for (const bad of [
+      { ...entry, meta: { ...entry.meta, status: 404 } },
+      { ...entry, html: entry.html.replace('</head>', '<meta name="robots" content="' + opposite + '"/></head>') },
+      { ...entry, html: entry.html.replace('</head>', '<link rel="canonical" href="https://geupddong.com"/></head>') },
+    ]) {
+      await writeFile(path, JSON.stringify(bad))
+      await assert.rejects(verifyHomeDocuments(root, manifest), /Invalid static home document for \/en/)
+    }
+    await writeFile(path, JSON.stringify(entry))
+  }
+  await writeFile(headers, assetHeaders.replaceAll('X-Robots-Tag: noindex, nofollow', 'X-Robots-Tag: index, follow'))
+  await assert.rejects(verifyHomeDocuments(root, { appVersion, indexable: false }), /Invalid home document headers/)
+})
 
 test('only direct map HTML hints at the current, unambiguous App import without executing or duplicating assets', async t => {
   const root = await mkdtemp(join(tmpdir(), 'map-preload-'))

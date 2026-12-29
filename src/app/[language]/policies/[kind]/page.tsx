@@ -6,6 +6,7 @@ import { asianLocaleForSegment } from '../../../../i18n/asianRoutes'
 import { pick, policyTitles, type AsianPolicyKind } from '../../../../i18n/asianPolicyData'
 import { ENGLISH_UI_ENABLED } from '../../../../i18n/feature'
 import { socialMetadata } from '../../../../i18n/pageSeo'
+import { publicPageSignals } from '../../../../i18n/publicPageSeo'
 
 type Props = { params: Promise<{ language: string; kind: string }> }
 const segments = ['ja', 'zh-cn', 'zh-tw', 'zh-hk'] as const
@@ -19,8 +20,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     : locale === 'zh-CN' ? '韩国公共卫生间地图 Geupddong 的中文政策阅读译文。'
       : '韓國公眾廁所地圖 Geupddong 的中文政策閱讀譯文。'
   const description = `${pick(policyTitles[kind], locale)} — ${summary}`
-  return { title: { absolute: title }, description, alternates: { canonical: `/${language}/policies/${kind}` },
-    robots: { index: false, follow: false }, ...socialMetadata(title, description, `/${language}/policies/${kind}`, locale) }
+  return { title: { absolute: title }, description, ...publicPageSignals(`/policies/${kind}`, locale),
+    ...socialMetadata(title, description, `/${language}/policies/${kind}`, locale) }
 }
 export default async function Page({ params }: Props) {
   const { language, kind } = await params, locale = asianLocaleForSegment(language)

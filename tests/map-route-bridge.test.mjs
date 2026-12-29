@@ -20,6 +20,8 @@ const hooks = registerHooks({
     }
   },
   load(url, context, next) {
+    if (url.endsWith('/MapGuide.module.css')) return { format: 'module', shortCircuit: true,
+      source: 'export default { guide: "guide", panel: "panel" }' }
     if (url.endsWith('.tsx')) return {
       format: 'module',
       source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
@@ -31,7 +33,10 @@ const hooks = registerHooks({
   },
 })
 const { MapRouteBridge } = await import('../src/components/MapRouteBridge.tsx')
-const { mapMetadata, mapStructuredData } = await import('../src/i18n/mapPageSeo.ts')
+const { MapDocument } = await import('../src/app/(map)/map/MapDocument.tsx')
+const { mapMetadata } = await import('../src/i18n/mapPageSeo.ts')
+const { homeMetadata, homeStructuredData } = await import('../src/i18n/pageSeo.ts')
+const { mapFilterCopy } = await import('../src/i18n/mapFilterCopy.ts')
 const { ToiletRouteBridge } = await import('../src/components/ToiletRouteBridge.tsx')
 const { MapRouteContext } = await import('../src/components/mapRouteContext.ts')
 const { LocaleContext } = await import('../src/i18n/context.ts')
@@ -40,14 +45,14 @@ const { localizedPublicPath } = await import('../src/i18n/routes.ts')
 const { message } = await import('../src/i18n/messages.ts')
 hooks.deregister()
 
-function render(locale, mounted) {
+function render(locale, mounted, Component = MapRouteBridge) {
   return renderToStaticMarkup(React.createElement(LocaleContext.Provider, { value: locale },
     React.createElement(MapRouteContext.Provider, {
       value: { mounted, register: () => assert.fail('SSR cannot start map registration or requests') },
-    }, React.createElement(MapRouteBridge, { locale }))))
+    }, React.createElement(Component, { locale }))))
 }
 
-test('only the production Korean map is indexable and all locales use their own canonical URL', t => {
+test('only enabled production maps are indexable and all locales use their own canonical URL', t => {
   const previous = process.env.SITE_INDEXABLE
   t.after(() => {
     if (previous === undefined) delete process.env.SITE_INDEXABLE
@@ -58,9 +63,11 @@ test('only the production Korean map is indexable and all locales use their own 
     else process.env.SITE_INDEXABLE = site
     for (const locale of SUPPORTED_LOCALES) {
       const meta = mapMetadata(locale)
-      const allowed = site === 'true' && locale === 'ko'
+      const allowed = site === 'true' && (locale === 'ko' || process.env.NEXT_PUBLIC_ENGLISH_UI_ENABLED === 'true')
       assert.deepEqual(meta.robots, { index: allowed, follow: allowed })
-      assert.ok(meta.title.absolute.startsWith(message(locale, 'map.title')))
+      assert.notEqual(meta.title.absolute, homeMetadata(locale).title.absolute)
+      assert.notEqual(meta.description, homeMetadata(locale).description)
+      assert.match(meta.description, /24/)
       assert.equal(meta.alternates.canonical, localizedPublicPath('/map', locale))
       assert.equal(meta.openGraph.url, meta.alternates.canonical)
       assert.equal(meta.openGraph.title, meta.title.absolute)
@@ -70,25 +77,39 @@ test('only the production Korean map is indexable and all locales use their own 
   }
 })
 
-test('Korean map structured data describes the same page, application and breadcrumb as the metadata', () => {
-  const metadata = mapMetadata('ko')
-  const canonical = 'https://geupddong.com/map'
-  const graph = mapStructuredData()['@graph']
+for (const locale of SUPPORTED_LOCALES) test(`map guide, structured data and metadata agree on the ${locale} route`, () => {
+  const metadata = mapMetadata(locale)
+  const canonical = 'https://geupddong.com' + localizedPublicPath('/map', locale)
+  const website = homeStructuredData(locale)['@graph'].find(node => node['@type'] === 'WebSite')
+  const html = render(locale, false, MapDocument)
+  const guide = html.match(/<details[^>]*>([\s\S]*?)<\/details>/)?.[1]
+  assert.ok(guide)
+  for (const path of ['/', '/regions']) assert.ok(guide.includes(`href="${localizedPublicPath(path, locale)}"`))
+  for (const label of [message(locale, 'map.currentLocation'), mapFilterCopy[locale].hours, mapFilterCopy[locale].diaper]) {
+    assert.ok(guide.includes(`<strong>${label}</strong>`))
+  }
+  if (locale !== 'ko') assert.doesNotMatch(guide, /[가-힣]/)
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph']
   const page = graph.find(node => node['@type'] === 'WebPage')
   const app = graph.find(node => node['@type'] === 'WebApplication')
   const breadcrumb = graph.find(node => node['@type'] === 'BreadcrumbList')
   assert.equal(page.url, canonical)
   assert.equal(page.name, metadata.title.absolute)
-  assert.ok([...metadata.description].length <= 80)
-  assert.match(metadata.description, /주소나 장소명.*24시간 개방.*기저귀 교환대/)
-  assert.match(metadata.description, /위치를 공유하지 않아도/)
+  if (locale === 'ko') {
+    assert.ok([...metadata.description].length <= 80)
+    assert.match(metadata.description, /주소나 장소명.*24시간 개방.*기저귀 교환대/)
+    assert.match(metadata.description, /위치를 공유하지 않아도/)
+  }
+  assert.equal(page.inLanguage, locale)
+  assert.equal(app.inLanguage, locale)
+  assert.equal(page.isPartOf['@id'], website['@id'])
   assert.equal(page.description, metadata.description)
   assert.equal(app.description, metadata.description)
   assert.equal(page.mainEntity['@id'], app['@id'])
   assert.equal(app.url, canonical)
   assert.equal(page.breadcrumb['@id'], breadcrumb['@id'])
-  assert.deepEqual(breadcrumb.itemListElement.map(item => [item.position, item.item]), [
-    [1, 'https://geupddong.com/'], [2, canonical],
+  assert.deepEqual(breadcrumb.itemListElement.map(item => [item.position, item.item, item.name]), [
+    [1, website.url, website.name], [2, canonical, message(locale, 'map.title')],
   ])
 })
 
