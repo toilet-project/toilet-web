@@ -8,6 +8,7 @@ import { groupToiletsByCoordinate } from '../../lib/toiletGrouping'
 import type { MapOverlay } from '../../lib/mapProvider'
 import { loadedNaverMapLanguage, naverMapLanguageForLocale, naverMapLanguageNeedsReload } from '../../lib/mapProviderSelection'
 import { regionBounds, regionName, polygonParts, type Region } from '../../lib/regions'
+import { createToiletMarkerPin } from '../../lib/mapImages'
 import { clusterRegionPoints } from '../../lib/regionMapClusters'
 import { regionText } from './regionText'
 import { DistrictToiletSelection } from './DistrictToiletSelection'
@@ -99,17 +100,7 @@ export function DistrictNaverMap({ district, toilets, locale, loading, onFailure
           const name = point.displayGroupName || point.name || point.toilets?.[0]?.name || t.toilets
           content.title = name
           content.setAttribute('aria-label', `${name} ${point.count > 1 ? `(${point.count})` : ''}`)
-          const pin = document.createElement('span')
-          pin.className = 'toilet-marker-pin'
-          pin.setAttribute('aria-hidden', 'true')
-          const logo = document.createElement('img')
-          logo.className = 'toilet-marker-logo'
-          logo.src = '/toilet-marker-logo.svg'
-          logo.alt = ''
-          logo.setAttribute('aria-hidden', 'true')
-          logo.width = 24
-          logo.height = 24
-          pin.append(logo)
+          const pin = createToiletMarkerPin()
           const label = document.createElement('span')
           label.className = 'toilet-marker-name'
           label.textContent = name

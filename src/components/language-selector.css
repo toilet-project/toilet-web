@@ -5,7 +5,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .language-selector-trigger:hover, .language-selector-trigger[aria-expanded="true"] { background: #f2f8f4; border-color: #b5d5c1; }
-.language-selector-flag { display: block; flex-shrink: 0; object-fit: cover; border-radius: 3px; box-shadow: 0 0 0 1px #203b3020; }
+.language-selector-flag { display: block; flex-shrink: 0; width: 26px; height: 18px; background: center / cover no-repeat; border-radius: 3px; box-shadow: 0 0 0 1px #203b3020; }
 .language-selector-menu {
   position: absolute; z-index: 70; inset-block-start: calc(100% + 8px); inset-inline-end: 0;
   width: min(250px, calc(100vw - 24px)); padding: 5px; border: 1px solid #dfebe4; border-radius: 15px; background: #fff;
