@@ -70,6 +70,27 @@ test('streamed district links remain in the first HTML and expand only on map fa
   }
 })
 
+test('a delayed native directory is reachable without running the stream insertion script', async () => {
+  const { promise, resolve } = Promise.withResolvers()
+  const entries = regionDirectoryEntries([marker], 'ko', district.code)
+  const stream = await renderToReadableStream(React.createElement('html', null, React.createElement('body', null,
+    React.createElement('main', null, React.createElement(React.Suspense, { fallback: null },
+      React.createElement(DistrictDirectory, {
+        locale: 'ko', districtCode: district.code, directory: promise, markers: null, mapFailed: false,
+      }))))))
+  const reader = stream.pipeThrough(new TextDecoderStream()).getReader()
+  const first = await reader.read()
+  resolve(entries)
+  assert.match(first.value, /<main>/)
+  assert.ok(!first.value.includes(entries[0].href))
+  let tail = ''
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) tail += chunk.value
+  assert.match(tail, /<div hidden[^>]*><details class="region-facility-directory">[\s\S]*?<\/details><\/div>/)
+  assert.ok(tail.includes(`href="${entries[0].href}"`))
+  const css = readFileSync(new URL('../src/components/regions/regions.css', import.meta.url), 'utf8')
+  assert.match(css, /@media \(scripting: none\)\s*\{\s*body > div\[hidden\]:has\(> details\.region-facility-directory:only-child\)\s*\{\s*display: block;/)
+})
+
 test('marker fallback keeps the translated label separate from the permanent link', async () => {
   for (const directory of [undefined, Promise.resolve(null)]) {
     const result = await html(React.createElement(DistrictDirectory, {

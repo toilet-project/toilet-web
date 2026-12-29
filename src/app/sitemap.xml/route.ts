@@ -11,6 +11,8 @@ export async function GET() {
     const foreignLocales = ENGLISH_UI_ENABLED ? SUPPORTED_LOCALES.filter(locale => locale !== 'ko') : []
     const [korean, ...localized] = await Promise.all([getSitemapIds(),
       ...foreignLocales.map(locale => getLocalizedSitemapShards(locale))])
+    // Translations can be absent. An empty base catalog would erase every Korean facility from the index.
+    if (korean.length === 0) return sitemapUnavailable()
     const paths = ['/pages-sitemap.xml', ...korean.map(id => `/sitemap-toilets-${id}.xml`),
       ...foreignLocales.flatMap((locale, index) => localized[index].map(id =>
         `/sitemap-toilets-${id}-${locale.toLowerCase()}.xml`))]
