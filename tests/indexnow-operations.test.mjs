@@ -231,3 +231,88 @@ test('operator CLI requires explicit target and extra confirmation for productio
     })
   assert.equal(result.dryRun, true)
 })
+
+test('a waiting job is submitted before slow origins, which can still prepare the next batch', async () => {
+  const f = indexNowMemory(), delivery = createIndexNowDelivery(f.bucket, f.now)
+  await createIndexNowOutbox(f.bucket, f.now).enqueue('waiting', [path])
+  await delivery.release(await delivery.prepare([event], [], before))
+  const order = []
+  const result = await dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, check,
+    resolve: async () => { order.push('resolve'); f.advance(22_209); return [path] },
+    send: async paths => { order.push('send'); return accepted(paths) } })
+  assert.deepEqual(order, ['send', 'resolve'])
+  assert.equal(result.received, 1); assert.equal(result.outboxScanned, 1)
+  assert.equal(result.completed, 1); assert.equal(result.yielded, true)
+  assert.equal(f.records('indexnow/outbox/').filter(job => job.state === 'pending').length, 1)
+})
+
+test('an early 429 cannot trigger more lookups or a second submission', async () => {
+  const f = indexNowMemory(), delivery = createIndexNowDelivery(f.bucket, f.now)
+  await createIndexNowOutbox(f.bucket, f.now).enqueue('waiting', [path])
+  await delivery.release(await delivery.prepare([event], [], before))
+  let calls = 0
+  const retryAt = f.now() + 1_200_000
+  const result = await dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, check,
+    resolve: never, send: async () => { calls++; throw new IndexNowSubmissionError('http', 429, retryAt) } })
+  assert.equal(calls, 1); assert.equal(result.intentScanned, 0); assert.equal(result.deferred, 1)
+  assert.equal(f.records('indexnow/outbox/')[0].dueAt, retryAt)
+  assert.equal(f.records('indexnow/intents/')[0].state, 'pending')
+})
+
+test('an unchanged intent does not cause a second empty outbox listing', async () => {
+  const f = indexNowMemory(), delivery = createIndexNowDelivery(f.bucket, f.now)
+  await delivery.release(await delivery.prepare([event], [], before))
+  const list = f.bucket.list
+  let listings = 0
+  f.bucket.list = async options => {
+    if (options.prefix.startsWith('indexnow/outbox/')) listings++
+    return list(options)
+  }
+  const result = await dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, check,
+    resolve: async () => [], send: never })
+  assert.equal(result.completed, 1); assert.equal(listings, 1)
+})
+
+test('the intent cutoff reserves the remaining time for an existing job on a later page', async () => {
+  const f = indexNowMemory(), queue = createIndexNowOutbox(f.bucket, f.now)
+  for (let i = 0; i < 11; i++) await queue.enqueue('job-' + i, [path])
+  await queue.drain(accepted, drainOptions)
+  const list = f.bucket.list
+  f.bucket.list = async options => {
+    if (options.prefix.startsWith('indexnow/intents/')) f.advance(10_000)
+    return list(options)
+  }
+  const delivery = createIndexNowDelivery(f.bucket, f.now)
+  await delivery.release(await delivery.prepare([event], [], before))
+  const result = await dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, check,
+    resolve: never, send: accepted })
+  assert.equal(result.outboxScanned, 11); assert.equal(result.received, 1)
+  assert.equal(result.intentScanned, 0); assert.equal(result.intentBudgetLimited, true)
+  assert.equal(result.yielded, false)
+  const { lastRun } = await op(f, { action: 'status' })
+  assert.equal(lastRun.intentBudgetLimited, true); assert.equal(lastRun.outboxBudgetLimited, false)
+})
+
+test('a slow final cooldown check leaves the HTTP timeout reserved and attempts unchanged', async () => {
+  const f = indexNowMemory()
+  await createIndexNowOutbox(f.bucket, f.now).enqueue('waiting', [path])
+  let calls = 0
+  const result = await dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now,
+    check: async () => { if (f.records('indexnow/outbox/')[0].state === 'leased') f.advance(15_000) },
+    resolve: never, send: async paths => { calls++; return accepted(paths) } })
+  assert.equal(result.outboxBudgetLimited, true); assert.equal(result.deferred, 1)
+  assert.equal(calls, 0); assert.equal(f.records('indexnow/outbox/')[0].attempts, 0)
+  assert.equal((await op(f, { action: 'status' })).lastRun.outboxBudgetLimited, true)
+})
+
+test('a budget stop in a partial page preserves its input cursor for both queues', async () => {
+  const f = indexNowMemory(), queue = createIndexNowOutbox(f.bucket, f.now)
+  for (let i = 0; i < 4; i++) await queue.enqueue('cursor-' + i, [path])
+  const delivery = createIndexNowDelivery(f.bucket, f.now)
+  await delivery.release(await delivery.prepare(Array.from({ length: 4 }, (_, i) => ({ ...event, revision: i + 1 })), [], before))
+  const options = { ...drainOptions, cursor: '1', limit: 2, proceed: () => false }
+  const intents = await delivery.resolvePending(never, options)
+  const outbox = await queue.drain(never, options)
+  assert.equal(intents.cursor, '1'); assert.equal(outbox.cursor, '1')
+  assert.equal(intents.scanned, 0); assert.equal(outbox.scanned, 0)
+})

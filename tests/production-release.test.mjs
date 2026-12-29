@@ -119,6 +119,8 @@ test('an older staged receipt cannot activate after a newer release has already 
 })
 test('registration is idempotent and cannot rewrite an activated identity/time',()=>{
   const staged=releaseRecord(manifest,receipt)
+  assert.equal(staged.cacheNamespace,manifest.appVersion)
+  assert.ok(!Object.hasOwn(staged,'appVersion'))
   const first=mergeReleaseRecord(registry,staged)
   assert.deepEqual(mergeReleaseRecord(first,staged),first)
   const completed=releaseRecord(manifest,receipt,{lifecycle:'deployed',deployedAt:activated.created_on})
@@ -129,9 +131,48 @@ test('registration is idempotent and cannot rewrite an activated identity/time',
 })
 test('registry growth beyond the GitHub variable limit refuses registration without dropping history',()=>{
   const original=structuredClone(registry)
-  original[0].auditNote='x'.repeat(48*1024)
+  original[0].auditNote='x'.repeat(48_000)
   assert.throws(()=>mergeReleaseRecord(original,releaseRecord(manifest,receipt)),/REGISTRY_SIZE_LIMIT/)
   assert.equal(original.length,2)
+})
+function registryBoundary(stagedHeadroom){
+  const f=fixture()
+  f.state.registry[0].auditNote='이력'
+  const staged=mergeReleaseRecord(f.state.registry,releaseRecord(manifest,receipt))
+  f.state.registry[0].auditNote+='x'.repeat(48_000-stagedHeadroom-Buffer.byteLength(JSON.stringify(staged)))
+  return f
+}
+test('pre-upload sizing preserves old fields and reserves enough space for the final lifecycle',()=>{
+  const small=registryBoundary(1),exact=registryBoundary(2)
+  assert.throws(()=>assertFreshStage(manifest,small.state.registry,initial),/REGISTRY_SIZE_LIMIT/)
+  assertFreshStage(manifest,exact.state.registry,initial)
+  const legacy=structuredClone(registry)
+  legacy[0].appVersion=legacy[0].cacheNamespace
+  assert.deepEqual(mergeReleaseRecord(legacy,releaseRecord(manifest,receipt)).slice(0,2),legacy)
+})
+test('plan and execution refuse a staged record that leaves less than two bytes for finalization',async()=>{
+  for(const execute of [false,true])for(const headroom of [0,1]){
+    const f=registryBoundary(headroom)
+    await assert.rejects(f.run({execute}),/REGISTRY_SIZE_LIMIT/)
+    assert.equal(f.state.writes.length,0)
+    assert.equal(f.state.activated,false)
+    assert.ok(!f.state.events.includes('dispatch'))
+  }
+})
+test('the final record may fill the local byte budget exactly',async()=>{
+  const f=registryBoundary(2)
+  assert.equal((await f.run()).status,'planned')
+  assert.equal((await f.run({execute:true})).status,'completed')
+  assert.equal(Buffer.byteLength(JSON.stringify(f.state.registry)),48_000)
+  assert.equal(f.state.registry.at(-1).deployedAt,activated.created_on)
+})
+test('registry growth after preregistration blocks activation before traffic moves',async()=>{
+  const f=registryBoundary(2),write=f.actions.replaceRegistry
+  f.actions.replaceRegistry=async(...args)=>{await write(...args);f.state.registry[0].auditNote+='x'}
+  await assert.rejects(f.run({execute:true}),/REGISTRY_SIZE_LIMIT/)
+  assert.equal(f.state.registry.at(-1).lifecycle,'staged')
+  assert.equal(f.state.activated,false)
+  assert.ok(!f.state.events.includes('dispatch'))
 })
 test('staging refuses an active/known namespace and stale CI artifacts before cache population',()=>{
   assertFreshStage(manifest,registry,initial)

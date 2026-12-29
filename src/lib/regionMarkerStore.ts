@@ -10,7 +10,7 @@ const RETRY_MS = 60_000
 
 type State = 'data' | 'loading' | 'invalidated'
 type DistrictRecord = { schema: number; districtCode: string; revision: number; globalRevision: number;
-  state: State; storedAt: number; leaseUntil?: number; data?: ToiletMapItemResponse[] }
+  state: State; storedAt: number; leaseUntil?: number; validatedCount?: number; data?: ToiletMapItemResponse[] }
 type GlobalRecord = { schema: number; revision: number }
 type Loaded<T> = { record: T | null; etag: string } | null
 
@@ -28,6 +28,17 @@ function validGlobal(value: unknown): GlobalRecord | null {
   const record = value as GlobalRecord
   return record.schema === SCHEMA && Number.isSafeInteger(record.revision) && record.revision >= 0 ? record : null
 }
+export function validRegionMarkerList(value: unknown): value is ToiletMapItemResponse[] {
+  if (!Array.isArray(value)) return false
+  const seen = new Set<number>()
+  for (const item of value) {
+    if (!item || !Number.isSafeInteger(item.id) || item.id < 1 || seen.has(item.id)
+      || typeof item.name !== 'string' || !item.name.trim()
+      || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return false
+    seen.add(item.id)
+  }
+  return true
+}
 function validDistrict(value: unknown, code: string): DistrictRecord | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const record = value as DistrictRecord
@@ -36,11 +47,14 @@ function validDistrict(value: unknown, code: string): DistrictRecord | null {
     || !Number.isSafeInteger(record.globalRevision) || record.globalRevision < 0
     || !Number.isSafeInteger(record.storedAt) || record.storedAt < 0
     || !['data', 'loading', 'invalidated'].includes(record.state)) return null
-  if (record.data !== undefined && (!Array.isArray(record.data)
-    || record.data.some(item => !item || !Number.isSafeInteger(item.id) || item.id < 1
-      || typeof item.name !== 'string' || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)))) return null
+  if (record.data !== undefined && !validRegionMarkerList(record.data)) return null
   if (record.state === 'data' && !record.data) return null
   if (record.state === 'loading' && (!Number.isSafeInteger(record.leaseUntil) || record.leaseUntil! < 0)) return null
+  // Older writers accepted truncated HTTP 200 responses. Keep the revision,
+  // ETag and any in-flight lease, but don't serve or snapshot an unchecked list.
+  if (record.data && record.validatedCount !== record.data.length) {
+    return { ...record, state: record.state === 'loading' ? 'loading' : 'invalidated', data: undefined }
+  }
   return record
 }
 async function load<T>(bucket: R2BucketLike, key: string, validate: (value: unknown) => T | null): Promise<Loaded<T>> {
@@ -87,13 +101,14 @@ export async function readThroughRegionMarkers(options: { bucket: R2BucketLike; 
     }
     const lease: DistrictRecord = { schema: SCHEMA, districtCode, revision: (record?.revision ?? 0) + 1,
       globalRevision, state: 'loading', storedAt: record?.storedAt ?? now(), leaseUntil: now() + LEASE_MS,
-      ...(staleAllowed ? { data: record.data } : {}) }
+      ...(staleAllowed ? { data: record.data, validatedCount: record.validatedCount } : {}) }
     const acquired = await put(bucket, regionMarkerObjectKey(districtCode), lease, current)
     if (!acquired) continue
     try {
       const data = await fetchOrigin()
+      if (!validRegionMarkerList(data)) throw new RegionMarkerOriginError('Invalid district markers')
       const fresh: DistrictRecord = { schema: SCHEMA, districtCode, revision: lease.revision,
-        globalRevision, state: 'data', storedAt: now(), data }
+        globalRevision, state: 'data', storedAt: now(), validatedCount: data.length, data }
       const written = await put(bucket, regionMarkerObjectKey(districtCode), fresh,
         { record: lease, etag: acquired.etag })
       if (written && ((await loadGlobal(bucket))?.record?.revision ?? 0) === globalRevision)

@@ -192,13 +192,14 @@ function cachedValue(record: SharedToiletRecord, now: number, timing: ReturnType
   return { hit: false as const }
 }
 
-export async function readThroughSharedToiletCache(options: { bucket: R2BucketLike; toiletId: number; fetchOrigin: () => Promise<ToiletDetailResponse | null>; now?: () => number }) {
+export async function readThroughSharedToiletCache(options: { bucket: R2BucketLike; toiletId: number;
+  fetchOrigin: () => Promise<ToiletDetailResponse | null>; readFallback?: () => Promise<ToiletDetailResponse | null>; now?: () => number }) {
   const now = options.now ?? Date.now
   const timing = cacheTiming()
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let current: Loaded
     try { current = await load(options.bucket, options.toiletId) }
-    catch { return options.fetchOrigin() }
+    catch { return (options.readFallback ?? options.fetchOrigin)() }
     if (current?.record) {
       const cached = cachedValue(current.record, now(), timing)
       if (cached.hit) return cached.value

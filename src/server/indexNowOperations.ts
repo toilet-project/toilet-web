@@ -41,8 +41,10 @@ export async function operateIndexNow(bucket: IndexNowOutboxBucket, input: unkno
       'intentScanned', 'outboxScanned', 'observedBlocked', 'staleStaged']
     const lastRun = value.lastRun ? Object.fromEntries(numeric.map(key => [key,
       Number.isSafeInteger(value.lastRun![key]) && Number(value.lastRun![key]) >= 0 ? value.lastRun![key] : null])) : null
+    const flag = (name: string) => typeof value.lastRun?.[name] === 'boolean' ? value.lastRun[name] : null
     return { state: value.leaseUntil > now() ? 'running' : 'idle', nextRunAt: value.nextRunAt, sampled: true,
       lastRun: lastRun ? { ...lastRun, yielded: value.lastRun?.yielded === true,
+        intentBudgetLimited: flag('intentBudgetLimited'), outboxBudgetLimited: flag('outboxBudgetLimited'),
         state: value.lastRun?.state === 'processed' ? 'processed' : 'failed' } : null }
   }
   async function inspect(key: string) {

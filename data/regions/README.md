@@ -23,14 +23,14 @@ small override file corrects client-side detail links where the simplified
 atlas polygon would classify a facility differently. Coordinates outside
 every current precise polygon are excluded and counted in `unassigned`.
 The snapshot timestamp appears on the UI. Regenerate all four snapshot
-files before each regional preview or release so counts, links and sitemap
-paths reflect the latest public data. District markers are read from the live
+files before each regional preview or release so counts and directory
+links reflect the latest public data. District markers are read from the live
 API and clipped to the same precise boundary.
 
-`toilet-district-codes.json` is the compact runtime projection used while
-building large multilingual sitemap shards. It avoids repeating polygon
-searches for thousands of entries and must stay in sync with
-`toilet-district.json`.
+`toilet-district-codes.json` is a compact snapshot projection of
+`toilet-district.json`. Facility sitemaps resolve current coordinates with
+the same boundary corrections as detail canonicals. An older snapshot
+assignment must not survive a move or missing coordinates.
 
 `names.json` holds code-keyed foreign-language district labels. They remain
 machine-translated until individually reviewed; missing translations fall

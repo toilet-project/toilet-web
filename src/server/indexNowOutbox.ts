@@ -132,7 +132,8 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
         const lease = await save(key, job, current.etag)
         if (lease) claimed.push({ key, job, etag: lease.etag })
       }
-      const cursor = page.truncated ? page.cursor : undefined
+      // Resume a partially read page instead of skipping its unclaimed tail.
+      const cursor = scanned < page.objects.length ? options.cursor : page.truncated ? page.cursor : undefined
       if (!claimed.length) return { received: 0, deferred: 0, blocked, cursor, scanned, compacted, attempted: 0, observedBlocked }
       // At most ten jobs of 100 paths each; duplicate URLs share one remote notification.
       const paths = [...new Set(claimed.flatMap(item => item.job.paths))]
@@ -140,6 +141,7 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
       try {
         if (options.proceed && !options.proceed()) throw new IndexNowBudgetError()
         await options.check()
+        if (options.proceed && !options.proceed()) throw new IndexNowBudgetError()
         receipt = await send(paths)
         if (![200, 202].includes(receipt.status ?? 0) || receipt.submitted !== paths.length)
           throw new Error('Invalid IndexNow receipt')
