@@ -20,7 +20,7 @@ const manifest = { target, sourceCommit: process.env.GITHUB_SHA || null,
   features: { memberGrowth, indexNow }, runtime: { indexNowDispatchSha256 },
   configFile: path, configSha256: createHash('sha256').update(raw).digest('hex'), deploymentApproved: false }
 await writeVersionAsset(process.cwd(), config, manifest, requiredServerFiles.config.env.NEXT_PUBLIC_APP_VERSION)
-await writeMapDocument(process.cwd(), manifest.appVersion)
+await writeMapDocument(process.cwd(), manifest)
 await writeHomeDocuments(process.cwd(), manifest)
 await writeFile('worker-release-manifest.json', JSON.stringify(manifest,null,2)+'\n')
 console.log(JSON.stringify(manifest))
