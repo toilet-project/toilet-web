@@ -165,12 +165,45 @@ try {
   assert.match(homeHtml, /<script type="application\/ld\+json">/)
   assert.ok((homeHtml.match(/<a [^>]*href="\/regions\/[^"]+"/g) ?? []).length >= 16)
   assert.doesNotMatch(homeHtml, /map-startup|dapi\.kakao\.com|oapi\.map\.naver\.com/)
-  const mapLocales = foreignUiEnabled ? SUPPORTED_LOCALES : ['ko']
-  for (const locale of mapLocales) {
+  const { parse } = await import('parse5')
+  const entryLocales = foreignUiEnabled ? SUPPORTED_LOCALES : ['ko']
+  const policyRoutes = ['/policies/terms', '/policies/privacy', '/policies/location']
+  const guideRoutes = [...policyRoutes, '/policies/all', '/growth/ranks', '/growth/levels']
+  const entryUrl = (route, locale) => new URL(localizedPublicPath(route, locale), 'https://geupddong.com').href
+  function checkEntry(response, document, route, locale) {
+    const label = localizedPublicPath(route, locale)
+    assert.equal(response.status, 200, label)
+    assert.equal(response.redirected, false, label)
+    assert.equal(/\b(?:noindex|none)\b/i.test(response.headers.get('x-robots-tag') ?? ''), !indexable, label)
+    const canonicals = [], alternates = [], robots = []
+    function inspect(node) {
+      const attr = name => node.attrs?.find(item => item.name === name)?.value
+      if (node.tagName === 'meta' && attr('name') === 'robots') robots.push(attr('content'))
+      if (node.tagName === 'link' && attr('rel') === 'canonical') canonicals.push(new URL(attr('href')).href)
+      if (node.tagName === 'link' && attr('rel') === 'alternate' && attr('hreflang')) {
+        alternates.push([attr('hreflang'), new URL(attr('href')).href])
+      }
+      for (const child of node.childNodes ?? []) inspect(child)
+    }
+    inspect(parse(document))
+    assert.deepEqual(robots, [indexable ? 'index, follow' : 'noindex, nofollow'], label)
+    assert.deepEqual(canonicals, [entryUrl(route, locale)], label)
+    if (indexable && foreignUiEnabled) {
+      assert.deepEqual(alternates.sort(), SUPPORTED_LOCALES.map(lang => [lang, entryUrl(route, lang)]).sort(), label)
+    }
+    if (!foreignUiEnabled) assert.ok(alternates.every(([lang]) => lang === 'ko'), label)
+  }
+  for (const locale of entryLocales) {
+    const localizedHome = locale === 'ko' ? home : await fetch(origin + localizedPublicPath('/', locale))
+    checkEntry(localizedHome, locale === 'ko' ? homeHtml : await localizedHome.text(), '/', locale)
+    await Promise.all(guideRoutes.map(async route => {
+      const response = await fetch(origin + localizedPublicPath(route, locale), { redirect: 'manual', signal: AbortSignal.timeout(30_000) })
+      checkEntry(response, await response.text(), route, locale)
+    }))
     const path = localizedPublicPath('/map', locale)
     const map = await fetch(origin + path)
-    assert.equal(map.status, 200, path)
     const mapHtml = await map.text()
+    checkEntry(map, mapHtml, '/map', locale)
     assert.equal(mapHtml.includes('https://dapi.kakao.com/v2/maps/sdk.js?'), locale === 'ko', path)
     assert.match(mapHtml, /class="app-shell has-mobile-navigation map-startup"/, 'first HTML contains the map frame before JavaScript')
     assert.match(mapHtml, /class="map-startup-status" role="status"/, 'SDK loading has a visible, accessible status')
@@ -178,26 +211,24 @@ try {
     assert.ok(firstTab.includes(`href="${localizedPublicPath('/', locale)}"`), path)
     assert.ok(firstTab.includes(`<span>${message(locale, 'nav.home')}</span>`), path)
     assert.doesNotMatch(firstTab, /aria-current/)
-    assert.ok(mapHtml.includes(`<title>${message(locale, 'map.title')} |`), path)
-    assert.ok(mapHtml.includes(`<link rel="canonical" href="https://geupddong.com${path}"`), path)
-    const mapRobots = indexable && locale === 'ko' ? 'index, follow' : 'noindex, nofollow'
-    assert.ok(mapHtml.includes(`<meta name="robots" content="${mapRobots}"`), path)
-    assert.equal(map.headers.get('x-robots-tag')?.includes('noindex') ?? false, !indexable, path)
     assert.doesNotMatch(mapHtml, /home-initial-content/)
-    if (locale === 'ko') {
-      const script = mapHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)
-      assert.ok(script, 'the Korean map includes structured data in the initial HTML')
-      const graph = JSON.parse(script[1])['@graph']
-      for (const type of ['WebPage', 'WebApplication', 'BreadcrumbList']) {
-        assert.ok(graph.some(node => node['@type'] === type), type)
-      }
-      assert.match(mapHtml, /지도 이용 안내/)
-    } else assert.doesNotMatch(mapHtml, /application\/ld\+json/)
+    const script = mapHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)
+    assert.ok(script, `${path} includes structured data in the initial HTML`)
+    const graph = JSON.parse(script[1])['@graph']
+    const webPage = graph.find(node => node['@type'] === 'WebPage')
+    const application = graph.find(node => node['@type'] === 'WebApplication')
+    const breadcrumbs = graph.find(node => node['@type'] === 'BreadcrumbList')
+    assert.ok(webPage && application && breadcrumbs, path)
+    for (const node of [webPage, application]) {
+      assert.equal(node.url, entryUrl('/map', locale), path)
+      assert.equal(node.inLanguage, locale, path)
+    }
+    assert.ok(mapHtml.includes(`<title>${webPage.name}</title>`), path)
+    assert.ok(webPage.name.endsWith(locale === 'ko' ? ' | 급똥' : ' | Geupddong'), path)
+    assert.deepEqual(breadcrumbs.itemListElement.map(item => item.item), [entryUrl('/', locale), entryUrl('/map', locale)], path)
+    if (locale === 'ko') assert.match(mapHtml, /지도 이용 안내/)
     const search = await fetch(origin + path + '?q=Seoul+Station')
-    assert.equal(search.status, 200, path)
-    const searchHtml = await search.text()
-    assert.ok(searchHtml.includes(`<link rel="canonical" href="https://geupddong.com${path}"`), path)
-    assert.ok(searchHtml.includes(`<meta name="robots" content="${mapRobots}"`), path)
+    checkEntry(search, await search.text(), '/map', locale)
   }
   const reviewPreview = await fetch(`${origin}/review-preview`)
   assert.equal(reviewPreview.status, indexable ? 404 : 200, 'review design preview must not be published on production')
@@ -258,9 +289,12 @@ try {
   const indexXml = await (await fetch(`${origin}/sitemap.xml`)).text()
   assert.match(indexXml, /<loc>https:\/\/geupddong\.com\/pages-sitemap\.xml<\/loc>/)
   const pagesXml = await (await fetch(`${origin}/pages-sitemap.xml`)).text()
-  assert.match(pagesXml, /<loc>https:\/\/geupddong\.com\/<\/loc>/)
-  const mapUrls = [...pagesXml.matchAll(/<loc>([^<]+\/map(?:[/?#][^<]*)?)<\/loc>/g)].map(match => match[1])
-  assert.deepEqual(mapUrls, indexable ? ['https://geupddong.com/map'] : [])
+  const fixedUrls = [...pagesXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
+    .filter(url => !/\/regions(?:\/|$)/.test(url))
+  const expectedFixedUrls = indexable
+    ? entryLocales.flatMap(locale => ['/', '/map', ...guideRoutes].map(route => entryUrl(route, locale)))
+    : ['/', ...policyRoutes].map(route => entryUrl(route, 'ko'))
+  assert.deepEqual(fixedUrls.sort(), expectedFixedUrls.sort(), 'each public fixed page appears exactly once')
   if (foreignUiEnabled) assert.match(indexXml,/https:\/\/geupddong.com\/sitemap-toilets-90-en.xml/)
   else assert.doesNotMatch(indexXml,/sitemap-toilets-90-en.xml/)
   for(const [shard,ids] of [[0,[1,10000]],[1,[10001,20000]],[90,[900001,900002]]]) {

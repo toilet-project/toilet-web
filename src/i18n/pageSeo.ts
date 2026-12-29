@@ -6,6 +6,7 @@ import { getDisplayAddress } from '../lib/address.ts'
 import { placeData, SITE_ORIGIN, toiletMetadataText } from '../lib/seo.ts'
 import { regionToiletPath } from '../lib/regionToiletPath.ts'
 import { localizedPublicPath } from './routes.ts'
+import { publicPageSignals } from './publicPageSeo.ts'
 import { BRAND_SOCIAL_IMAGE } from '../lib/brand.ts'
 
 import { homeCopy } from './homeCopy.ts'
@@ -23,7 +24,7 @@ export function socialMetadata(title: string, description: string, path: string,
 export function homeMetadata(locale: Locale): Metadata {
   const { title, description, shareDescription } = homeCopy[locale]
   const path = localizedPublicPath('/', locale)!
-  return { title: { absolute: title }, description, alternates: { canonical: path }, ...socialMetadata(title, shareDescription ?? description, path, locale) }
+  return { title: { absolute: title }, description, ...publicPageSignals('/', locale), ...socialMetadata(title, shareDescription ?? description, path, locale) }
 }
 
 export function homeStructuredData(locale: Locale) {
