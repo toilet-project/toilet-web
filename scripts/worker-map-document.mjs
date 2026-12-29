@@ -98,7 +98,7 @@ export function startHomeBeforeCss(html, lookup) {
   return html.slice(0, css) + '<script data-home-early="">' + early + '</script>' + html.slice(css)
 }
 
-// Only the Korean production homepage is indexable. All locales keep their own canonical URL.
+// All six production homes are indexable. Preview and the backing text assets stay excluded.
 async function homeAssets(root, { appVersion, indexable }) {
   assert.match(appVersion, /^[A-Za-z0-9_-]{1,160}$/)
   assert.equal(typeof indexable, 'boolean')
@@ -116,16 +116,18 @@ async function homeAssets(root, { appVersion, indexable }) {
   const districts = homeDistrictAsset()
   const lookup = homeDistrictScript()
   const hint = '<meta name="home-districts" content="' + districts.href + '"/>'
+  const robots = indexable ? 'index, follow' : 'noindex, nofollow'
   const documents = await Promise.all(homeDocuments.map(async ({ locale, route, cache, asset }) => {
     const { type, html: original, meta } = JSON.parse(await readFile(join(directory, 'cache', appVersion, cache), 'utf8'))
     const html = original.replace('<link rel="stylesheet"', hint + '<link rel="stylesheet"')
-    const robots = indexable && route === '/' ? 'index, follow' : 'noindex, nofollow'
     const canonical = 'https://geupddong.com' + (route === '/' ? '' : route)
     assert.ok(type === 'app' && meta?.headers?.['x-nextjs-prerender'] === '1' && (meta.status ?? 200) === 200
       && !Object.keys(meta.headers).some(name => name.toLowerCase() === 'set-cookie')
       && html.startsWith('<!DOCTYPE html><html data-dpl-id="' + appVersion + '" lang="' + locale + '">')
       && html.includes('<link rel="canonical" href="' + canonical + '"')
+      && html.match(/<link rel="canonical"/g)?.length === 1
       && html.includes('<meta name="robots" content="' + robots + '"')
+      && html.match(/<meta name="robots"/g)?.length === 1
       && ['home-nearest', 'home-popular', 'home-ranking'].every(id => html.includes('id="' + id + '"')),
       'Invalid static home document for ' + route)
     return { path: join(directory, 'assets', asset), body: startHomeBeforeCss(html, lookup) }

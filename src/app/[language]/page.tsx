@@ -17,7 +17,7 @@ async function homeLocale(params: Props['params']) {
 }
 
 export async function generateMetadata({ params }: Props) {
-  return { ...homeMetadata(await homeLocale(params)), applicationName: 'Geupddong', robots: { index: false, follow: false } }
+  return { ...homeMetadata(await homeLocale(params)), applicationName: 'Geupddong' }
 }
 
 export default async function Page({ params }: Props) {
