@@ -17,6 +17,7 @@ type Control = { schema: 1; leaseUntil: number; nextRunAt: number; intentCursor?
 export async function dispatchIndexNow(options: {
   enabled: boolean; bucket: IndexNowOutboxBucket; check: () => Promise<void>
   resolve: (intent: IndexNowIntent) => Promise<string[]>
+  observe?: (proceed: () => boolean) => Promise<void>
   send: (paths: string[]) => Promise<{ submitted: number; status: number | null }>
   now?: () => number
 }) {
@@ -42,8 +43,8 @@ export async function dispatchIndexNow(options: {
   const summary = { completed: 0, received: 0, deferred: 0, blocked: 0, compacted: 0,
     intentScanned: 0, outboxScanned: 0, observedBlocked: 0, staleStaged: 0,
     intentBudgetLimited: false, outboxBudgetLimited: false }
-  const canDrain = () => {
-    if (now() - startedAt < OUTBOX_MS) return true
+  const canDrain = (reserveMs = 0) => {
+    if (now() - startedAt + reserveMs < OUTBOX_MS) return true
     summary.outboxBudgetLimited = true
     return false
   }
@@ -90,6 +91,11 @@ export async function dispatchIndexNow(options: {
         if (!await drainPage() || outboxAttempted) break
       }
     }
+    // Secondary comparisons run after existing deliveries and never submit in this tick.
+    // Reserve room for the bounded district lookup, persistence and control lease release.
+    const canObserve = () => now() - startedAt < INTENT_MS
+    if (options.observe && (!outboxAttempted || summary.received > 0) && canObserve())
+      await options.observe(canObserve)
     result = { state: 'processed', yielded: !proceed(), sampled: true, ...summary }
   } catch (error) {
     const info = indexNowFailureInfo(error)

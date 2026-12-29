@@ -1,7 +1,8 @@
 import { verifyIndexNowDispatchRequest } from '../../../../../indexnow-dispatch.mjs'
 import { durableIndexNowEnabled } from '../../../../server/indexNowPipeline'
 import { dispatchIndexNow } from '../../../../server/indexNowDispatcher'
-import { fetchCurrentDetail, indexNowFailureInfo, submitIndexNow } from '../../../../server/indexNow'
+import { fetchCurrentDetail, indexNowExtendedEnabled, indexNowFailureInfo, submitIndexNow } from '../../../../server/indexNow'
+import { createIndexNowChanges } from '../../../../server/indexNowChanges'
 import { resolveIndexNowIntent } from '../../../../server/indexNowDelivery'
 import { createIndexNowRateLimit } from '../../../../server/indexNowRateLimit'
 import { getCurrentDistrictToiletsForIndexNow } from '../../../../server/regions'
@@ -19,12 +20,19 @@ export async function POST(request: Request) {
     const bucket = (env as Record<string, unknown>).PUBLIC_TOILET_DATA_CACHE_R2 as IndexNowOutboxBucket | undefined
     if (!bucket) throw new Error('IndexNow durable binding unavailable')
     const limiter = createIndexNowRateLimit(bucket)
+    const changes = indexNowExtendedEnabled() ? createIndexNowChanges(bucket) : null
+    const district = (code: string) => getCurrentDistrictToiletsForIndexNow(code.slice(0, 2), code)
     const startedAt = Date.now()
     const result = await dispatchIndexNow({ enabled: true, bucket, check: () => limiter.check(),
-      resolve: intent => resolveIndexNowIntent(intent, {
-        detail: id => fetchCurrentDetail(id, fetch),
-        district: code => getCurrentDistrictToiletsForIndexNow(code.slice(0, 2), code),
-      }),
+      resolve: async intent => {
+        if (changes && intent.kind === 'district') {
+          // compare() commits its own idempotent job before advancing the shared baseline.
+          await changes.district(intent.code, intent.before, district)
+          return []
+        }
+        return resolveIndexNowIntent(intent, { detail: id => fetchCurrentDetail(id, fetch), district })
+      },
+      observe: changes ? proceed => changes.observe(district, proceed, () => limiter.check()) : undefined,
       // Durable retry owns failures. No immediate retry loop in this bounded scheduled invocation.
       send: paths => submitIndexNow(paths, fetch, undefined, limiter, 1),
     })

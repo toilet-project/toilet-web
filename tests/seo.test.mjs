@@ -9,23 +9,23 @@ test('metadata identifies a building as a toilet without altering its source nam
   const source = {...detail, name:'공학1호관'}
   const original = structuredClone(source)
   assert.deepEqual(toiletMetadataText(source), {
-    title:'공학1호관 화장실 위치 및 이용정보 | 대전광역시 유성구',
-    description:'대전광역시 유성구에 위치한 공학1호관 화장실의 위치, 개방시간과 시설 정보를 확인하세요.',
+    title:'공학1호관 화장실 위치·편의시설 | 대전광역시 유성구 검증로 1',
+    description:'공학1호관 화장실 · 대전광역시 유성구 검증로 1. 지도에서 위치와 이용 정보를 확인하세요.',
   })
   assert.deepEqual(source, original)
   assert.equal(placeData(source).name, '공학1호관')
 })
 test('metadata does not duplicate an existing toilet term anywhere in the name', () => {
   for (const name of ['공중화장실', '공학1호관 화장실', '화장실 (남)', '공학1호관 화 장 실']) {
-    assert.equal(toiletMetadataText({...detail,name}).title, `${name} 위치 및 이용정보 | 대전광역시 유성구`)
+    assert.equal(toiletMetadataText({...detail,name}).title, `${name} 위치·편의시설 | 대전광역시 유성구 검증로 1`)
   }
 })
 test('metadata handles missing region and trims names without inventing a location', () => {
-  assert.deepEqual(toiletMetadataText({...detail,name:' 검증관 ',region:null}), {
-    title:'검증관 화장실 위치 및 이용정보',
-    description:'검증관 화장실의 위치, 개방시간과 시설 정보를 확인하세요.',
+  assert.deepEqual(toiletMetadataText({...detail,name:' 검증관 ',region:null,roadAddress:'',jibunAddress:''}), {
+    title:'검증관 화장실 위치·편의시설',
+    description:'검증관 화장실. 지도에서 위치와 이용 정보를 확인하세요.',
   })
-  assert.equal(toiletMetadataText({...detail,name:' '}).title, '화장실 위치 및 이용정보 | 대전광역시 유성구')
+  assert.equal(toiletMetadataText({...detail,name:' '}).title, '화장실 위치·편의시설 | 대전광역시 유성구 검증로 1')
 })
 test('Place uses actual preferred address, validated region and coordinates',()=>{
   const data=placeData(detail)

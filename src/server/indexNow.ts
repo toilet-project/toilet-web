@@ -1,7 +1,7 @@
 import { indexableFacilityLocales } from '../i18n/facilitySeo.ts'
 import { localizedPublicPath, parseLocalizedPublicPath } from '../i18n/routes.ts'
 import { parseRegionToiletSegment, regionToiletPath } from '../lib/regionToiletPath.ts'
-import { getDistrict, localizedRegionPath } from '../lib/regions.ts'
+import { getDistrict, getProvince, localizedRegionPath } from '../lib/regions.ts'
 import { codeFromRegionSegment } from '../lib/urlName.ts'
 import { SITE_ORIGIN } from '../lib/seo.ts'
 import type { ToiletDetailResponse } from '../api/toilets.ts'
@@ -75,11 +75,30 @@ function isCanonicalDistrictPath(path: string) {
     && parsed.path === localizedRegionPath(parsed.locale, provinceCode, districtCode))
 }
 
+export function indexNowExtendedEnabled() {
+  return indexNowEnabled() && process.env.INDEXNOW_OUTBOX_ENABLED === 'true'
+    && process.env.INDEXNOW_EXTENDED_CHANGES_ENABLED === 'true'
+}
+
+/** Restrict the additional page types to the public sitemap, without translated policies or aliases. */
+export function isIndexNowStaticPath(path: string) {
+  if (['/', '/policies/terms', '/policies/privacy', '/policies/location'].includes(path)) return true
+  const parsed = parseLocalizedPublicPath(path)
+  if (!parsed || parsed.suffix) return false
+  if (parsed.path === '/regions') return path === localizedPublicPath('/regions', parsed.locale)
+  const parts = parsed.path.split('/')
+  if (parts.length !== 3 || parts[1] !== 'regions') return false
+  const code = codeFromRegionSegment(parts[2], 2)
+  return Boolean(code && getProvince(code)
+    && path === localizedPublicPath(localizedRegionPath(parsed.locale, code), parsed.locale))
+}
+
 /** Keep IndexNow input on this site's known public canonical routes only. */
-export function indexNowUrls(paths: Iterable<string>) {
+export function indexNowUrls(paths: Iterable<string>, includeStatic = indexNowExtendedEnabled()) {
   const urls = new Set<string>()
   for (const path of paths) {
-    if (!isIndexableDetailPath(path) && !isCanonicalDistrictPath(path)) continue
+    if (!isIndexableDetailPath(path) && !isCanonicalDistrictPath(path)
+      && !(includeStatic && isIndexNowStaticPath(path))) continue
     const url = new URL(encodeURI(path), SITE_ORIGIN)
     if (url.origin !== SITE_ORIGIN || url.search || url.hash) continue
     urls.add(url.href)

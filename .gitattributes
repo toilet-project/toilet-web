@@ -2,6 +2,9 @@
 assets/brand/** text eol=lf
 public/brand/** -text
 public/favicon.svg text eol=lf
+# Region asset names are generated from the exact UTF-8 SVG bytes.
+public/region-atlas/*.svg text eol=lf
+public/region-outline/*.svg text eol=lf
 public/fonts/body/** -text
 public/fonts/Pretendard-OFL.txt text eol=lf
 src/fonts/body.css text eol=lf

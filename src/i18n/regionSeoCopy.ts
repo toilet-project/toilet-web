@@ -19,12 +19,13 @@ export function regionSeoCopy(locale: Locale, names: RegionNames) {
   const place = placeName(locale, names)
   switch (locale) {
     case 'ko': return {
-      title: `${place} 화장실 위치 지도`,
+      title: names.district ? `${place} 공중화장실 위치 지도`
+        : names.province ? `${place} 지역별 화장실 지도` : '전국 지역별 공중화장실 지도',
       description: names.district
-        ? `${place} 공중화장실 위치를 지도에서 찾아보세요. 시설별 주소와 이용 정보를 확인할 수 있습니다.`
+        ? `${place} 공중화장실 위치를 지도와 목록에서 찾아보세요. 화장실 이름을 누르면 주소와 개방시간, 편의시설을 볼 수 있어요.`
         : names.province
-          ? `${place} 공중화장실 위치를 지도에서 찾아보세요. 시·군·구를 선택해 시설별 이용 정보를 확인할 수 있습니다.`
-          : '전국 공중화장실 위치를 지역별 지도에서 찾아보세요. 시·도와 시·군·구를 선택해 시설별 이용 정보를 확인할 수 있습니다.',
+          ? `${place}의 시·군·구별 화장실 수를 비교하고, 방문할 지역을 선택해 공중화장실 위치와 이용 정보를 확인하세요.`
+          : '전국 지도에서 시·도를 선택하고 시·군·구별 공중화장실 수와 위치를 확인하세요. 여행지 주변 화장실도 미리 찾아볼 수 있어요.',
     }
     case 'en': return {
       title: `Public Restroom Map in ${place}`,

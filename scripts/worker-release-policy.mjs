@@ -5,8 +5,14 @@ export const INDEXNOW_APPROVED_SCHEDULE = '*/10 * * * *'
 export function indexNowReleaseFeature(config, target) {
   assert.ok(['preview', 'production-candidate'].includes(target), 'Unknown IndexNow release target')
   const enabled = config.vars?.INDEXNOW_ENABLED, durable = config.vars?.INDEXNOW_OUTBOX_ENABLED
+  const extended = config.vars?.INDEXNOW_EXTENDED_CHANGES_ENABLED
   assert.ok(enabled === 'true' || enabled === 'false', 'Explicit IndexNow enabled flag required')
   assert.ok(durable === 'true' || durable === 'false', 'Explicit IndexNow durable flag required')
+  assert.ok(extended === undefined || extended === 'true' || extended === 'false', 'Invalid extended IndexNow flag')
+  if (extended === 'true') {
+    assert.equal(target, 'production-candidate', 'Extended IndexNow is restricted to production')
+    assert.equal(durable, 'true', 'Extended IndexNow requires durable dispatch')
+  }
   assert.ok(config.triggers === undefined || config.triggers && !Array.isArray(config.triggers)
     && Object.keys(config.triggers).every(key => key === 'crons'), 'Unexpected Worker trigger configuration')
   const crons = config.triggers?.crons ?? []
@@ -19,7 +25,9 @@ export function indexNowReleaseFeature(config, target) {
     assert.equal(target, 'production-candidate', 'Only production may schedule durable IndexNow')
     assert.deepEqual(crons, [INDEXNOW_APPROVED_SCHEDULE], 'Durable IndexNow requires its reviewed ten-minute schedule')
   } else assert.deepEqual(crons, [], 'A disabled durable dispatcher must not add schedules')
-  return { enabled: enabled === 'true', durable: durable === 'true', cron: crons[0] ?? null }
+  // Older releases omitted this option. Preserve their manifest shape for rollback checks.
+  return { enabled: enabled === 'true', durable: durable === 'true', cron: crons[0] ?? null,
+    ...(extended === undefined ? {} : { extendedChanges: extended === 'true' }) }
 }
 
 export function validateIndexNowRelease(manifest, config, target, runtimeDigest) {

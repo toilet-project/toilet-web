@@ -37,7 +37,7 @@ export function formatOpenTime(toilet: ToiletDetailResponse, locale: Locale = 'k
   return raw || openingLabels[locale].pending
 }
 
-function formatNormalizedOpeningHours(value: NormalizedOpeningHours, locale: Locale) {
+export function formatNormalizedOpeningHours(value: NormalizedOpeningHours, locale: Locale) {
   const labels = openingLabels[locale]
   let primary = ''
   if (value.open24h === true) primary = labels.allDay

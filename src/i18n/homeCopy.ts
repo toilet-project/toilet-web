@@ -1,11 +1,12 @@
 import type { Locale } from './locale'
 
-export const homeCopy: Record<Locale, { title: string; heading: string; intro: string; description: string; regions: string }> = {
+export const homeCopy: Record<Locale, { title: string; heading: string; intro: string; description: string; shareDescription?: string; regions: string }> = {
   ko: {
-    title: '급똥 | 내 주변 공중·개방 화장실 찾기, 위치와 이용정보',
+    title: '급똥 | 내 주변 화장실 찾기 · 전국 공중화장실 지도',
     heading: '내 주변 화장실 찾기',
     intro: '가까운 공중·개방 화장실의 위치와 개방시간, 편의시설을 확인하세요.',
-    description: '급할 때 가까운 화장실을 급똥에서 찾아보세요. 현재 위치나 장소명으로 전국 공중·개방 화장실을 검색하고 주소, 개방시간과 편의시설 정보를 확인할 수 있습니다. 지역별 지도에서 방문할 곳 주변의 화장실도 미리 살펴보세요.',
+    description: '내 주변 화장실을 거리순으로 최대 3곳까지 확인하세요. 전국 공중화장실 지도에서 24시간 개방하는 곳도 찾을 수 있어요.',
+    shareDescription: '갑자기 화장실이 급할 때, 급똥에서 가까운 화장실을 찾아보세요. 개방시간부터 편의시설, 이용 후기까지 한눈에 확인하세요.',
     regions: '지역별 화장실 지도',
   },
   en: {
