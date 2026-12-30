@@ -71,6 +71,27 @@ export function listedClockInterval(detail: string) {
   if (range && !range.time.startsWith('00:00–')) return range.time
 }
 
+function rangeParts(value: string) {
+  return value.split(/[,;/·+]/u).map(part => part.trim())
+}
+
+// With an irregular status, accept only a weekday interval and an optional
+// weekend interval in that order. Never infer the missing days or drop a clause.
+export function listedIrregularDayRanges(detail: string, locale: DisplayLocale) {
+  const parts = rangeParts(detail)
+  if (parts.length > 2) return
+  const ranges: string[] = []
+  for (const [index, part] of parts.entries()) {
+    const prefix = dayPrefix.exec(part)
+    const day = index === 0 ? 'weekdays' : 'weekends'
+    if (!prefix || readDay(prefix[1]) !== day) return
+    const time = listedClockInterval(prefix[2])
+    if (!time || time.endsWith('–24:00')) return
+    ranges.push(dayText(day, locale) + ' ' + time)
+  }
+  return ranges.join(' · ')
+}
+
 // A trailing 시 applies to both hours. Bare numbers need the explicit fixed-hours type.
 // Parse the entire detail here so a day, exception or second interval cannot be lost.
 export function abbreviatedOpeningRange(type: string, detail: string) {
@@ -85,7 +106,7 @@ export function abbreviatedOpeningRange(type: string, detail: string) {
 
 // Display only. A partial match could silently discard closures or exceptions.
 export function listedOpeningRanges(value: string, locale: DisplayLocale, missingDays: string) {
-  const parts = value.split(/[,;/·+]/u).map(part => part.trim())
+  const parts = rangeParts(value)
   if (parts.length === 1) {
     const item = readRange(value)
     if (!item) return

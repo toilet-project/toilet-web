@@ -1,6 +1,6 @@
 import type { Locale } from '../i18n/locale'
 import { openingLabels } from './detailFormatting.ts'
-import { listedClockInterval } from './listedOpeningRanges.ts'
+import { listedClockInterval, listedIrregularDayRanges } from './listedOpeningRanges.ts'
 
 type DisplayLocale = Exclude<Locale, 'ko' | 'en'>
 type Host = '영업' | '근무' | '운영' | '업무' | '개관' | '개장'
@@ -60,14 +60,22 @@ function listedHostHours(type: string, detail: string, locale: DisplayLocale) {
 export function listedOpeningStatus(type: string, detail: string, locale: DisplayLocale, missingDays: string) {
   const labels = wording[locale]
   if (detail === '미개방' && (!type || type === '미개방')) return labels.closed
+  if (detail === '-' && (type === '미개방' || type === '불규칙')) {
+    const status = type === '미개방' ? labels.closed : openingLabels[locale].irregular
+    return [status, labels.noTime].join(' · ')
+  }
   if ((type === '상시' && !detail) || (!type && /^상시\s*개방$/u.test(detail))) {
     return `${labels.regular}（${labels.noTime}）`
   }
   if (type === '상시' || type === '불규칙') {
     const time = listedClockInterval(detail)
-    if (!time) return type === '불규칙' ? listedHostHours(type, detail, locale) : undefined
     const status = type === '상시' ? labels.regular : openingLabels[locale].irregular
-    return [status, time, missingDays].join(' · ')
+    if (time) return [status, time, missingDays].join(' · ')
+    if (type === '불규칙') {
+      const ranges = listedIrregularDayRanges(detail, locale)
+      return ranges ? [status, ranges].join(' · ') : listedHostHours(type, detail, locale)
+    }
+    return
   }
   if (type && type !== '정시') return
 
