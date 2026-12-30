@@ -196,6 +196,33 @@ test('status distinguishes a pre-scan cooldown from a pause after a batch was cl
   assert.equal(f.records('indexnow/outbox/')[0].status, null)
 })
 
+test('status keeps the HTTP result if the outbox fails to persist the outcome', async () => {
+  for (const status of [202, 429]) {
+    const f = indexNowMemory(), queue = createIndexNowOutbox(f.bucket, f.now)
+    await queue.enqueue('one', [path]); await queue.enqueue('duplicate', [path])
+    const put = f.bucket.put, retryAt = f.now() + 3_600_000
+    f.bucket.put = async (key, body, opts) => {
+      if (key.startsWith('indexnow/outbox/') && JSON.parse(body).state !== 'leased') throw new Error('write failed')
+      return put(key, body, opts)
+    }
+    let calls = 0
+    await assert.rejects(dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, check,
+      resolve: never, send: async paths => {
+        calls++
+        if (status === 429) throw new IndexNowSubmissionError('http', 429, retryAt)
+        return { submitted: paths.length, status }
+      } }), /write failed/)
+    const { state, lastRun, nextRunAt } = await op(f, { action: 'status' })
+    assert.equal(calls, 1); assert.equal(state, 'idle'); assert.equal(lastRun.state, 'failed')
+    assert.equal(lastRun.outboxOutcome, status === 429 ? 'http' : 'received')
+    assert.equal(lastRun.submissionStatus, status); assert.equal(lastRun.batchUrlCount, 1)
+    assert.equal(lastRun.received, 0); assert.equal(lastRun.deferred, 0)
+    assert.equal(nextRunAt, status === 429 ? retryAt : f.now() + 600_000)
+    assert.ok(f.records('indexnow/outbox/').every(job => job.state === 'leased' && job.attempts === 1))
+    assert.ok(!JSON.stringify(lastRun).includes(path))
+  }
+})
+
 test('status reports failed submission categories without logging error text or inventing an HTTP code', async () => {
   for (const [reason, error, code] of [
     ['network', new IndexNowSubmissionError('network'), null],

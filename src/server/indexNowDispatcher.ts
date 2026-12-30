@@ -3,6 +3,7 @@ import type { IndexNowIntent } from './indexNowDelivery.ts'
 import { createIndexNowOutbox } from './indexNowOutbox.ts'
 import type { IndexNowOutboxBucket, OutboxOutcome } from './indexNowOutbox.ts'
 import { indexNowFailureInfo } from './indexNow.ts'
+import { IndexNowRateLimitError } from './indexNowRateLimit.ts'
 
 const CONTROL_KEY = 'indexnow/control/v1/dispatch.json'
 // Keep five seconds for the HTTP timeout, and leave time for listing and claiming the outbox.
@@ -63,19 +64,19 @@ export async function dispatchIndexNow(options: {
     async function drainPage() {
       const outbox = await queue.drain(options.send, { enabled: true, cursor: active.outboxCursor,
         limit: Math.min(10, 1000 - summary.outboxScanned), check: options.check, proceed: canDrain,
-        compactLimit: 2 - outboxCompacted })
+        compactLimit: 2 - outboxCompacted,
+        // Record the HTTP result even if saving individual receipts later fails.
+        onBatch({ outcome, status, urlCount, retryAt }) {
+          summary.outboxOutcome = outcome
+          summary.submissionStatus = status
+          summary.batchUrlCount = urlCount
+          if (outcome === 'rate_limit' || status === 429) deferUntil(retryAt)
+        } })
       active.outboxCursor = outbox.cursor; outboxCompacted += outbox.compacted ?? 0
       summary.outboxScanned += outbox.scanned ?? 0; summary.received += outbox.received
       summary.deferred += outbox.deferred; summary.blocked += outbox.blocked
       summary.compacted += outbox.compacted ?? 0; summary.observedBlocked += outbox.observedBlocked ?? 0
       outboxAttempted = Boolean(outbox.attempted)
-      if (outbox.batch) {
-        summary.outboxOutcome = outbox.batch.outcome
-        summary.submissionStatus = outbox.batch.status
-        summary.batchUrlCount = outbox.batch.urlCount
-        // A 429 starts its cooldown at response time, after the dispatch lease was taken.
-        deferUntil(outbox.batch.retryAt)
-      }
       return Boolean(outbox.cursor && outbox.scanned)
     }
     // Give existing work a turn even when a slow origin lookup overruns the soft budget.
@@ -97,6 +98,7 @@ export async function dispatchIndexNow(options: {
       summary.deferred += intents.deferred; summary.blocked += intents.blocked
       summary.compacted += intents.compacted; summary.observedBlocked += intents.observedBlocked
       summary.staleStaged += intents.staleStaged
+      if (intents.sharedCooldownUntil) throw new IndexNowRateLimitError(intents.sharedCooldownUntil)
       if (!intents.cursor || !intents.scanned) break
     }
     if (!outboxAttempted && (moreOutbox || queued > 0)) {

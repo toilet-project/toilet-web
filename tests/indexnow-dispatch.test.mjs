@@ -66,6 +66,38 @@ test('shared cooldown prevents all origin/submission work and keeps pending jobs
   assert.equal(control.lastRun.submissionStatus, null); assert.equal(control.lastRun.batchUrlCount, 0)
 })
 
+test('a shared pause discovered after claiming an intent survives until the next eligible tick', async () => {
+  const f = indexNowMemory(); await ready(f)
+  const retryAt = f.now() + 3_600_000
+  const base = { enabled: true, bucket: f.bucket, now: f.now, resolve: never, send: never }
+  let lookups = 0
+  await assert.rejects(dispatchIndexNow({ ...base, check: async () => {
+    if (f.records('indexnow/intents/')[0].state === 'leased') throw new IndexNowRateLimitError(retryAt)
+  }, resolve: async () => { lookups++; return [] }, observe: never }), IndexNowRateLimitError)
+  const [control] = f.records('indexnow/control/')
+  assert.equal(control.nextRunAt, retryAt); assert.equal(control.leaseUntil, 0)
+  assert.equal(control.lastRun.state, 'cooldown'); assert.equal(control.lastRun.deferred, 1)
+  assert.equal(control.lastRun.submissionStatus, null); assert.equal(lookups, 0)
+  assert.equal(f.records('indexnow/intents/')[0].attempts, 0)
+  f.advance(600_000)
+  assert.equal((await dispatchIndexNow({ ...base, check: never })).state, 'waiting')
+  f.advance(retryAt - f.now())
+  assert.equal((await dispatchIndexNow({ ...base, check, resolve: async () => [] })).completed, 1)
+})
+
+test('one intent backing off must not delay other eligible work', async () => {
+  const f = indexNowMemory(); await ready(f)
+  const base = { enabled: true, bucket: f.bucket, now: f.now, check, resolve: never, send: never }
+  assert.equal((await dispatchIndexNow(base)).deferred, 1)
+  f.advance(600_000)
+  assert.equal((await dispatchIndexNow(base)).deferred, 1)
+  assert.equal(f.records('indexnow/intents/')[0].dueAt, f.now() + 1_200_000)
+  assert.equal(f.records('indexnow/control/')[0].nextRunAt, f.now() + 600_000)
+  await createIndexNowOutbox(f.bucket, f.now).enqueue('unrelated', [path])
+  f.advance(600_000)
+  assert.equal((await dispatchIndexNow({ ...base, send: accepted })).received, 1)
+})
+
 test('429 and process restart keep queued URLs available for a later scheduled invocation', async () => {
   const f = indexNowMemory(); await ready(f)
   let calls = 0

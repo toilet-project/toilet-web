@@ -20,6 +20,7 @@ export type IndexNowOutboxBucket = R2BucketLike & {
 type Receipt = { submitted: number; status: number | null }
 export const outboxOutcomes = ['none', 'received', 'budget', 'rate_limit', 'http', 'network', 'timeout', 'unexpected'] as const
 export type OutboxOutcome = typeof outboxOutcomes[number]
+type Batch = { outcome: OutboxOutcome; status: number | null; urlCount: number; retryAt: number }
 
 function canonicalPaths(paths: Iterable<string>, includeStatic = indexNowExtendedEnabled()) {
   return indexNowUrls(paths, includeStatic).map(url => decodeURI(new URL(url).pathname)).sort()
@@ -127,6 +128,7 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
     },
     async drain(send: (paths: string[]) => Promise<Receipt>, options: {
       enabled: boolean; cursor?: string; limit?: number; check: () => Promise<void>; proceed?: (reserveMs?: number) => boolean; compactLimit?: number
+      onBatch?: (batch: Batch) => void
     }) {
       if (!options.enabled) return { received: 0, deferred: 0, blocked: 0, cursor: options.cursor }
       // Check shared cooldown before scanning storage or claiming any work.
@@ -193,6 +195,8 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
         const status = failure.reason === 'http' ? failure.status : null
         const permanent = status !== null && status >= 400 && status < 500 && status !== 429
         const retryAt = 'retryAt' in failure && typeof failure.retryAt === 'number' ? failure.retryAt : 0
+        const batch = { outcome: failure.reason, status, urlCount: paths.length, retryAt }
+        options.onBatch?.(batch)
         let deferred = 0
         await settleClaims(claimed, async item => {
           // A shared cooldown check made no remote attempt; do not exhaust work merely by polling.
@@ -206,9 +210,10 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
             if (job.state === 'blocked') blocked++; else deferred++
           }
         })
-        return { received: 0, deferred, blocked, cursor, scanned, compacted, attempted: claimed.length, observedBlocked,
-          batch: { outcome: failure.reason, status, urlCount: paths.length, retryAt } }
+        return { received: 0, deferred, blocked, cursor, scanned, compacted, attempted: claimed.length, observedBlocked, batch }
       }
+      const batch = { outcome: 'received' as const, status: receipt.status, urlCount: paths.length, retryAt: 0 }
+      options.onBatch?.(batch)
       let received = 0
       // Do not catch receipt-persistence failures as remote failures: leave the lease recoverable.
       await settleClaims(claimed, async item => {
@@ -216,8 +221,7 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
           status: receipt.status, settledAt: now(), updatedAt: now() }, item.etag)) received++
       })
       // 202 means receipt/key-validation pending, never successful crawl or indexation.
-      return { received, deferred: 0, blocked, cursor, scanned, compacted, attempted: claimed.length, observedBlocked,
-        batch: { outcome: 'received' as const, status: receipt.status, urlCount: paths.length, retryAt: 0 } }
+      return { received, deferred: 0, blocked, cursor, scanned, compacted, attempted: claimed.length, observedBlocked, batch }
     },
   }
 }
