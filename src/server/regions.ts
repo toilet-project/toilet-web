@@ -5,7 +5,7 @@ import type { ToiletMapItemResponse } from '../api/toilets'
 import preciseSource from '../../data/regions/sgg-precise.json' with { type: 'json' }
 import { allDistricts, getDistrict, regionBounds, regionContains, type Region, type RegionGeometry } from '../lib/regions'
 import type { RegionBounds } from './cacheRevalidation'
-import { districtMarkerRows, getRegionMarkerBucket, readRegionMarkersOrFallback, RegionMarkerOriginError, type RegionMarkerRead } from './regionMarkerCache'
+import { districtMarkerRows, districtTranslationFields, getRegionMarkerBucket, readRegionMarkersOrFallback, RegionMarkerOriginError, type RegionMarkerRead } from './regionMarkerCache'
 
 const API_ORIGIN = process.env.TOILET_API_ORIGIN ?? 'https://api.geupddong.com'
 const preciseGeometry = new Map(preciseSource.features.map(feature => [feature.properties.sgg, feature.geometry]))
@@ -37,13 +37,6 @@ export function getPreciseDistrict(provinceCode: string, districtCode: string): 
 /** Keep only public marker fields in the deployment-independent district cache. */
 export function sanitizeDistrictMarkers(value: unknown, region: Region): ToiletMapItemResponse[] {
   return districtMarkerRows(value, region).map(raw => {
-    const translations: NonNullable<ToiletMapItemResponse['translations']> = {}
-    if (raw.translations && typeof raw.translations === 'object' && !Array.isArray(raw.translations)) {
-      for (const [locale, text] of Object.entries(raw.translations)) {
-        if (/^[a-z]{2,3}(?:-[a-zA-Z]{2})?$/.test(locale) && text && typeof text.name === 'string' && text.name.trim())
-          translations[locale] = { name: text.name.trim(), roadAddress: null, jibunAddress: null }
-      }
-    }
     const groupNames: Record<string, string> = {}
     if (raw.displayGroupTranslations && typeof raw.displayGroupTranslations === 'object'
       && !Array.isArray(raw.displayGroupTranslations)) {
@@ -55,7 +48,7 @@ export function sanitizeDistrictMarkers(value: unknown, region: Region): ToiletM
       toiletType: typeof raw.toiletType === 'string' ? raw.toiletType : undefined,
       displayGroupId: Number.isSafeInteger(raw.displayGroupId) ? raw.displayGroupId : null,
       displayGroupName: typeof raw.displayGroupName === 'string' ? raw.displayGroupName : null,
-      translations: Object.keys(translations).length ? translations : undefined,
+      ...districtTranslationFields(raw.translations),
       displayGroupTranslations: Object.keys(groupNames).length ? groupNames : undefined }
   })
 }
@@ -75,7 +68,7 @@ export async function getDistrictToiletsWithSource(provinceCode: string, distric
   // Next can return stale data during revalidation. Use its tagged cache only
   // as a fallback, never as the source for another 30–36 days of R2 freshness.
   const boundary = boundaries[districtCode as keyof typeof boundaries]
-  const fetchFallback = unstable_cache(fetchOrigin, ['district-markers-v1', url, districtCode, boundary.href], {
+  const fetchFallback = unstable_cache(fetchOrigin, ['district-markers-v2', url, districtCode, boundary.href], {
     revalidate: 2_592_000, tags: ['region-markers', `region-markers:${districtCode}`],
   })
   let bucket = null

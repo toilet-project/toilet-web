@@ -56,7 +56,7 @@ export function DistrictMapData({ district, locale, directory }: { district: Reg
       </div>}
     <Suspense fallback={null}>
       <DistrictDirectory directory={directory} markers={markers === 'failed' ? null : markers} locale={locale}
-        districtCode={district.code} mapFailed={failed} />
+        mapFailed={failed} />
     </Suspense>
   </>
 }

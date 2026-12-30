@@ -1,8 +1,25 @@
 import type { R2BucketLike } from './sharedToiletCache'
 import type { ToiletMapItemResponse, ToiletMapSearchResponse } from '../api/toilets'
+import { completeFacilityTranslation } from '../i18n/toiletTranslations.ts'
 import { regionContains, type RegionGeometry } from '../lib/regionGeometry.ts'
 import { invalidateRegionMarkers, RegionMarkerOriginError, validRegionMarkerList } from '../lib/regionMarkerStore.ts'
 export * from '../lib/regionMarkerStore.ts'
+
+/** Preserve the exact-language eligibility check without caching translated addresses. */
+export function districtTranslationFields(raw: ToiletMapItemResponse['translations']) {
+  const translations: NonNullable<ToiletMapItemResponse['translations']> = {}
+  const directoryLocales: string[] = []
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [locale, text] of Object.entries(raw)) {
+      if (!/^[a-z]{2,3}(?:[-_][a-zA-Z]{2})?$/.test(locale) || typeof text?.name !== 'string' || !text.name.trim()) continue
+      const key = locale.toLowerCase().replace('_', '-')
+      if (translations[key]) continue
+      if (completeFacilityTranslation(text)) directoryLocales.push(key)
+      translations[key] = { name: text.name.trim(), roadAddress: null, jibunAddress: null }
+    }
+  }
+  return { directoryLocales, translations: Object.keys(translations).length ? translations : undefined }
+}
 
 /** API counts refer to the whole bounding box, before clipping to the district. */
 export function districtMarkerRows(value: unknown, region: { geometry: RegionGeometry }): ToiletMapItemResponse[] {

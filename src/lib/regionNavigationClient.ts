@@ -31,7 +31,9 @@ export function loadDistrictMarkers(code: string, locale: Locale) {
     .then(async response => {
       if (!response.ok) throw new Error('District markers unavailable')
       const body = await response.json() as { toilets: RegionMarkerItem[] }
-      if (!Array.isArray(body.toilets)) throw new Error('Invalid district markers')
+      if (!Array.isArray(body.toilets) || body.toilets.some(row =>
+        !row?.canonicalName || (row.detailLocale !== locale && row.detailLocale !== 'ko')))
+        throw new Error('Invalid district markers')
       return body.toilets
     }).catch(error => { pending.delete(key); throw error })
   pending.set(key, { at: Date.now(), promise })

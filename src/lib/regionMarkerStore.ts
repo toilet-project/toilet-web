@@ -10,7 +10,9 @@ const RETRY_MS = 60_000
 
 type State = 'data' | 'loading' | 'invalidated'
 type DistrictRecord = { schema: number; districtCode: string; revision: number; globalRevision: number;
-  state: State; storedAt: number; leaseUntil?: number; validatedCount?: number; data?: ToiletMapItemResponse[] }
+  state: State; storedAt: number; leaseUntil?: number; validatedCount?: number; directoryVersion?: number; data?: ToiletMapItemResponse[] }
+// Keep the shared key and invalidation history. Older rows lost the address check.
+const DIRECTORY_VERSION = 2
 type GlobalRecord = { schema: number; revision: number }
 type Loaded<T> = { record: T | null; etag: string } | null
 
@@ -52,7 +54,7 @@ function validDistrict(value: unknown, code: string): DistrictRecord | null {
   if (record.state === 'loading' && (!Number.isSafeInteger(record.leaseUntil) || record.leaseUntil! < 0)) return null
   // Older writers accepted truncated HTTP 200 responses. Keep the revision,
   // ETag and any in-flight lease, but don't serve or snapshot an unchecked list.
-  if (record.data && record.validatedCount !== record.data.length) {
+  if (record.data && (record.validatedCount !== record.data.length || record.directoryVersion !== DIRECTORY_VERSION)) {
     return { ...record, state: record.state === 'loading' ? 'loading' : 'invalidated', data: undefined }
   }
   return record
@@ -101,14 +103,14 @@ export async function readThroughRegionMarkers(options: { bucket: R2BucketLike; 
     }
     const lease: DistrictRecord = { schema: SCHEMA, districtCode, revision: (record?.revision ?? 0) + 1,
       globalRevision, state: 'loading', storedAt: record?.storedAt ?? now(), leaseUntil: now() + LEASE_MS,
-      ...(staleAllowed ? { data: record.data, validatedCount: record.validatedCount } : {}) }
+      ...(staleAllowed ? { data: record.data, validatedCount: record.validatedCount, directoryVersion: DIRECTORY_VERSION } : {}) }
     const acquired = await put(bucket, regionMarkerObjectKey(districtCode), lease, current)
     if (!acquired) continue
     try {
       const data = await fetchOrigin()
       if (!validRegionMarkerList(data)) throw new RegionMarkerOriginError('Invalid district markers')
       const fresh: DistrictRecord = { schema: SCHEMA, districtCode, revision: lease.revision,
-        globalRevision, state: 'data', storedAt: now(), validatedCount: data.length, data }
+        globalRevision, state: 'data', storedAt: now(), validatedCount: data.length, directoryVersion: DIRECTORY_VERSION, data }
       const written = await put(bucket, regionMarkerObjectKey(districtCode), fresh,
         { record: lease, etag: acquired.etag })
       if (written && ((await loadGlobal(bucket))?.record?.revision ?? 0) === globalRevision)

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { regionNavigationTarget } from '../src/lib/regionNavigation.ts'
 import { regionMarkersResponse } from '../region-markers-worker.ts'
+import { districtTranslationFields } from '../src/server/regionMarkerCache.ts'
 import { invalidateRegionMarkers, readThroughRegionMarkers, regionMarkerGlobalKey, regionMarkerObjectKey } from '../src/lib/regionMarkerStore.ts'
 import { allDistricts, provinces, districtsIn, regionBounds } from '../src/lib/regions.ts'
 import source from '../data/regions/sgg-precise.json' with { type: 'json' }
@@ -54,7 +55,8 @@ const envFor = bucket => ({ REGION_MARKER_CACHE_ENABLED: 'true', PUBLIC_TOILET_D
 
 test('fresh public markers bypass page rendering and preserve display fallback versus canonical name', async () => {
   const bucket = new Bucket(); let origins = 0
-  await readThroughRegionMarkers({ bucket, districtCode: '11110', fetchOrigin: async () => { origins++; return [marker] } })
+  const fields = districtTranslationFields({ ...marker.translations, en: { ...marker.translations.en, roadAddress: 'Test address' } })
+  await readThroughRegionMarkers({ bucket, districtCode: '11110', fetchOrigin: async () => { origins++; return [{ ...marker, ...fields }] } })
   for (const locale of ['ko','en','ja','zh-CN','zh-TW','zh-HK']) {
     const response = await regionMarkersResponse(request(locale), envFor(bucket))
     assert.equal(response.status, 200)
@@ -62,6 +64,9 @@ test('fresh public markers bypass page rendering and preserve display fallback v
     assert.match(response.headers.get('Cache-Control'), /no-store/)
     const [item] = (await response.json()).toilets
     assert.equal('translations' in item, false)
+    assert.equal('directoryLocales' in item, false)
+    assert.equal(item.detailLocale, locale === 'en' ? 'en' : 'ko')
+    if (locale === 'en') assert.equal(item.canonicalName, marker.translations.en.name)
     if (locale === 'zh-TW') { assert.equal(item.name, '社稷加油站'); assert.equal(item.canonicalName, '사직주유소') }
   }
   assert.equal(origins, 1)

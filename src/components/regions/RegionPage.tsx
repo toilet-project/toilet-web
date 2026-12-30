@@ -49,7 +49,7 @@ async function districtDirectory(locale: Locale, provinceCode: string, districtC
     console.error('Region directory unavailable', districtCode, error)
     return null
   })
-  return toilets ? regionDirectoryEntries(toilets, locale, districtCode) : null
+  return toilets ? regionDirectoryEntries(toilets, locale) : null
 }
 
 export async function RegionPage({ locale, parts }: { locale: Locale; parts: string[] }) {
