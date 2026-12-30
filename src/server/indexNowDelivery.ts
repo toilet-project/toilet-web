@@ -164,9 +164,10 @@ export function createIndexNowDelivery(bucket: IndexNowOutboxBucket, now: () => 
       const page = await bucket.list({ prefix: PREFIX, limit, cursor: options.cursor, include: ['customMetadata'] })
       let completed = 0, deferred = 0, blocked = 0, compacted = 0, attempted = 0, cursor = 0
       let compactionsStarted = 0, observedBlocked = 0, staleStaged = 0, queued = 0
+      let sharedCooldownUntil = 0
       const objects = page.objects.slice(0, limit)
       await Promise.all(Array.from({ length: Math.min(4, objects.length) }, async () => {
-        while (cursor < objects.length && (!options.proceed || options.proceed())) {
+        while (!sharedCooldownUntil && cursor < objects.length && (!options.proceed || options.proceed())) {
           const item = objects[cursor++]
           await process(item)
         }
@@ -215,6 +216,8 @@ export function createIndexNowDelivery(bucket: IndexNowOutboxBucket, now: () => 
           const attempts = ['rate_limit', 'budget'].includes(failure.reason) ? value.attempts - 1 : value.attempts
           const state = attempts >= 8 ? 'blocked' : 'pending'
           const retryAt = 'retryAt' in failure && typeof failure.retryAt === 'number' ? failure.retryAt : 0
+          // Ordinary backoff belongs to this intent only. A shared pause applies to all workers.
+          if (failure.reason === 'rate_limit') sharedCooldownUntil = Math.max(sharedCooldownUntil, retryAt)
           if (await put(key, { ...value, attempts, state, leaseUntil: 0, updatedAt: now(),
             ...(state === 'blocked' ? { settledAt: now() } : {}),
             dueAt: Math.max(retryAt, now() + Math.min(86_400_000, 600_000 * 2 ** Math.max(0, attempts - 1))) }, lease.etag)) {
@@ -222,7 +225,7 @@ export function createIndexNowDelivery(bucket: IndexNowOutboxBucket, now: () => 
           }
         }
       }
-      return { completed, deferred, blocked, compacted, attempted, observedBlocked, staleStaged, queued, scanned: cursor,
+      return { completed, deferred, blocked, compacted, attempted, observedBlocked, staleStaged, queued, sharedCooldownUntil, scanned: cursor,
         // A page cursor would skip unvisited items if the phase ran out of time.
         cursor: cursor < objects.length ? options.cursor : page.truncated ? page.cursor : undefined }
     },

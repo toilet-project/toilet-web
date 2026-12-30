@@ -1,5 +1,5 @@
 import type { IndexNowOutboxBucket } from './indexNowOutbox.ts'
-import { createIndexNowOutbox } from './indexNowOutbox.ts'
+import { createIndexNowOutbox, outboxOutcomes } from './indexNowOutbox.ts'
 import { createIndexNowDelivery } from './indexNowDelivery.ts'
 import { canCompactIndexNow } from './indexNowLifecycle.ts'
 
@@ -38,14 +38,19 @@ export async function operateIndexNow(bucket: IndexNowOutboxBucket, input: unkno
     if (!value || value.schema !== 1 || !Number.isSafeInteger(value.leaseUntil) || value.leaseUntil < 0
       || !Number.isSafeInteger(value.nextRunAt) || value.nextRunAt < 0) throw new Error('Invalid IndexNow control')
     const numeric = ['at', 'elapsedMs', 'completed', 'received', 'deferred', 'blocked', 'compacted',
-      'intentScanned', 'outboxScanned', 'observedBlocked', 'staleStaged']
+      'intentScanned', 'outboxScanned', 'observedBlocked', 'staleStaged', 'batchUrlCount']
     const lastRun = value.lastRun ? Object.fromEntries(numeric.map(key => [key,
       Number.isSafeInteger(value.lastRun![key]) && Number(value.lastRun![key]) >= 0 ? value.lastRun![key] : null])) : null
     const flag = (name: string) => typeof value.lastRun?.[name] === 'boolean' ? value.lastRun[name] : null
+    const outboxOutcome = outboxOutcomes.find(outcome => outcome === value.lastRun?.outboxOutcome) ?? null
+    const status = value.lastRun?.submissionStatus
+    const submissionStatus = (outboxOutcome === 'received' || outboxOutcome === 'http')
+      && typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599 ? status : null
     return { state: value.leaseUntil > now() ? 'running' : 'idle', nextRunAt: value.nextRunAt, sampled: true,
       lastRun: lastRun ? { ...lastRun, yielded: value.lastRun?.yielded === true,
         intentBudgetLimited: flag('intentBudgetLimited'), outboxBudgetLimited: flag('outboxBudgetLimited'),
-        state: value.lastRun?.state === 'processed' ? 'processed' : 'failed' } : null }
+        outboxOutcome, submissionStatus,
+        state: value.lastRun?.state === 'processed' || value.lastRun?.state === 'cooldown' ? value.lastRun.state : 'failed' } : null }
   }
   async function inspect(key: string) {
     if (key.startsWith('indexnow/intents/')) {

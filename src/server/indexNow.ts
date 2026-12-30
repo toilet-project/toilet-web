@@ -34,12 +34,12 @@ export class IndexNowSubmissionError extends Error {
 }
 
 export function indexNowFailureInfo(error: unknown) {
-  return error instanceof IndexNowBudgetError ? { reason: 'budget', status: null }
+  return error instanceof IndexNowBudgetError ? { reason: 'budget' as const, status: null }
     : error instanceof IndexNowRateLimitError
-    ? { reason: 'rate_limit', status: 429, retryAt: error.retryAt }
+    ? { reason: 'rate_limit' as const, status: 429, retryAt: error.retryAt }
     : error instanceof IndexNowSubmissionError
     ? { reason: error.reason, status: error.status, ...(error.retryAt === undefined ? {} : { retryAt: error.retryAt }) }
-    : { reason: 'unexpected', status: null, errorName: error instanceof Error ? error.name : typeof error }
+    : { reason: 'unexpected' as const, status: null, errorName: error instanceof Error ? error.name : typeof error }
 }
 
 export function logIndexNowResult(scope: 'URL' | 'district URL',
@@ -165,7 +165,7 @@ export async function submitIndexNow(paths: Iterable<string>, fetchImpl: FetchLi
 }
 
 export function canonicalIndexNowPaths(detail: ToiletDetailResponse) {
-  // Numeric routes are noindex, including facilities without a canonical district.
+  // Submission requires a district route regardless of the numeric page's HTML robots policy.
   return indexableFacilityLocales(detail).map(locale => localizedPublicPath(regionToiletPath(detail, locale), locale)!)
     .filter(isIndexableDetailPath)
 }

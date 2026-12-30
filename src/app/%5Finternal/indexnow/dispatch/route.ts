@@ -40,8 +40,8 @@ export async function POST(request: Request) {
     return Response.json(result, { headers })
   } catch (error) {
     const failure = indexNowFailureInfo(error)
-    console.error('IndexNow durable dispatch failed', failure)
     if (failure.reason === 'rate_limit') return Response.json({ state: 'cooldown' }, { headers })
+    console.error('IndexNow durable dispatch failed', failure)
     return Response.json({ error: 'Retry later' }, { status: 503, headers })
   }
 }
