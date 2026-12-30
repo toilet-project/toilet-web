@@ -357,7 +357,11 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const mobileZoomGuideTimerRef = useRef<number | undefined>(undefined)
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
   const sessionProfile = useSessionProfile()
-  const authProfile = sessionProfile ?? null
+  // A focus refresh can see ACTIVE between the terms and nickname writes.
+  // Finish that signup before resuming login, but never mask a sign-out or account switch.
+  const [finishingSignup, setFinishingSignup] = useState<AuthProfile | null>(null)
+  const authProfile = finishingSignup && sessionProfile?.userId === finishingSignup.userId && sessionProfile.status === 'ACTIVE'
+    ? finishingSignup : sessionProfile ?? null
   const [rankingLoginOwner, setRankingLoginOwner] = useState<string | null>(null)
   const currentUserRef = useRef<string | null>(null)
   const isAuthLoading = sessionProfile === undefined
@@ -403,7 +407,11 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   useLayoutEffect(() => {
     const next = authProfile?.userId ?? null
     // Initial OAuth return may already have selected a pending history destination.
-    if (currentUserRef.current && currentUserRef.current !== next) setMobileAccountView('home')
+    if (currentUserRef.current && currentUserRef.current !== next) {
+      setMobileAccountView('home')
+      setFinishingSignup(null)
+      setRankingLoginOwner(null)
+    }
     currentUserRef.current = next
   }, [authProfile?.userId])
   const showReportHistory = useCallback((reportId: number | null = null) => {
@@ -601,6 +609,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     const signupUserId = authProfile?.status === 'PENDING_CONSENT' ? authProfile.userId : null
     if (!authProfile || browserSession.profile()?.userId !== authProfile.userId) return
     if (activated && activated.userId !== authProfile.userId) return
+    setFinishingSignup(null)
     browserSession.set(activated ?? { ...authProfile, status: 'ACTIVE', consentRequired: false })
     const params = new URLSearchParams(window.location.search)
     if (params.get('returnTo') === 'admin') {
@@ -1986,7 +1995,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         {reviewPreview.modal}
         {authProfile && isDesktop && isMyReportsOpen && <MyReportsPanel key={`reports-${authProfile.userId}`} onSessionExpired={handleSessionExpired} initialExpandedId={focusedReportId} onClose={() => { setIsMyReportsOpen(false); setFocusedReportId(null) }} />}
         {isLoginDialogOpen && <LoginDialog purpose={loginPurpose} onClose={closeLoginDialog} />}
-        {authProfile?.consentRequired && <PolicyConsentModal key={authProfile.userId} viewer={authProfile}
+        {authProfile?.consentRequired && <PolicyConsentModal key={authProfile.userId} viewer={authProfile} onSignupSaving={setFinishingSignup}
           isNewRegistration={authProfile.status === 'PENDING_CONSENT'} onComplete={handleConsentComplete} onLogout={handleLogout} />}
         {canPromptForRanking(authProfile) && rankingLoginOwner === authProfile.userId && !reportTarget
           && !isMyReportsOpen && !isAccountOpen && !reviewPreview.active && <Suspense fallback={null}>

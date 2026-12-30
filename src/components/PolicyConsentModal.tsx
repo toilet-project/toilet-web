@@ -1,7 +1,7 @@
 import { useLocale, useMessages } from '../i18n/context'
 import { useEffect, useMemo, useState } from 'react'
 import { agreeToRequiredPolicies, fetchPolicies, type AuthProfile, type PolicyDocument, type PolicyKey } from '../api/auth'
-import { RANKING_POLICY_PATH, rankingNickname, type RankingViewer } from '../api/rankingConsent'
+import { RANKING_POLICY_PATH, rankingNickname } from '../api/rankingConsent'
 import { finishSignup, signupRankingPolicy, validSignupNickname } from '../api/signup'
 import { dismissRankingPrompt } from '../lib/rankingPrompt'
 import { PolicyDisclosure } from './PolicyDisclosure'
@@ -9,9 +9,10 @@ import { accountError, policyTitle } from '../i18n/accountLabels'
 import { rankingConsentText } from '../i18n/rankingConsent'
 import { localizedPublicPath } from '../i18n/routes'
 
-export function PolicyConsentModal({ isNewRegistration, viewer, onComplete, onLogout }: {
+export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, onComplete, onLogout }: {
   isNewRegistration: boolean
-  viewer: RankingViewer
+  viewer: AuthProfile
+  onSignupSaving: (profile: AuthProfile | null) => void
   onComplete: (profile?: AuthProfile) => void
   onLogout: () => void
 }) {
@@ -47,6 +48,7 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onComplete, onLo
     setIsSaving(true); setError(null)
     let activated = false
     try {
+      if (isNewRegistration) onSignupSaving(viewer)
       await agreeToRequiredPolicies(required.map((policy) => policy.key))
       activated = true
       if (!isNewRegistration) { onComplete(); return }
@@ -58,7 +60,10 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onComplete, onLo
         // continue with the provider's name after a partial signup.
         dismissRankingPrompt()
         setIncomplete(true)
-      } else setError(accountError(reason, locale, 'consent.saveError'))
+      } else {
+        onSignupSaving(null)
+        setError(accountError(reason, locale, 'consent.saveError'))
+      }
     } finally { setIsSaving(false) }
   }
 
@@ -89,9 +94,9 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onComplete, onLo
           </p>}
       </div>}
       {locale !== 'ko' && locale !== 'en' && <p className="consent-description" lang={locale}>{t('consent.koreanOriginal')}</p>}
-      <label className="consent-all"><input type="checkbox" checked={allChecked} onChange={() => setChecked(allChecked ? new Set() : new Set(required.map((policy) => policy.key)))} /><strong>{t('consent.all')}</strong></label>
+      <label className="consent-all"><input type="checkbox" checked={allChecked} disabled={isSaving} onChange={() => setChecked(allChecked ? new Set() : new Set(required.map((policy) => policy.key)))} /><strong>{t('consent.all')}</strong></label>
       <div className="consent-list">
-        {required.map((policy) => <PolicyDisclosure key={`${policy.id}-${policy.version}-${policy.contentPath}`} title={t('consent.item', { title: policyTitle(locale, policy.key, policy.title) })} meta={`v${policy.version} · ${policy.effectiveAt}`} contentPath={policy.contentPath} version={policy.version} selection={<label className="policy-consent-selection"><input type="checkbox" aria-label={t('consent.agreeItem', { title: policyTitle(locale, policy.key, policy.title) })} checked={checked.has(policy.key)} onChange={() => toggle(policy.key)} /></label>} />)}
+        {required.map((policy) => <PolicyDisclosure key={`${policy.id}-${policy.version}-${policy.contentPath}`} title={t('consent.item', { title: policyTitle(locale, policy.key, policy.title) })} meta={`v${policy.version} · ${policy.effectiveAt}`} contentPath={policy.contentPath} version={policy.version} selection={<label className="policy-consent-selection"><input type="checkbox" aria-label={t('consent.agreeItem', { title: policyTitle(locale, policy.key, policy.title) })} checked={checked.has(policy.key)} disabled={isSaving} onChange={() => toggle(policy.key)} /></label>} />)}
       </div>
       <p className="consent-age-note">{t('consent.ageNote')}</p>
       {error && <p className="consent-error" role="alert">{error}</p>}

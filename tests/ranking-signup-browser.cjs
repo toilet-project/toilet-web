@@ -21,8 +21,9 @@ const ranking = {
   contentPath: '/policies/privacy#ranking', required: false, version: '1.0', effectiveAt: '2026-10-01',
 }
 
-async function mockAccount(context, signup) {
+async function mockAccount(context, signup, rejectNickname) {
   let consentRequired = signup, displayName = originalName, choice = null
+  const pendingNickname = Promise.withResolvers()
   const writes = [], errors = []
   const consent = () => ({
     enabled: choice !== false, agreed: choice === true, version: ranking.version, contentPath: ranking.contentPath,
@@ -54,6 +55,7 @@ async function mockAccount(context, signup) {
       if (endpoint === 'auth/me/profile' && method === 'PATCH') {
         const body = request.postDataJSON()
         writes.push({ type: 'nickname', body })
+        if (rejectNickname) return pendingNickname.promise.then(() => json({}, 400))
         displayName = body.displayName
         return json({ displayName })
       }
@@ -92,13 +94,13 @@ async function mockAccount(context, signup) {
       && ['script', 'image', 'stylesheet', 'font'].includes(request.resourceType())) return route.continue()
     return route.abort('blockedbyclient')
   })
-  return { writes, errors }
+  return { writes, errors, releaseNickname: pendingNickname.resolve }
 }
 
-async function run(browser, { name, route, signup = false, choice, nickname = originalName, mobile = false }) {
+async function run(browser, { name, route, signup = false, choice, nickname = originalName, mobile = false, rejectNickname = false }) {
   const context = await browser.newContext({ serviceWorkers: 'block', locale: 'ko-KR',
     viewport: { width: mobile ? 390 : 1280, height: 844 }, isMobile: mobile, hasTouch: mobile })
-  const { writes, errors } = await mockAccount(context, signup)
+  const { writes, errors, releaseNickname } = await mockAccount(context, signup, rejectNickname)
   const page = await context.newPage()
   page.on('pageerror', error => errors.push(error.message))
   const dialog = page.getByRole('dialog', { name: /랭킹/ })
@@ -113,6 +115,8 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
     if (signup) {
       const input = form.locator('input#signup-nickname')
       await input.waitFor()
+      assert.equal(await input.inputValue(), originalName)
+      assert.match(await form.locator('#signup-name-note').innerText(), /비회원.*닉네임.*공개/)
       await form.locator('.consent-private').waitFor()
       assert.equal(await form.locator('.consent-submit').isDisabled(), true)
       assert.equal(await form.locator('.consent-private').isDisabled(), true)
@@ -120,10 +124,28 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
       await form.locator('.consent-all input').check()
       assert.deepEqual(writes, [], 'Checking all required terms must not save any consent')
       await capture('')
+      const request = rejectNickname && page.waitForRequest(r => r.method() === 'PATCH')
       await form.locator(choice ? '.consent-submit' : '.consent-private').click()
-      await form.waitFor({ state: 'hidden' })
       expected.push({ type: 'required', body: { policyKeys: required.map(p => p.key) } }, { type: 'active' })
       if (nickname !== originalName) expected.push({ type: 'nickname', body: { displayName: nickname } })
+      if (rejectNickname) {
+        await request
+        // A focus refresh can see the activated account while the edited name is still in flight.
+        const refresh = page.waitForResponse(r => r.url().endsWith('/auth/me') && r.request().method() === 'GET')
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+        await (await refresh).finished()
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+        assert.ok(await input.isVisible())
+        assert.equal(await dialog.count(), 0)
+        releaseNickname()
+        await page.getByRole('alertdialog').waitFor()
+        assert.deepEqual(writes, expected, 'The original name must not be published when editing fails')
+        assert.deepEqual(errors, [])
+        console.log('PASS', name)
+        return
+      }
+      await form.waitFor({ state: 'hidden' })
+      if (route.includes('afterConsent=home')) await page.waitForURL(origin + '/')
     } else {
       await dialog.getByText(originalName, { exact: true }).waitFor()
       await capture('')
@@ -131,6 +153,17 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
       const action = choice === null ? /닫기/ : choice ? /동의하고 공개|동의하고 참여/ : /공개하지 않기|참여하지 않기/
       await dialog.getByRole('button', { name: action }).click()
       await dialog.waitFor({ state: 'hidden' })
+      if (choice === true) await page.locator('#home-ranking').getByText(originalName, { exact: true }).waitFor()
+      if (choice === null) {
+        await page.reload({ waitUntil: 'domcontentloaded' })
+        const join = page.locator('#home-ranking').getByRole('button', { name: /랭킹 참여하기/ })
+        await join.waitFor()
+        assert.equal(await dialog.count(), 0)
+        await join.click()
+        await dialog.getByText(originalName, { exact: true }).waitFor()
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
+      }
     }
     if (choice !== null) {
       expected.push({ type: 'ranking', body: { enabled: choice, version: ranking.version,
@@ -164,6 +197,7 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
     await run(browser, { name: 'home-agree', route: '/', choice: true })
     await run(browser, { name: 'map-decline', route: '/map?login=success', choice: false, mobile: true })
     await run(browser, { ...signup, name: 'signup-public', choice: true, nickname: '초록두루마리', mobile: true })
-    await run(browser, { ...signup, name: 'signup-private', choice: false })
+    await run(browser, { ...signup, route: signup.route + '&afterConsent=home', name: 'signup-private', choice: false })
+    await run(browser, { ...signup, name: 'nickname-failure', choice: true, nickname: '새닉네임', rejectNickname: true })
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

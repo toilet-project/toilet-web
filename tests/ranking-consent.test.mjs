@@ -100,7 +100,7 @@ test('signup never publishes after an account switch, failed nickname save or ch
   const active = { ...viewer, status: 'ACTIVE', consentRequired: false, rankingConsentPending: true }
   const request = t.mock.method(globalThis, 'fetch')
   for (const change of [{ userId: '2002' }, { status: 'PENDING_CONSENT' }, { consentRequired: true },
-    { displayName: '다른이름' }, { failed: true }, { mismatch: true }, { version: '2.0' }]) {
+    { displayName: '다른이름' }, { failed: true }, { mismatch: true }, { version: '2.0' }, { enabled: false }]) {
     const methods = []
     request.mock.mockImplementation(async (url, init) => {
       methods.push(init.method)
@@ -111,7 +111,7 @@ test('signup never publishes after an account switch, failed nickname save or ch
     })
     await assert.rejects(finishSignup(viewer, '새닉네임', { enabled: true, version: '1.0' }))
     assert.ok(!methods.includes('PUT'))
-    if (!change.failed && !change.mismatch && !change.version) assert.deepEqual(methods, ['GET'])
+    if (!change.failed && !change.mismatch && !change.version && change.enabled !== false) assert.deepEqual(methods, ['GET'])
   }
 })
 

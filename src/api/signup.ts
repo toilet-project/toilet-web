@@ -28,8 +28,11 @@ export async function finishSignup(viewer: RankingViewer, nickname: string, choi
   }
   if (choice) {
     const current = await getRankingConsent()
-    if (current.version !== choice.version || current.agreed) throw new RankingConsentChangedError()
-    if (current.enabled || choice.enabled) await setRankingConsent(choice.enabled, choice.version, profile)
+    // A refusal saved in another tab takes precedence over a stale signup form.
+    if (current.version !== choice.version || current.agreed || (choice.enabled && !current.enabled)) {
+      throw new RankingConsentChangedError()
+    }
+    if (current.enabled) await setRankingConsent(choice.enabled, choice.version, profile)
     profile.rankingConsentPending = false
   }
   return profile
