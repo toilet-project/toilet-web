@@ -1,6 +1,6 @@
 import type { ToiletDetailResponse } from '../api/toilets'
 import type { Locale } from '../i18n/locale'
-import { currentOpeningHours, formatOpenTime } from './detailFormatting.ts'
+import { currentOpeningHours, formatOpenTime, openingLabels } from './detailFormatting.ts'
 
 // A display-only reading of a complete, unambiguous time range. Never use this
 // to mark a place as open now, set search filters or publish verified hours.
@@ -21,19 +21,29 @@ function singleRecordedRange(type?: string, detail?: string) {
   return recordedRange(detail || type || '')
 }
 
+const listedHours = {
+  en: { label: 'Listed hours', missingDays: 'Days not specified' },
+  ja: { label: '掲載の利用時間', missingDays: '曜日の記載なし' },
+  'zh-CN': { label: '公布的开放时间', missingDays: '未注明开放日' },
+  'zh-TW': { label: '公布的開放時間', missingDays: '未註明開放日' },
+  'zh-HK': { label: '公布的開放時間', missingDays: '未註明開放日' },
+} satisfies Record<Exclude<Locale, 'ko'>, { label: string; missingDays: string }>
+
 // Raw ranges are display hints only. Leave existing parsed, confirmed,
 // manually edited or conflicting schedules to the standard formatter.
 export function detailOpeningText(toilet: ToiletDetailResponse, locale: Locale) {
   const hours = toilet.normalizedOpeningHours
-  if (locale === 'en' && hours?.status === 'REVIEW_REQUIRED'
+  if (locale !== 'ko' && hours?.status === 'REVIEW_REQUIRED'
     && hours.sourceChanged === false && hours.manualOverride === false
     && hours.openingPolicy === 'UNKNOWN' && hours.holidayPolicy === 'UNKNOWN'
     && !hours.open24h && hours.schedules?.length === 0) {
     const range = singleRecordedRange(toilet.openTime?.trim(), toilet.openTimeDetail?.trim())
     if (range) {
-      if (!range.days) return `Listed hours · ${range.time} · Days not specified`
-      const day = range.days === '평일' ? 'Weekdays' : range.days === '주말' ? 'Weekends' : 'Daily'
-      return `Listed hours · ${day} ${range.time}`
+      const { label, missingDays } = listedHours[locale]
+      if (!range.days) return `${label} · ${range.time} · ${missingDays}`
+      const { weekdays, weekends, daily } = openingLabels[locale]
+      const day = range.days === '평일' ? weekdays : range.days === '주말' ? weekends : daily
+      return `${label} · ${day} ${range.time}`
     }
   }
   return formatOpenTime(toilet, locale)

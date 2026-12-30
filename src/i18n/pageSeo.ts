@@ -3,6 +3,8 @@ import type { ToiletDetailResponse } from '../api/toilets'
 import type { Locale } from './locale'
 import { completeFacilityTranslation, localizedToiletAddress, localizeToiletDetail, toiletTranslation } from './toiletTranslations.ts'
 import { getDisplayAddress } from '../lib/address.ts'
+import { currentOpeningHours } from '../lib/detailFormatting.ts'
+import { message } from './messages.ts'
 import { placeData, SITE_ORIGIN, toiletMetadataText } from '../lib/seo.ts'
 import { regionToiletPath } from '../lib/regionToiletPath.ts'
 import { localizedPublicPath } from './routes.ts'
@@ -38,8 +40,9 @@ export function homeStructuredData(locale: Locale) {
 
 const fitsTitle = (title: string) => [...title].length <= 65
 
+const brand = ' | Geupddong'
+
 function englishFacilityTitle(name: string, heading: string, address: string) {
-  const brand = ' | Geupddong'
   const full = `${heading} · ${address}${brand}`
   const lowerName = name.toLowerCase().replace(/\s+/gu, ' ')
   const included = (part: string) => lowerName.includes(part.toLowerCase())
@@ -70,6 +73,37 @@ function englishFacilityTitle(name: string, heading: string, address: string) {
   return located || [heading + brand, compact + brand, heading].find(fitsTitle) || compact
 }
 
+type AsianLocale = Exclude<Locale, 'ko' | 'en'>
+const restroomLabels = { ja: 'トイレ', 'zh-CN': '厕所', 'zh-TW': '廁所', 'zh-HK': '公廁' } as const
+
+function fixtureLabel(detail: ToiletDetailResponse, locale: AsianLocale) {
+  if (detail.hasDiaperTable === 'Y') return message(locale, 'detail.diaper')
+  if (detail.maleChildToiletCount > 0 || detail.femaleChildToiletCount > 0) return message(locale, 'detail.childToilets')
+  if (detail.maleDisabledToiletCount > 0 || detail.femaleDisabledToiletCount > 0) return message(locale, 'detail.accessibleToilets')
+  return ''
+}
+
+function asianFacilityTitle(detail: ToiletDetailResponse, locale: AsianLocale, name: string, heading: string, address: string) {
+  const label = restroomLabels[locale]
+  const compact = name.includes(label) ? name : `${name}｜${label}`
+  // A name ending in "路11" does not contain the address "路1".
+  const start = name.indexOf(address)
+  const included = start >= 0 && !/^[\d０-９-]/u.test(name.slice(start + address.length))
+  const location = included ? '' : ` · ${address}`
+  // A listed range alone cannot establish opening days or holiday exceptions.
+  // Use at most one fact that is also shown on the detail page.
+  const hours = detail.normalizedOpeningHours?.status === 'CONFIRMED' ? currentOpeningHours(detail, locale) : ''
+  for (const fact of [hours, fixtureLabel(detail, locale)]) {
+    if (!fact || name.includes(fact)) continue
+    const title = `${compact}${location} · ${fact}`
+    if (fitsTitle(title)) return fitsTitle(title + brand) ? title + brand : title
+  }
+  // Never truncate the address, in particular its building or lot number.
+  return [heading + location + brand, compact + location + brand,
+    heading + location, compact + location, heading + brand, compact + brand]
+    .find(fitsTitle) ?? compact
+}
+
 export function facilityMetadataText(detail: ToiletDetailResponse, locale: Locale) {
   if (locale === 'ko') {
     const copy = toiletMetadataText(detail)
@@ -85,8 +119,10 @@ export function facilityMetadataText(detail: ToiletDetailResponse, locale: Local
           : { title: `${name}｜廁所位置與使用資訊`, description: `查看${name}的位置、開放時間與設施資訊。${address ? `地址：${address}。` : ''}前往前可透過地圖確認位置與已提供的使用資訊。` }
   const exact = toiletTranslation(detail, locale)
   const location = getDisplayAddress(exact?.roadAddress, exact?.jibunAddress).replace(/\s+/gu, ' ')
-  if (locale === 'en' && completeFacilityTranslation(exact)) {
-    return { title: englishFacilityTitle(name, text.title, location), description: text.description }
+  if (completeFacilityTranslation(exact)) {
+    const title = locale === 'en' ? englishFacilityTitle(name, text.title, location)
+      : asianFacilityTitle(detail, locale, name, text.title, location)
+    return { title, description: text.description }
   }
   const withLocation = `${text.title} · ${location} | Geupddong`
   const title = location && !name.includes(location) && fitsTitle(withLocation)

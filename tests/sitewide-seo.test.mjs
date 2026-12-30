@@ -117,6 +117,42 @@ test('English titles keep whole address components and avoid repeating names and
   assert.ok(title(longName.repeat(2), longAddress).startsWith(longName.repeat(2)))
 })
 
+for (const [locale, label, allDay, holiday, diaper] of [
+  ['ja', 'トイレ', '24時間利用可', '祝日は利用不可', 'おむつ交換台'],
+  ['zh-CN', '厕所', '24小时开放', '节假日不开放', '尿布更换台'],
+  ['zh-TW', '廁所', '24小時開放', '國定假日不開放', '尿布更換台'],
+  ['zh-HK', '公廁', '24小時開放', '公眾假期休息', '尿布更換台'],
+]) {
+  const name = '水辺' + label
+  const source = { name: '원문', translations: { [locale]: { name, roadAddress: '中央路12-3' } } }
+  const title = fields => facilityMetadataText({ ...source, ...fields }, locale).title
+  const confirmed = { status: 'CONFIRMED', sourceChanged: false, openingPolicy: 'ALWAYS', open24h: true, holidayPolicy: 'CLOSED' }
+
+  test(`${locale} titles distinguish colocated facilities with complete confirmed hours or a listed fixture`, () => {
+    const verified = title({ normalizedOpeningHours: confirmed, hasDiaperTable: 'Y' })
+    assert.equal(verified, `${name} · 中央路12-3 · ${allDay} · ${holiday} | Geupddong`)
+    assert.equal(title({ hasDiaperTable: 'Y' }), `${name} · 中央路12-3 · ${diaper} | Geupddong`)
+    for (const patch of [{ status: 'REVIEW_REQUIRED' }, { status: 'PARSED' }, { sourceChanged: true }]) {
+      assert.equal(title({ normalizedOpeningHours: { ...confirmed, ...patch }, openTimeDetail: '9시~18시' }), title({}))
+    }
+    assert.equal(title({ hasDiaperTable: 'N', maleDisabledToiletCount: 0, femaleChildToiletCount: -1 }), title({}))
+    assert.notEqual(title({ maleChildToiletCount: 1 }), title({ femaleDisabledToiletCount: 1 }))
+  })
+
+  test(`${locale} long titles prefer a whole local address and never cut off holiday exceptions`, () => {
+    const address = '東'.repeat(42) + '路11-2'
+    const fields = { translations: { [locale]: { name: '架空公園', jibunAddress: address } }, normalizedOpeningHours: confirmed }
+    const result = title(fields)
+    assert.ok(result.includes(address) && result.includes(label) && [...result].length <= 65)
+    assert.ok(!result.includes(allDay) || result.includes(holiday))
+    assert.notEqual(result, title({ translations: { [locale]: { name: '架空公園', jibunAddress: address + '1' } } }))
+    const numbered = title({ translations: { [locale]: { name: '中央路11', roadAddress: '中央路1' } } })
+    assert.match(numbered, / · 中央路1 /)
+    const long = '園'.repeat(68)
+    assert.ok(title({ translations: { [locale]: { name: long, roadAddress: address } } }).startsWith(long))
+  })
+}
+
 test('all facility languages keep translated visible names/addresses and one physical Place identity', () => {
   const detail = { id: 13144, name: '공학1호관', roadAddress: '대전광역시 유성구 대학로 99', jibunAddress: '', latitude: 36.3, longitude: 127.3,
     translations: Object.fromEntries(SUPPORTED_LOCALES.filter(l => l !== 'ko').map(locale => [locale, { name: `${locale} Building One`, roadAddress: `${locale} University Road 99`, jibunAddress: '' }])) }
