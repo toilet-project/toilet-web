@@ -74,7 +74,9 @@ import { REVIEW_DESIGN_PREVIEW, type PreviewReviewSummary, type ReviewEntryState
 import { REVIEW_API_ENABLED, REVIEW_UI_ENABLED, useReviews } from './components/reviews/useReviews'
 import { readReviewTestToilet } from './lib/reviewTestToilet'
 import { DetailLoadingFields, LoadingOpenTime } from './components/ToiletCardLoading'
-import { hasValue, formatOpenTime, formatFacilityLocation, formatLastUpdatedAt } from './lib/detailFormatting'
+import { hasValue, formatLastUpdatedAt } from './lib/detailFormatting'
+import { FacilityVisitSummary } from './components/FacilityVisitSummary'
+import { facilitySafetyItems, type FacilitySafetyItem } from './lib/facilitySafety'
 import { BrandWordmark } from './components/BrandWordmark'
 import { toiletCoordinates } from './lib/toiletRoute'
 import type { LikedToilet } from './lib/toiletEngagement'
@@ -1856,7 +1858,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
             <ToiletCardHeader onClose={closeDetailCard} closeLabel={t('common.close')} share={<ToiletShareLink key={displayToiletDetail.id} toiletId={displayToiletDetail.id} />}><span className="card-label">{toiletTypeLabel(displayToiletDetail.toiletType, locale)}</span><OriginalSourceBadge toilet={displayToiletDetail} locale={locale} /></ToiletCardHeader>
             <div className="review-card-title-row"><h1>{displayToiletDetail.name}</h1><div className="toilet-card-actions"><ToiletEngagement toiletId={displayToiletDetail.id} {...engagementProps} /></div></div>
             <p>{t('map.noCoordinates')}</p>
-            <p className="open-time">{formatOpenTime(displayToiletDetail, locale)}</p>
+            <FacilityVisitSummary toilet={displayToiletDetail} locale={locale} />
             {mapUnavailable && facilityContents}
             {REVIEW_UI_ENABLED && <ToiletCommunityRow onReview={() => reviewPreview.open(displayToiletDetail)} reviewEntry={reviewPreview.entryState(displayToiletDetail.id)} previewSummary={reviewPreview.summary(displayToiletDetail.id)} />}
             <PublicReviews toiletId={displayToiletDetail.id} toiletName={displayToiletDetail.name} toiletType={displayToiletDetail.toiletType} summary={reviewPreview.summary(displayToiletDetail.id)} />
@@ -1896,7 +1898,11 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
               </div>
             </div>
             <div ref={cardScrollRef} className="card-scroll-content">
-              {displayToiletDetail ? <p className="open-time">{displayToiletDetail.id === testToilet?.id ? t('map.reviewTestNotice') : formatOpenTime(displayToiletDetail, locale)}</p> : isDetailLoading && <LoadingOpenTime />}
+              {displayToiletDetail
+                ? displayToiletDetail.id === testToilet?.id
+                  ? <p className="open-time">{t('map.reviewTestNotice')}</p>
+                  : <FacilityVisitSummary toilet={displayToiletDetail} locale={locale} />
+                : isDetailLoading && <LoadingOpenTime />}
               {mapUnavailable && facilityContents}
               {!mapUnavailable && distanceToSelectedToilet && <div className="distance-from-current"><span className="distance-label">{distanceReferenceLabel}</span><strong className="distance-value">{distanceToSelectedToilet}</strong><span className="distance-caption">{t('map.straightLine')}</span></div>}
               <ToiletCommunityRow pendingReport={!isDesktop && !displayToiletDetail} onReport={isDesktop ? undefined : displayToiletDetail ? () => openReport({ toilet: displayToiletDetail, latitude: displaySelectedToilet.latitude, longitude: displaySelectedToilet.longitude }) : undefined}
@@ -2003,7 +2009,7 @@ function CoordinateGroupInlineDetails({ toilet, isLoading, error, onRetry, onRev
 
   return <div className="coordinate-inline-details">
     <OriginalSourceBadge toilet={display} locale={locale} />
-    <div className="coordinate-opening-row"><p className="open-time">{formatOpenTime(display, locale)}</p><div className="toilet-card-actions">{engagement && <ToiletEngagement toiletId={display.id} {...engagement} />}</div></div>
+    <div className="coordinate-opening-row"><FacilityVisitSummary toilet={display} locale={locale} /><div className="toilet-card-actions">{engagement && <ToiletEngagement toiletId={display.id} {...engagement} />}</div></div>
     <ToiletCommunityRow onReview={onReview} reviewEntry={reviewEntry} previewSummary={previewSummary} />
     <PublicReviews toiletId={display.id} toiletName={display.name} toiletType={display.toiletType} summary={previewSummary} />
     {address && <DetailRow className="coordinate-inline-address" label={t('detail.address')} value={address} copyable />}
@@ -2017,24 +2023,21 @@ function CoordinateGroupInlineDetails({ toilet, isLoading, error, onRetry, onRev
     <section className="coordinate-inline-facilities" aria-label={t('detail.safety')}>
       <h2>{t('detail.safety')}</h2>
       <div className="coordinate-facility-list">
-        <CompactFacilityStatus label={t('detail.bell')} available={display.hasEmergencyBell === 'Y'} location={display.emergencyBellLocation} />
-        <CompactFacilityStatus label="CCTV" available={display.hasCctv === 'Y'} />
-        <CompactFacilityStatus label={t('detail.diaper')} available={display.hasDiaperTable === 'Y'} location={display.diaperTableLocation} />
+        {facilitySafetyItems(display, locale).map(item => <CompactFacilityStatus key={item.label} item={item} />)}
       </div>
     </section>
     {hasValue(display.agencyName) && <DetailRow className="coordinate-inline-agency" label={t('detail.agency')} value={display.agencyName} />}
   </div>
 }
 
-function CompactFacilityStatus({ label, available, location }: { label: string; available: boolean; location?: string }) {
+function CompactFacilityStatus({ item }: { item: FacilitySafetyItem }) {
   const t = useMessages()
-  const locale = useLocale()
-  if (!available) return <div className="coordinate-facility"><span>{label}</span><strong className="is-unavailable">{t('detail.unavailable')}</strong></div>
-  if (!hasValue(location ?? '')) return <div className="coordinate-facility"><span>{label}</span><strong>{t('detail.available')}</strong></div>
+  const status = <strong className={item.statusClass}>{item.status}</strong>
+  if (item.location === null) return <div className="coordinate-facility"><span>{item.label}</span>{status}</div>
 
   return <details className="coordinate-facility coordinate-facility-with-location">
-    <summary><span>{label}</span><strong>{t('detail.available')}</strong><span className="coordinate-facility-location">{t('detail.location')} <i aria-hidden="true" /></span></summary>
-    <p>{formatFacilityLocation(location ?? '', locale)}</p>
+    <summary><span>{item.label}</span>{status}<span className="coordinate-facility-location">{t('detail.location')} <i aria-hidden="true" /></span></summary>
+    <p>{item.location}</p>
   </details>
 }
 

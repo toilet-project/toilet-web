@@ -157,6 +157,20 @@ test('mounting the interactive map removes the startup shell for every language'
   for (const locale of SUPPORTED_LOCALES) assert.equal(render(locale, true), '')
 })
 
+test('Korean facility opening and useful fixtures appear in the initial card before the collapsed body', () => {
+  const detail = { id: 1, name: '가상 시설', openTime: '정시', openTimeDetail: '9:00~18:00',
+    hasDiaperTable: 'Y', femaleDisabledToiletCount: 1, maleToiletCount: 2 }
+  const fragment = { fingerprint: 'test', html: '<div class="card-details">정시 · 9:00~18:00</div>' }
+  const html = renderToStaticMarkup(React.createElement(LocaleContext.Provider, { value: 'ko' },
+    React.createElement(MapRouteContext.Provider, { value: { mounted: false, register: () => {} } },
+      React.createElement(ToiletRouteBridge, { locale: 'ko', detail, fragment }))))
+  const [summary, body] = html.split('data-detail-fragment=')
+  assert.match(summary, /09:00–18:00.*요일 미표기/)
+  assert.match(summary, /기저귀 교환대 설치 · 장애인용 대변기/)
+  assert.doesNotMatch(summary, /매일|24시간 운영|영업 중/)
+  assert.match(body, /정시 · 9:00~18:00/)
+})
+
 test('a failed map bundle leaves one readable facility and an explicit localized retry', () => {
   const detail = { id: 10, name: '검증용 화장실', roadAddress: '검증로 1', openTime: '09:00~18:00',
     normalizedOpeningHours: { status: 'CONFIRMED', sourceChanged: false, openingPolicy: 'SCHEDULED',
