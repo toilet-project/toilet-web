@@ -1,8 +1,9 @@
 import { createIndexNowDelivery } from './indexNowDelivery.ts'
 import type { IndexNowIntent } from './indexNowDelivery.ts'
 import { createIndexNowOutbox } from './indexNowOutbox.ts'
-import type { IndexNowOutboxBucket } from './indexNowOutbox.ts'
+import type { IndexNowOutboxBucket, OutboxOutcome } from './indexNowOutbox.ts'
 import { indexNowFailureInfo } from './indexNow.ts'
+import { IndexNowRateLimitError } from './indexNowRateLimit.ts'
 
 const CONTROL_KEY = 'indexnow/control/v1/dispatch.json'
 // Keep five seconds for the HTTP timeout, and leave time for listing and claiming the outbox.
@@ -11,6 +12,7 @@ const INTENT_MS = 10_000
 const OUTBOX_MS = DISPATCH_MS - 5_000
 type RunSummary = { at: number; elapsedMs: number; yielded: boolean; state: string;
   intentBudgetLimited?: boolean; outboxBudgetLimited?: boolean;
+  outboxOutcome?: OutboxOutcome; submissionStatus?: number | null; batchUrlCount?: number;
   completed: number; received: number; deferred: number; blocked: number; compacted: number;
   intentScanned: number; outboxScanned: number; observedBlocked: number; staleStaged: number }
 type Control = { schema: 1; leaseUntil: number; nextRunAt: number; intentCursor?: string; outboxCursor?: string; lastRun?: RunSummary }
@@ -38,11 +40,16 @@ export async function dispatchIndexNow(options: {
     httpMetadata: { contentType: 'application/json' },
   })
   if (!lease) return { state: 'busy' }
-  let failure: { error: unknown } | undefined
+  let failure: { error: unknown; state: 'failed' | 'cooldown' } | undefined
+  function deferUntil(retryAt?: number) {
+    if (typeof retryAt === 'number' && Number.isSafeInteger(retryAt) && retryAt <= 8_640_000_000_000_000)
+      active.nextRunAt = Math.max(active.nextRunAt, retryAt)
+  }
   const proceed = () => now() - startedAt < DISPATCH_MS
   const summary = { completed: 0, received: 0, deferred: 0, blocked: 0, compacted: 0,
     intentScanned: 0, outboxScanned: 0, observedBlocked: 0, staleStaged: 0,
-    intentBudgetLimited: false, outboxBudgetLimited: false }
+    intentBudgetLimited: false, outboxBudgetLimited: false,
+    outboxOutcome: 'none' as OutboxOutcome, submissionStatus: null as number | null, batchUrlCount: 0 }
   const canDrain = (reserveMs = 0) => {
     if (now() - startedAt + reserveMs < OUTBOX_MS) return true
     summary.outboxBudgetLimited = true
@@ -57,7 +64,14 @@ export async function dispatchIndexNow(options: {
     async function drainPage() {
       const outbox = await queue.drain(options.send, { enabled: true, cursor: active.outboxCursor,
         limit: Math.min(10, 1000 - summary.outboxScanned), check: options.check, proceed: canDrain,
-        compactLimit: 2 - outboxCompacted })
+        compactLimit: 2 - outboxCompacted,
+        // Record the HTTP result even if saving individual receipts later fails.
+        onBatch({ outcome, status, urlCount, retryAt }) {
+          summary.outboxOutcome = outcome
+          summary.submissionStatus = status
+          summary.batchUrlCount = urlCount
+          if (outcome === 'rate_limit' || status === 429) deferUntil(retryAt)
+        } })
       active.outboxCursor = outbox.cursor; outboxCompacted += outbox.compacted ?? 0
       summary.outboxScanned += outbox.scanned ?? 0; summary.received += outbox.received
       summary.deferred += outbox.deferred; summary.blocked += outbox.blocked
@@ -84,6 +98,7 @@ export async function dispatchIndexNow(options: {
       summary.deferred += intents.deferred; summary.blocked += intents.blocked
       summary.compacted += intents.compacted; summary.observedBlocked += intents.observedBlocked
       summary.staleStaged += intents.staleStaged
+      if (intents.sharedCooldownUntil) throw new IndexNowRateLimitError(intents.sharedCooldownUntil)
       if (!intents.cursor || !intents.scanned) break
     }
     if (!outboxAttempted && (moreOutbox || queued > 0)) {
@@ -99,11 +114,11 @@ export async function dispatchIndexNow(options: {
     result = { state: 'processed', yielded: !proceed(), sampled: true, ...summary }
   } catch (error) {
     const info = indexNowFailureInfo(error)
-    if ('retryAt' in info && typeof info.retryAt === 'number') active.nextRunAt = Math.max(active.nextRunAt, info.retryAt)
-    failure = { error }
+    if ('retryAt' in info) deferUntil(info.retryAt)
+    failure = { error, state: info.reason === 'rate_limit' ? 'cooldown' : 'failed' }
   }
   active.lastRun = { at: startedAt, elapsedMs: Math.max(0, now() - startedAt), yielded: !proceed(),
-    state: failure ? 'failed' : 'processed', ...summary }
+    state: failure?.state ?? 'processed', ...summary }
   // A failed write keeps the lease until expiry; never erase or reset persisted cursors on restart.
   const released = await bucket.put(CONTROL_KEY, JSON.stringify({ ...active, leaseUntil: 0 }), {
     onlyIf: { etagMatches: lease.etag }, httpMetadata: { contentType: 'application/json' },

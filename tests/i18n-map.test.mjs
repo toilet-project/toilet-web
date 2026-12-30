@@ -5,7 +5,25 @@ import { toiletTypeLabel } from '../src/i18n/facilityLabels.ts'
 import { mapSystemNotice, localizeMapLabels } from '../src/i18n/mapLabels.ts'
 import { formatOpenTime, formatInstallationDate, formatFacilityLocation, formatLastUpdatedAt, hasVisibleKoreanOriginal } from '../src/lib/detailFormatting.ts'
 import { message } from '../src/i18n/messages.ts'
-import { fallbackToiletDisplayLanguages, localizeToilet, localizeToiletMapItem, localizeToiletMapSearch } from '../src/i18n/toiletTranslations.ts'
+import { fallbackToiletDisplayLanguages, localizedToiletAddress, localizeToilet, localizeToiletMapItem, localizeToiletMapSearch } from '../src/i18n/toiletTranslations.ts'
+
+test('address and original language badges follow the same language before address type', () => {
+  const source = { name: '원문', roadAddress: '원문 도로명', jibunAddress: '원문 지번', openTime: '24/7',
+    translations: {
+      en: { name: 'Name', roadAddress: 'English road', jibunAddress: 'English lot' },
+      'zh-CN': { name: '简体', roadAddress: ' ', jibunAddress: '简体地段' },
+      'zh-HK': { name: '香港', roadAddress: null, jibunAddress: '   ' },
+      ja: { name: '日本語', roadAddress: null, jibunAddress: '地番' },
+    } }
+  assert.equal(localizedToiletAddress(source, 'ko'), '원문 도로명')
+  assert.equal(localizedToiletAddress(source, 'en'), 'English road')
+  assert.equal(localizedToiletAddress(source, 'zh-HK'), '简体地段')
+  assert.deepEqual(fallbackToiletDisplayLanguages(source, 'zh-HK'), ['zh-CN'])
+  assert.equal(hasVisibleKoreanOriginal(source, 'ja'), false)
+  const unavailable = { ...source, translations: { ja: { name: '日本語' } } }
+  assert.equal(localizedToiletAddress(unavailable, 'ja'), '원문 도로명')
+  assert.equal(hasVisibleKoreanOriginal(unavailable, 'ja'), true)
+})
 
 test('only exact structured categories translate and unreviewed opening hours do not pretend to be translated', () => {
   assert.equal(toiletTypeLabel('공중화장실', 'en'), 'Public')

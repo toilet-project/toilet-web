@@ -1,7 +1,6 @@
 import type { Locale } from '../i18n/locale'
 import type { NormalizedOpeningHours, ToiletDetailResponse } from '../api/toilets'
-import { localizeToiletDetail } from '../i18n/toiletTranslations.ts'
-import { getDisplayAddress } from './address.ts'
+import { localizedToiletAddress, localizeToiletDetail } from '../i18n/toiletTranslations.ts'
 import { regionLabel } from './toiletRoute.ts'
 
 export type CountItem = { label: string; count: number }
@@ -137,7 +136,7 @@ export function hasVisibleKoreanOriginal(toilet: ToiletDetailResponse, locale: L
   const display = localizeToiletDetail(toilet, locale)
   const visible = [
     display.name,
-    getDisplayAddress(display.roadAddress, display.jibunAddress),
+    localizedToiletAddress(toilet, locale),
     regionLabel(display.region),
     formatOpenTime(display, locale),
     display.agencyName,

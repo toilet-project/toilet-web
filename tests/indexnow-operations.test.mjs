@@ -156,6 +156,90 @@ test('completed history is skipped using atomic metadata and bounded cursors eve
   assert.equal(status.sampled, true); assert.equal(status.lastRun.state, 'processed')
 })
 
+test('status treats absent or malformed dispatch diagnostics as unknown and never exposes arbitrary values', async () => {
+  const f = indexNowMemory()
+  for (const [fields, outcome] of [
+    [{}, null],
+    [{ outboxOutcome: path, submissionStatus: 429, batchUrlCount: -1 }, null],
+    [{ outboxOutcome: 'rate_limit', submissionStatus: 429 }, 'rate_limit'],
+    [{ outboxOutcome: 'http', submissionStatus: '429', batchUrlCount: 1.5 }, 'http'],
+    [{ outboxOutcome: 'http', submissionStatus: 600 }, 'http'],
+  ]) {
+    await f.bucket.put('indexnow/control/v1/dispatch.json', JSON.stringify({
+      schema: 1, leaseUntil: 0, nextRunAt: 0, lastRun: { state: 'processed', received: 2, ...fields },
+    }))
+    const { lastRun } = await op(f, { action: 'status' })
+    assert.equal(lastRun.received, 2); assert.equal(lastRun.outboxOutcome, outcome)
+    assert.equal(lastRun.submissionStatus, null); assert.equal(lastRun.batchUrlCount, null)
+    assert.ok(!JSON.stringify(lastRun).includes(path))
+  }
+})
+
+test('status distinguishes a pre-scan cooldown from a pause after a batch was claimed', async () => {
+  const f = indexNowMemory()
+  await createIndexNowOutbox(f.bucket, f.now).enqueue('waiting', [path])
+  const options = { enabled: true, bucket: f.bucket, now: f.now, resolve: never, send: never }
+  const pause = async () => { throw new IndexNowRateLimitError(f.now() + 1_200_000) }
+  await assert.rejects(dispatchIndexNow({ ...options, check: pause }), IndexNowRateLimitError)
+  const before = (await op(f, { action: 'status' })).lastRun
+  assert.equal(before.state, 'cooldown'); assert.equal(before.outboxOutcome, 'none')
+  assert.equal(before.submissionStatus, null); assert.equal(before.batchUrlCount, 0)
+  f.advance(1_200_000)
+  await dispatchIndexNow({ ...options, check: async () => {
+    if (f.records('indexnow/outbox/')[0].state === 'leased') await pause()
+  } })
+  const { lastRun, nextRunAt } = await op(f, { action: 'status' })
+  assert.equal(lastRun.state, 'processed'); assert.equal(lastRun.outboxOutcome, 'rate_limit')
+  assert.equal(lastRun.submissionStatus, null); assert.equal(lastRun.batchUrlCount, 1)
+  assert.equal(lastRun.deferred, 1); assert.equal(nextRunAt, f.now() + 1_200_000)
+  assert.equal(f.records('indexnow/outbox/')[0].attempts, 0)
+  assert.equal(f.records('indexnow/outbox/')[0].status, null)
+})
+
+test('status keeps the HTTP result if the outbox fails to persist the outcome', async () => {
+  for (const status of [202, 429]) {
+    const f = indexNowMemory(), queue = createIndexNowOutbox(f.bucket, f.now)
+    await queue.enqueue('one', [path]); await queue.enqueue('duplicate', [path])
+    const put = f.bucket.put, retryAt = f.now() + 3_600_000
+    f.bucket.put = async (key, body, opts) => {
+      if (key.startsWith('indexnow/outbox/') && JSON.parse(body).state !== 'leased') throw new Error('write failed')
+      return put(key, body, opts)
+    }
+    let calls = 0
+    await assert.rejects(dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, check,
+      resolve: never, send: async paths => {
+        calls++
+        if (status === 429) throw new IndexNowSubmissionError('http', 429, retryAt)
+        return { submitted: paths.length, status }
+      } }), /write failed/)
+    const { state, lastRun, nextRunAt } = await op(f, { action: 'status' })
+    assert.equal(calls, 1); assert.equal(state, 'idle'); assert.equal(lastRun.state, 'failed')
+    assert.equal(lastRun.outboxOutcome, status === 429 ? 'http' : 'received')
+    assert.equal(lastRun.submissionStatus, status); assert.equal(lastRun.batchUrlCount, 1)
+    assert.equal(lastRun.received, 0); assert.equal(lastRun.deferred, 0)
+    assert.equal(nextRunAt, status === 429 ? retryAt : f.now() + 600_000)
+    assert.ok(f.records('indexnow/outbox/').every(job => job.state === 'leased' && job.attempts === 1))
+    assert.ok(!JSON.stringify(lastRun).includes(path))
+  }
+})
+
+test('status reports failed submission categories without logging error text or inventing an HTTP code', async () => {
+  for (const [reason, error, code] of [
+    ['network', new IndexNowSubmissionError('network'), null],
+    ['timeout', new IndexNowSubmissionError('timeout'), null],
+    ['unexpected', new Error(path), null],
+    ['http', new IndexNowSubmissionError('http', 503), 503],
+  ]) {
+    const f = indexNowMemory()
+    await createIndexNowOutbox(f.bucket, f.now).enqueue('waiting', [path])
+    await dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, check, resolve: never,
+      send: async () => { throw error } })
+    const { lastRun } = await op(f, { action: 'status' })
+    assert.equal(lastRun.outboxOutcome, reason); assert.equal(lastRun.submissionStatus, code)
+    assert.equal(lastRun.batchUrlCount, 1); assert.ok(!JSON.stringify(lastRun).includes(path))
+  }
+})
+
 test('twenty-second soft budget yields safely without a remote call and keeps unresolved work recoverable', async () => {
   const f = indexNowMemory(), delivery = createIndexNowDelivery(f.bucket, f.now)
   await delivery.release(await delivery.prepare(Array.from({ length: 10 }, (_, i) => ({ ...event, toiletId: 177 + i })), [], before))
@@ -257,6 +341,9 @@ test('an early 429 cannot trigger more lookups or a second submission', async ()
   assert.equal(calls, 1); assert.equal(result.intentScanned, 0); assert.equal(result.deferred, 1)
   assert.equal(f.records('indexnow/outbox/')[0].dueAt, retryAt)
   assert.equal(f.records('indexnow/intents/')[0].state, 'pending')
+  const { lastRun, nextRunAt } = await op(f, { action: 'status' })
+  assert.equal(nextRunAt, retryAt); assert.equal(lastRun.batchUrlCount, 1)
+  assert.equal(lastRun.outboxOutcome, 'http'); assert.equal(lastRun.submissionStatus, 429)
 })
 
 test('an unchanged intent does not cause a second empty outbox listing', async () => {
@@ -271,6 +358,8 @@ test('an unchanged intent does not cause a second empty outbox listing', async (
   const result = await dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, check,
     resolve: async () => [], send: never })
   assert.equal(result.completed, 1); assert.equal(listings, 1)
+  assert.equal(result.outboxOutcome, 'none'); assert.equal(result.batchUrlCount, 0)
+  assert.equal(result.submissionStatus, null)
 })
 
 test('the intent cutoff reserves the remaining time for an existing job on a later page', async () => {
@@ -302,7 +391,9 @@ test('a slow final cooldown check leaves the HTTP timeout reserved and attempts 
     resolve: never, send: async paths => { calls++; return accepted(paths) } })
   assert.equal(result.outboxBudgetLimited, true); assert.equal(result.deferred, 1)
   assert.equal(calls, 0); assert.equal(f.records('indexnow/outbox/')[0].attempts, 0)
-  assert.equal((await op(f, { action: 'status' })).lastRun.outboxBudgetLimited, true)
+  const { lastRun } = await op(f, { action: 'status' })
+  assert.equal(lastRun.outboxBudgetLimited, true); assert.equal(lastRun.outboxOutcome, 'budget')
+  assert.equal(lastRun.batchUrlCount, 1); assert.equal(lastRun.submissionStatus, null)
 })
 
 test('a budget stop in a partial page preserves its input cursor for both queues', async () => {

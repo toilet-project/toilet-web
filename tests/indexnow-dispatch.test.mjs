@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { dispatchIndexNow } from '../src/server/indexNowDispatcher.ts'
 import { createIndexNowDelivery } from '../src/server/indexNowDelivery.ts'
+import { createIndexNowOutbox } from '../src/server/indexNowOutbox.ts'
 import { IndexNowSubmissionError, submitIndexNow } from '../src/server/indexNow.ts'
-import { IndexNowRateLimitError } from '../src/server/indexNowRateLimit.ts'
+import { createIndexNowRateLimit, IndexNowRateLimitError } from '../src/server/indexNowRateLimit.ts'
 import { createIndexNowDispatchRequest, verifyIndexNowDispatchRequest, runScheduledIndexNow } from '../indexnow-dispatch.mjs'
 import { indexNowMemory } from './fixtures/indexnow-memory.mjs'
 
@@ -24,6 +25,8 @@ test('scheduled/authenticated dispatch resolves a saved intent and records remot
   const result = await dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, check,
     resolve: async () => [path], send: accepted })
   assert.equal(result.completed, 1); assert.equal(result.received, 1)
+  assert.equal(result.outboxOutcome, 'received'); assert.equal(result.submissionStatus, 200)
+  assert.equal(result.batchUrlCount, 1)
   assert.ok([...f.objects.keys()].every(key => key.startsWith('indexnow/')))
 })
 
@@ -57,7 +60,42 @@ test('shared cooldown prevents all origin/submission work and keeps pending jobs
     check: async () => { throw new IndexNowRateLimitError(f.now() + 1_200_000) },
     resolve: never, send: never }), IndexNowRateLimitError)
   assert.equal(f.records('indexnow/intents/')[0].state, 'pending')
-  assert.equal(f.records('indexnow/control/')[0].nextRunAt, f.now() + 1_200_000)
+  const [control] = f.records('indexnow/control/')
+  assert.equal(control.nextRunAt, f.now() + 1_200_000)
+  assert.equal(control.lastRun.state, 'cooldown'); assert.equal(control.lastRun.outboxOutcome, 'none')
+  assert.equal(control.lastRun.submissionStatus, null); assert.equal(control.lastRun.batchUrlCount, 0)
+})
+
+test('a shared pause discovered after claiming an intent survives until the next eligible tick', async () => {
+  const f = indexNowMemory(); await ready(f)
+  const retryAt = f.now() + 3_600_000
+  const base = { enabled: true, bucket: f.bucket, now: f.now, resolve: never, send: never }
+  let lookups = 0
+  await assert.rejects(dispatchIndexNow({ ...base, check: async () => {
+    if (f.records('indexnow/intents/')[0].state === 'leased') throw new IndexNowRateLimitError(retryAt)
+  }, resolve: async () => { lookups++; return [] }, observe: never }), IndexNowRateLimitError)
+  const [control] = f.records('indexnow/control/')
+  assert.equal(control.nextRunAt, retryAt); assert.equal(control.leaseUntil, 0)
+  assert.equal(control.lastRun.state, 'cooldown'); assert.equal(control.lastRun.deferred, 1)
+  assert.equal(control.lastRun.submissionStatus, null); assert.equal(lookups, 0)
+  assert.equal(f.records('indexnow/intents/')[0].attempts, 0)
+  f.advance(600_000)
+  assert.equal((await dispatchIndexNow({ ...base, check: never })).state, 'waiting')
+  f.advance(retryAt - f.now())
+  assert.equal((await dispatchIndexNow({ ...base, check, resolve: async () => [] })).completed, 1)
+})
+
+test('one intent backing off must not delay other eligible work', async () => {
+  const f = indexNowMemory(); await ready(f)
+  const base = { enabled: true, bucket: f.bucket, now: f.now, check, resolve: never, send: never }
+  assert.equal((await dispatchIndexNow(base)).deferred, 1)
+  f.advance(600_000)
+  assert.equal((await dispatchIndexNow(base)).deferred, 1)
+  assert.equal(f.records('indexnow/intents/')[0].dueAt, f.now() + 1_200_000)
+  assert.equal(f.records('indexnow/control/')[0].nextRunAt, f.now() + 600_000)
+  await createIndexNowOutbox(f.bucket, f.now).enqueue('unrelated', [path])
+  f.advance(600_000)
+  assert.equal((await dispatchIndexNow({ ...base, send: accepted })).received, 1)
 })
 
 test('429 and process restart keep queued URLs available for a later scheduled invocation', async () => {
@@ -69,10 +107,45 @@ test('429 and process restart keep queued URLs available for a later scheduled i
   } })
   assert.equal(first.deferred, 1)
   f.advance(600_000)
-  assert.equal((await dispatchIndexNow({ ...base, send: accepted })).received, 0)
+  assert.equal((await dispatchIndexNow({ ...base, send: never })).state, 'waiting')
   f.advance(600_000)
   assert.equal((await dispatchIndexNow({ ...base, send: accepted })).received, 1)
   assert.equal(calls, 1)
+})
+
+test('a late 429 preserves one batch result across the next cron tick until the shared pause ends', async t => {
+  const f = indexNowMemory(), start = f.now()
+  t.mock.method(Date, 'now', f.now)
+  const limiter = createIndexNowRateLimit(f.bucket, f.now)
+  const queue = createIndexNowOutbox(f.bucket, f.now)
+  for (let i = 0; i < 10; i++) await queue.enqueue('duplicate-' + i, [path])
+  const list = f.bucket.list
+  let scans = 0, requests = 0
+  f.bucket.list = async options => { scans++; return list(options) }
+  const send = paths => submitIndexNow(paths, async () => {
+    requests++
+    if (requests === 1) {
+      f.advance(1_000)
+      return new Response(null, { status: 429 })
+    }
+    return new Response(null, { status: 202 })
+  }, never, limiter, 1)
+  const options = { enabled: true, bucket: f.bucket, now: f.now, resolve: never, send, check: limiter.check }
+  // Start the ten-minute pause at the response, not at the start of preparation.
+  await dispatchIndexNow({ ...options, send: paths => { f.advance(10_000); return send(paths) } })
+  const [control] = f.records('indexnow/control/')
+  assert.equal(control.nextRunAt, start + 611_000)
+  assert.equal(control.lastRun.deferred, 10); assert.equal(control.lastRun.batchUrlCount, 1)
+  assert.equal(control.lastRun.outboxOutcome, 'http'); assert.equal(control.lastRun.submissionStatus, 429)
+  const scansBeforeWait = scans
+  f.advance(start + 600_000 - f.now())
+  assert.equal((await dispatchIndexNow(options)).state, 'waiting')
+  assert.deepEqual(f.records('indexnow/control/')[0], control)
+  assert.equal(scans, scansBeforeWait); assert.equal(requests, 1)
+  f.advance(11_000)
+  const retry = await dispatchIndexNow(options)
+  assert.equal(requests, 2); assert.equal(retry.received, 10); assert.equal(retry.batchUrlCount, 1)
+  assert.equal(retry.outboxOutcome, 'received'); assert.equal(retry.submissionStatus, 202)
 })
 
 test('disabled preview dispatch cannot touch storage or emit requests', async () => {
