@@ -63,6 +63,9 @@ const rangeStatuses = {
   'zh-TW': ['平時開放', '開放時間不固定'],
   'zh-HK': ['一般開放', '開放時間不固定'],
 }
+const missingTime = {
+  ja: '時間帯の記載なし', 'zh-CN': '未注明具体时段', 'zh-TW': '未註明具體時段', 'zh-HK': '未註明具體時段',
+}
 
 const hostExamples = {
   ja: ['施設の運営時間', '営業時間', '勤務時間', '内'],
@@ -127,6 +130,8 @@ test('listed status and abbreviated hours never hide conflicting fields, extra c
     for (const locale of asianLocales) assert.equal(detailOpeningText(t, locale), formatOpenTime(t, locale), t.openTimeDetail)
   }
   for (const [openTime, openTimeDetail] of [
+    ['상시', '-'], ['정시', '-'], [null, '-'], ['미개방', '평일 9:00~18:00'], ['미개방', paired],
+    ['상시', '평일 9:00~18:00'], ['상시', paired],
     ['정시', '미개방'], ['미개방', '상시'], ['미개방', '영업시간 내'], ['미개방', '09:00~18:00'],
     ['미개방', '근무시간 내'], ['상시', '근무시간'], ['상시', '영업시간 내'], ['상시', '운영 시'],
     ['불규칙', '업무시간'], ['불규칙', '개관시간'], ['불규칙', '개장시간 내'],
@@ -137,13 +142,24 @@ test('listed status and abbreviated hours never hide conflicting fields, extra c
       '24시간', '0시간', '1.5시간', '12시간 운영', '영업시간 (공휴일 제외)', '영업시간 외',
       '근무시간 내 휴일 미개방', '개관시간 + 2시간', '주말 12시간'].map(detail => ['정시', detail]),
   ]) fallback({ ...raw, openTime, openTimeDetail, normalizedOpeningHours: pending })
+  for (const openTime of ['미개방', '불규칙']) {
+    for (const openTimeDetail of ['--', '–', '−', '- 휴무', '주말 미개방', '- 9:00~18:00']) {
+      fallback({ ...raw, openTime, openTimeDetail, normalizedOpeningHours: pending })
+    }
+  }
   for (const openTime of ['상시', '불규칙']) {
     for (const openTimeDetail of [
       '0:00~18:00', '00:00~24:00', '09:00~24:01', '24:00~24:00', '9:60~18:00', '9:00~18:60',
       '9:00~09:00', '22:00~02:00', '9:0~18:00', '09:00~18:0', '009:00~18:00', '9: 00~18:00',
       '09:00/18:00', '9시~18시', '9:00~18시', '9:00~18:00 영업시간 내',
-      '(9:00~18:00)', '평일 9:00~18:00', '9:00~18:00(주말)', '9:00~18:00 (공휴일 제외)',
-      '9:00~12:00, 13:00~18:00', paired, '미개방', '12시간', '주말 휴무',
+      '(9:00~18:00)', '9:00~18:00(주말)', '9:00~18:00 (공휴일 제외)',
+      '9:00~12:00, 13:00~18:00', '미개방', '12시간', '주말 휴무',
+      '평일 00:00~17:00', '평일 9:00~24:00', '평일 12:01~12:01', '평일 22:00~02:00',
+      '평일 9:60~17:00', '평일 9시~18시', '평일 09~18시', '평일 09:00~17:00 (공휴일 제외)',
+      '주말 10:00~16:00', '매일 9:00~18:00', '월~금 9:00~18:00', '09:00~18:00(평일)',
+      '주말 10:00~16:00, 평일 9:00~18:00', '평일 9:00~18:00; 평일 10:00~12:00',
+      '평일 9:00~18:00, 주말 10:00~24:00', '평일 9:00~18:00, 주말 00:00~06:00',
+      '평일 9:00~18:00, 주말 10:00~16:60', paired + ' 일요일 제외', paired + '+휴일 10:00~14:00',
       '운영시간 외', '영업시간 내 (공휴일 제외)', '근무시간 중 미개방', '영업시간 9~18시', '운영시간 + 근무시간',
       '평일 운영시간', '영업시간에만', '근무시간에 따름', '운영시간 내 휴무', '운영시간\n주말 제외',
     ]) fallback({ ...raw, openTime, openTimeDetail, normalizedOpeningHours: pending })
@@ -158,7 +174,10 @@ test('listed status and abbreviated hours never hide conflicting fields, extra c
       fallback({ ...raw, openTimeDetail, normalizedOpeningHours })
     }
     for (const openTime of ['상시', '불규칙']) fallback({ ...raw, openTime, normalizedOpeningHours })
-    fallback({ ...raw, openTime: '불규칙', openTimeDetail: '영업시간 내', normalizedOpeningHours })
+    for (const openTimeDetail of ['영업시간 내', '-', '평일 9:00~18:00', paired]) {
+      fallback({ ...raw, openTime: '불규칙', openTimeDetail, normalizedOpeningHours })
+    }
+    fallback({ ...raw, openTime: '미개방', openTimeDetail: '-', normalizedOpeningHours })
   }
 })
 
@@ -166,10 +185,18 @@ for (const locale of asianLocales) {
   test(`${locale} formats listed statuses, abbreviated hours, end-of-day and ordered day ranges only in the detail display`, () => {
     const [label, missing, weekdays, weekends] = listed[locale]
     const [regular, irregular] = rangeStatuses[locale]
+    const [closed] = statusExamples[locale]
     const { days } = openingLabels[locale]
     const base = { ...raw, normalizedOpeningHours: pending,
       translations: { [locale.toLowerCase()]: { name: 'Test', roadAddress: 'Test 1' } } }
     for (const [source, expected, openTime = '정시'] of [
+      ['-', closed + ' · ' + missingTime[locale], '미개방'],
+      ['-', irregular + ' · ' + missingTime[locale], '불규칙'],
+      ['평일 9:00~18:00', `${irregular} · ${weekdays} 09:00–18:00`, '불규칙'],
+      ['(평일): 0:01～23:59', `${irregular} · ${weekdays} 00:01–23:59`, '불규칙'],
+      [paired, `${irregular} · ${weekdays} 09:00–18:00 · ${weekends} 10:00–16:30`, '불규칙'],
+      ...[',', ';', '/', '·'].map(separator => [`평일 9:05~17:50 ${separator} 주말 10:10~15:15`,
+        `${irregular} · ${weekdays} 09:05–17:50 · ${weekends} 10:10–15:15`, '불규칙']),
       ['9:00 ~ 18:30', `${regular} · 09:00–18:30 · ${missing}`, '상시'],
       ['9:00 ~ 18:30', `${irregular} · 09:00–18:30 · ${missing}`, '불규칙'],
       ['0:01～9:05', `${regular} · 00:01–09:05 · ${missing}`, '상시'],
@@ -193,6 +220,7 @@ for (const locale of asianLocales) {
       const item = { ...base, openTime, openTimeDetail: source }
       const original = [openTime, source].filter(Boolean).join(' · ')
       assert.equal(detailOpeningText(item, locale), `${label} · ${expected}`, source)
+      assert.equal(detailOpeningText({ ...item, openTimeDetail: ' ' + source + ' ' }, locale), `${label} · ${expected}`)
       assert.equal(detailOpeningText(item, 'en'), 'Opening hours under review')
       assert.equal(koreanOpening(item).text, original)
       assert.equal(detailOpeningText(item, 'ko'), original)
