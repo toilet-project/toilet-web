@@ -86,29 +86,41 @@ for (const locale of asianLocales) {
   })
 }
 
-test('listed status never hides contradictory fields, extra clauses or protected hours', () => {
+test('listed status and abbreviated hours never hide conflicting fields, extra clauses or protected hours', () => {
   const fallback = t => {
-    for (const locale of asianLocales) assert.equal(detailOpeningText(t, locale), formatOpenTime(t, locale))
+    for (const locale of asianLocales) assert.equal(detailOpeningText(t, locale), formatOpenTime(t, locale), t.openTimeDetail)
   }
   for (const [openTime, openTimeDetail] of [
     ['정시', '미개방'], ['미개방', '상시'], ['미개방', '영업시간 내'], ['미개방', '09:00~18:00'],
     ['상시', '12시간'], ['상시', '주말 휴무'], ['불규칙', '근무시간'], ['정시', '상시 개방'],
-    ...['24시간', '0시간', '1.5시간', '12시간 운영', '09~18시', '영업시간 (공휴일 제외)', '영업시간 외',
+    [null, '09~18'], ['', '9-18'], ['09~18시', null], ['미개방', '09~18시'], ['상시', '09~18'], ['불규칙', '9-18시'],
+    ...['0~18', '00~18시', '09~24시', '9-25', '18~9시', '9~09', '9.5~18', '09~18시간',
+      '평일 09~18시', '09~18(주말)', '09~18시 (공휴일 제외)', '9~12, 13~18시', '(평일)9~18시+(주말)10~16시',
+      '24시간', '0시간', '1.5시간', '12시간 운영', '영업시간 (공휴일 제외)', '영업시간 외',
       '근무시간 내 휴일 미개방', '개관시간 + 2시간', '주말 12시간'].map(detail => ['정시', detail]),
   ]) fallback({ ...raw, openTime, openTimeDetail, normalizedOpeningHours: pending })
   for (const patch of [
     { manualOverride: true }, { sourceChanged: true }, { status: 'CONFIRMED' }, { schedules: [{}] },
-    { holidayPolicy: 'CLOSED' }, { openingPolicy: 'IRREGULAR' }, { open24h: true }, { open24h: false },
-  ]) fallback({ ...raw, openTimeDetail: '12시간', normalizedOpeningHours: { ...pending, ...patch } })
+    { holidayPolicy: 'CLOSED' }, { openingPolicy: 'IRREGULAR' }, { open24h: true }, { open24h: false }, { open24h: undefined },
+  ]) {
+    for (const openTimeDetail of ['12시간', '09~18', '09~18시']) {
+      fallback({ ...raw, openTimeDetail, normalizedOpeningHours: { ...pending, ...patch } })
+    }
+  }
 })
 
 for (const locale of asianLocales) {
-  test(`${locale} preserves end-of-day, explicit days and the order of paired ranges only in the detail display`, () => {
+  test(`${locale} formats abbreviated hours, end-of-day and ordered day ranges only in the detail display`, () => {
     const [label, missing, weekdays, weekends] = listed[locale]
     const { days } = openingLabels[locale]
     const base = { ...raw, normalizedOpeningHours: pending,
       translations: { [locale.toLowerCase()]: { name: 'Test', roadAddress: 'Test 1' } } }
-    for (const [source, expected] of [
+    for (const [source, expected, openTime = '정시'] of [
+      ['09~18', `09:00–18:00 · ${missing}`],
+      ['09~18시', `09:00–18:00 · ${missing}`],
+      ['9-18시', `09:00–18:00 · ${missing}`, null],
+      ['1 ～ 23', `01:00–23:00 · ${missing}`],
+      ['7 – 9시', `07:00–09:00 · ${missing}`, ''],
       ['9:00~24:00', `09:00–24:00 · ${missing}`],
       ['9시∼18시', `09:00–18:00 · ${missing}`],
       ['9시 30분~18시 05분', `09:30–18:05 · ${missing}`],
@@ -119,11 +131,13 @@ for (const locale of asianLocales) {
       [paired, `${weekdays} 09:00–18:00 · ${weekends} 10:00–16:30`],
       ['(주말)10:00~16:30+(평일)09:00~18:00', `${weekends} 10:00–16:30 · ${weekdays} 09:00–18:00`],
     ]) {
-      const item = { ...base, openTimeDetail: source }
+      const item = { ...base, openTime, openTimeDetail: source }
+      const original = [openTime, source].filter(Boolean).join(' · ')
       assert.equal(detailOpeningText(item, locale), `${label} · ${expected}`, source)
       assert.equal(detailOpeningText(item, 'en'), 'Opening hours under review')
-      assert.equal(koreanOpening(item).text, '정시 · ' + source)
-      assert.equal(formatOpenTime(item, locale), '정시 · ' + source)
+      assert.equal(koreanOpening(item).text, original)
+      assert.equal(detailOpeningText(item, 'ko'), original)
+      assert.equal(formatOpenTime(item, locale), original)
       assert.equal(currentOpeningHours(item, locale), '')
       assert.deepEqual(facilityMetadataText(item, locale), facilityMetadataText(base, locale))
       assert.deepEqual(localizedPlaceData(item, locale), localizedPlaceData(base, locale))

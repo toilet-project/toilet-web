@@ -63,6 +63,18 @@ function readRange(value: string, paired = false): Range | undefined {
   return { day, time: from + '–' + to }
 }
 
+// A trailing 시 applies to both hours. Bare numbers need the explicit fixed-hours type.
+// Parse the entire detail here so a day, exception or second interval cannot be lost.
+export function abbreviatedOpeningRange(type: string, detail: string) {
+  if (type && type !== '정시') return
+  const match = /^(\d{1,2})\s*[~～–-]\s*(\d{1,2})\s*(시?)$/u.exec(detail)
+  if (!match) return
+  const [, from, to, unit] = match
+  if (!type && !unit) return
+  if (+from < 1 || +from >= +to || +to > 23) return
+  return from.padStart(2, '0') + ':00–' + to.padStart(2, '0') + ':00'
+}
+
 // Display only. A partial match could silently discard closures or exceptions.
 export function listedOpeningRanges(value: string, locale: DisplayLocale, missingDays: string) {
   const parts = value.split(/[,;/·+]/u).map(part => part.trim())

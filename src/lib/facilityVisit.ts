@@ -1,7 +1,7 @@
 import type { ToiletDetailResponse } from '../api/toilets'
 import type { Locale } from '../i18n/locale'
 import { currentOpeningHours, formatOpenTime, openingLabels } from './detailFormatting.ts'
-import { listedOpeningRanges } from './listedOpeningRanges.ts'
+import { abbreviatedOpeningRange, listedOpeningRanges } from './listedOpeningRanges.ts'
 import { listedOpeningStatus } from './listedOpeningStatus.ts'
 
 // A display-only reading of a complete, unambiguous time range. Never use this
@@ -39,14 +39,16 @@ export function detailOpeningText(toilet: ToiletDetailResponse, locale: Locale) 
     && hours.sourceChanged === false && hours.manualOverride === false
     && hours.openingPolicy === 'UNKNOWN' && hours.holidayPolicy === 'UNKNOWN'
     && !hours.open24h && hours.schedules?.length === 0) {
-    const type = toilet.openTime?.trim()
-    const detail = toilet.openTimeDetail?.trim()
-    const text = recordedText(type, detail)
+    const type = toilet.openTime?.trim() ?? ''
+    const detail = toilet.openTimeDetail?.trim() ?? ''
     const { label, missingDays } = listedHours[locale]
     if (locale !== 'en' && hours.open24h === null) {
-      const status = listedOpeningStatus(type ?? '', detail ?? '', locale)
+      const status = listedOpeningStatus(type, detail, locale)
       if (status) return label + ' · ' + status
+      const abbreviated = abbreviatedOpeningRange(type, detail)
+      if (abbreviated) return label + ' · ' + abbreviated + ' · ' + missingDays
     }
+    const text = recordedText(type, detail)
     const range = recordedRange(text)
     if (range) {
       if (!range.days) return `${label} · ${range.time} · ${missingDays}`
