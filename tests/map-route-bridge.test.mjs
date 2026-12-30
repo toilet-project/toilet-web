@@ -213,6 +213,7 @@ test('localized summary and cached detail agree on listed times and the original
       }
       for (const [openTime, openTimeDetail] of [
         ['미개방', '미개방'], ['상시', null], ['정시', '영업시간 내'], ['정시', '12시간'],
+        ['정시', '09~18'], [null, '9-18시'],
       ]) {
         const fields = { openTime, openTimeDetail }
         const opening = detailOpeningText({ ...example, ...fields }, locale)
@@ -227,9 +228,11 @@ test('localized summary and cached detail agree on listed times and the original
       const conflict = renderDetail(locale, { openTime: '미개방' })
       assert.match(conflict, /source-language-badge/)
       assert.equal(conflict.split('미개방 · 9:00~18:00').length - 1, 2)
-      const exception = renderDetail(locale, { openTimeDetail: '평일 9시~18시 (공휴일 제외)' })
-      assert.match(exception, /source-language-badge/)
-      assert.match(exception, /공휴일 제외/)
+      for (const openTimeDetail of ['평일 9시~18시 (공휴일 제외)', '09~18시 (공휴일 제외)']) {
+        const exception = renderDetail(locale, { openTimeDetail })
+        assert.match(exception, /source-language-badge/)
+        assert.equal(exception.split('정시 · ' + openTimeDetail).length - 1, 2)
+      }
     }
   }
 })
