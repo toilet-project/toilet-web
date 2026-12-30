@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { parse } from 'parse5'
 import {signatureFor, REVALIDATION_PATH} from '../src/server/cacheRevalidation.ts'
 import { regionToiletPath } from '../src/lib/regionToiletPath.ts'
+import { facilitySeoSignals } from '../src/i18n/facilitySeo.ts'
 import { localizedRegionPath } from '../src/lib/regions.ts'
 import { localizedPublicPath } from '../src/i18n/routes.ts'
 import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
@@ -62,6 +63,7 @@ const productionReview = indexable
 const secret = 'test-only-signing-secret-at-least-32-bytes'
 let deleted = false
 let mapName = '지역 지도 검증 화장실'
+let mapTranslations
 let mapLatitude = 36.85
 let mapLongitude = 127.15
 let mapFailure = null
@@ -92,7 +94,7 @@ const api = createServer((req,res) => {
     if (mapFailure === 'truncated') return res.end(JSON.stringify({
       meta: { map_level: 8, display_type: 'MARKER', total_count: 1, result_count: 1 }, toilets: [],
     }))
-    const marker = { id: fixture.id, name: mapName, latitude: mapLatitude, longitude: mapLongitude }
+    const marker = { id: fixture.id, name: mapName, latitude: mapLatitude, longitude: mapLongitude, translations: mapTranslations }
     return res.end(JSON.stringify({ meta: { map_level: 8, display_type: 'MARKER', total_count: 1, result_count: 1 }, toilets: [marker], clusters: [] }))
   }
   if (req.url === '/api/v1/toilets/sitemap/shards') return res.end('[0,1,90]')
@@ -451,6 +453,7 @@ try {
   // A cold district for each failure keeps a previous valid data cache from
   // hiding it. The recovered marker must actually fall inside that district.
   mapName = '복구 검증 화장실'
+  mapTranslations = { en: { name: 'Recovered facility', roadAddress: 'Test road' }, ja: { name: '復旧テスト' } }
   for (const [failure, code, lat, lng] of [
     ['unavailable', '11110', 37.57, 126.98],
     ['truncated', '11440', 37.55, 126.92],
@@ -474,17 +477,34 @@ try {
 
     // Retry the identical documents before any marker refresh or invalidation.
     mapFailure = null
-    for (const path of paths) {
+    const row = { id: fixture.id, name: mapName, latitude: lat, longitude: lng, translations: mapTranslations }
+    for (const [index, path] of paths.entries()) {
       const recovered = await fetch(origin + path)
       assert.equal(recovered.status, 200, path)
-      const html = await recovered.text()
-      const anchor = `<a href="${path}/toilet/${fixture.id}-복구-검증-화장실">${mapName}</a>`
-      assert.ok(html.includes(anchor), `${failure}: ${path} must restore the server-rendered link`)
+      const locale = SUPPORTED_LOCALES[index]
+      const { canonical, eligible } = facilitySeoSignals(row, locale, true)
+      const links = []
+      function inspect(node, inDirectory = false) {
+        const attr = key => node.attrs?.find(item => item.name === key)?.value
+        const inside = inDirectory || (node.tagName === 'details' && attr('class') === 'region-facility-directory')
+        if (inside && node.tagName === 'a') links.push([attr('href'), attr('hreflang')])
+        for (const child of node.childNodes ?? []) inspect(child, inside)
+      }
+      inspect(parse(await recovered.text()))
+      assert.deepEqual(links, [[canonical, eligible ? undefined : 'ko']], `${failure}: ${path} must restore the canonical link`)
     }
     const recovered = await fetch(markerUrl)
     assert.equal(recovered.status, 200)
-    assert.deepEqual((await recovered.json()).toilets.map(row => row.id), [fixture.id])
+    assert.deepEqual((await recovered.json()).toilets.map(row => [row.id, row.detailLocale]), [[fixture.id, 'ko']])
+    for (const locale of ['en', 'ja']) {
+      const markers = await fetch(markerUrl.replace('locale=ko', 'locale=' + locale))
+      assert.equal(markers.status, 200)
+      const [item] = (await markers.json()).toilets
+      assert.equal(item.name, mapTranslations[locale].name)
+      assert.equal(item.detailLocale, locale === 'en' ? 'en' : 'ko')
+    }
   }
+  mapTranslations = undefined
   const oldSeoulUrl=`${origin}${encodeURI('/regions/서울특별시-11/종로구-11110')}`
   const newSeoulUrl=`${origin}${encodeURI('/regions/서울특별시-11/중구-11140')}`
   const oldSeoulEnUrl=`${origin}${localizedPublicPath(localizedRegionPath('en','11','11110'),'en')}`
