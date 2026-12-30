@@ -14,7 +14,7 @@ export function renderDetailFragment(model: DetailPresentation) {
   const capacity = model.capacity.groups.length ? `<section class="detail-section"><h2>${e(model.capacity.title)}</h2><div class="capacity-groups">${model.capacity.groups.map(group =>
     `<div class="capacity-group"><h3>${e(group.title)}</h3><dl>${group.items.map(item => `<div><dt>${e(item.label)}</dt><dd>${e(item.count)}${e(model.countSuffix)}</dd></div>`).join('')}</dl></div>`).join('')}</div></section>` : ''
   const facilities = model.safety.items.map(item => {
-    const label = `<strong>${e(item.label)}</strong><span class="facility-status${item.available ? '' : ' is-unavailable'}">${e(item.available ? model.safety.available : model.safety.unavailable)}</span>`
+    const label = `<strong>${e(item.label)}</strong><span class="facility-status ${e(item.statusClass)}">${e(item.status)}</span>`
     return item.location === null
       ? `<div class="facility-row">${label}<span class="facility-location-placeholder" aria-hidden="true"></span></div>`
       : `<details class="facility-row facility-row-expandable"><summary>${label}<span class="facility-location-label">${e(model.safety.location)} <span class="facility-location-arrow" aria-hidden="true"></span></span></summary><p>${e(model.safety.location)}: ${e(item.location)}</p></details>`

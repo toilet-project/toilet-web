@@ -1,0 +1,14 @@
+import type { ToiletDetailResponse } from '../api/toilets'
+import type { Locale } from '../i18n/locale'
+import { formatOpenTime } from '../lib/detailFormatting'
+import { koreanOpening, koreanVisitFacts } from '../lib/facilityVisit'
+
+export function FacilityVisitSummary({ toilet, locale }: { toilet: ToiletDetailResponse; locale: Locale }) {
+  if (locale !== 'ko') return <p className="open-time">{formatOpenTime(toilet, locale)}</p>
+  const { text, note } = koreanOpening(toilet)
+  const facts = koreanVisitFacts(toilet).slice(0, 2)
+  return <div className="facility-visit">
+    <p className="open-time">{text}{note && <span className="opening-note"> · {note}</span>}</p>
+    {facts.length > 0 && <p className="visit-facts">{facts.join(' · ')}</p>}
+  </div>
+}

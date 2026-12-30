@@ -22,9 +22,9 @@ export function ToiletDetailBody({ toilet }: { toilet: ToiletDetailResponse }) {
     </section>}
     <section className="detail-section facility-section"><h2>{model.safety.title}</h2>
       {model.safety.items.map(item => item.location === null
-        ? <div className="facility-row" key={item.label}><strong>{item.label}</strong><span className={'facility-status' + (item.available ? '' : ' is-unavailable')}>{item.available ? model.safety.available : model.safety.unavailable}</span><span className="facility-location-placeholder" aria-hidden="true" /></div>
+        ? <div className="facility-row" key={item.label}><strong>{item.label}</strong><span className={'facility-status ' + item.statusClass}>{item.status}</span><span className="facility-location-placeholder" aria-hidden="true" /></div>
         : <details className="facility-row facility-row-expandable" key={item.label}>
-          <summary><strong>{item.label}</strong><span className="facility-status">{model.safety.available}</span><span className="facility-location-label">{model.safety.location} <span className="facility-location-arrow" aria-hidden="true" /></span></summary>
+          <summary><strong>{item.label}</strong><span className={'facility-status ' + item.statusClass}>{item.status}</span><span className="facility-location-label">{model.safety.location} <span className="facility-location-arrow" aria-hidden="true" /></span></summary>
           <p>{model.safety.location}: {item.location}</p>
         </details>)}
     </section>
