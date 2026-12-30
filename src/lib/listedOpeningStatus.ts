@@ -42,6 +42,20 @@ const wording = {
 
 const hostHours = /^(영업|근무|운영|업무|개관|개장)\s*(?:시간(?:\s*(내|중|동안))?|(중|시))$/u
 
+function listedHostHours(type: string, detail: string, locale: DisplayLocale) {
+  const match = hostHours.exec(detail)
+  if (!match) return
+  const [, kind, qualifier, shortQualifier] = match
+  const labels = wording[locale]
+  const hours = labels.host[kind as Host] + (qualifier || shortQualifier ? labels.during : '')
+  if (type !== '불규칙') return hours
+
+  // The facility's hours are a condition, not a confirmed opening schedule.
+  if (kind === '운영' || kind === '영업' || kind === '근무') {
+    return [openingLabels[locale].irregular, hours].join(' · ')
+  }
+}
+
 // Use both source fields. A status must never hide a conflicting time or exception.
 export function listedOpeningStatus(type: string, detail: string, locale: DisplayLocale, missingDays: string) {
   const labels = wording[locale]
@@ -51,7 +65,7 @@ export function listedOpeningStatus(type: string, detail: string, locale: Displa
   }
   if (type === '상시' || type === '불규칙') {
     const time = listedClockInterval(detail)
-    if (!time) return
+    if (!time) return type === '불규칙' ? listedHostHours(type, detail, locale) : undefined
     const status = type === '상시' ? labels.regular : openingLabels[locale].irregular
     return [status, time, missingDays].join(' · ')
   }
@@ -59,6 +73,5 @@ export function listedOpeningStatus(type: string, detail: string, locale: Displa
 
   const duration = /^(0?[1-9]|1\d|2[0-3])\s*시간$/u.exec(detail)
   if (duration) return labels.duration(Number(duration[1]))
-  const host = hostHours.exec(detail)
-  if (host) return labels.host[host[1] as Host] + (host[2] || host[3] ? labels.during : '')
+  return listedHostHours(type, detail, locale)
 }
