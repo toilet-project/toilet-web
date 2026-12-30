@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { koreanOpening, koreanVisitFacts } from '../src/lib/facilityVisit.ts'
+import { detailOpeningText, koreanOpening, koreanVisitFacts } from '../src/lib/facilityVisit.ts'
+import { formatOpenTime } from '../src/lib/detailFormatting.ts'
 import { facilityMetadataText, localizedPlaceData } from '../src/i18n/pageSeo.ts'
 
 const raw = { id: 1, name: '시험관', roadAddress: '검증로 1', openTime: '정시',
@@ -27,6 +28,43 @@ test('midnight, exceptions, invalid times and contradictions stay literal', () =
     assert.equal(result.note, '등록 정보')
   }
   for (const type of ['미개방','불규칙','상시']) assert.equal(koreanOpening({ ...raw, openTime: type }).text, type + ' · 9:00 ~ 18:30')
+})
+
+const pending = { status: 'REVIEW_REQUIRED', openingPolicy: 'UNKNOWN', holidayPolicy: 'UNKNOWN',
+  open24h: null, schedules: [], sourceChanged: false, manualOverride: false }
+
+test('English detail displays listed ranges without assuming missing days or changing search metadata', () => {
+  for (const [source, expected] of [[' 9:00 ~ 18:30 ', '09:00–18:30 · Days not specified'],
+    ['(평일)9시~18시', 'Weekdays 09:00–18:00'], ['주말 10:00-16:30', 'Weekends 10:00–16:30'],
+    ['매일 0:00～23:59', 'Daily 00:00–23:59']]) {
+    const t = { ...raw, openTimeDetail: source, normalizedOpeningHours: pending }
+    assert.equal(detailOpeningText(t, 'en'), 'Listed hours · ' + expected)
+    assert.equal(formatOpenTime(t, 'en'), 'Opening hours under review')
+    for (const locale of ['ja', 'zh-CN', 'zh-TW', 'zh-HK']) {
+      assert.equal(detailOpeningText(t, locale), formatOpenTime(t, locale))
+    }
+    assert.deepEqual(facilityMetadataText(t, 'en'), facilityMetadataText(raw, 'en'))
+    assert.equal('openingHours' in localizedPlaceData(t, 'en'), false)
+  }
+})
+
+test('English detail preserves current schedules and withholds exceptions and stale ranges', () => {
+  const example = { ...raw, normalizedOpeningHours: pending }
+  for (const fields of [{ sourceChanged: true }, { sourceChanged: undefined }, { manualOverride: true },
+    { status: 'OTHER' }, { openingPolicy: 'CLOSED' }, { holidayPolicy: 'OPEN' }, { open24h: true },
+    { schedules: [{}] }, { schedules: undefined }]) {
+    assert.equal(detailOpeningText({ ...raw, normalizedOpeningHours: { ...pending, ...fields } }, 'en'), 'Opening hours under review')
+  }
+  for (const fields of [{ normalizedOpeningHours: null }, { openTime: '미개방' }, { openTime: '불규칙' },
+    ...['평일 9시~18시 (공휴일 제외)', '9:60~18:00', '22시~3시', '0시~24시', '9시~9시', '9시~12시, 13시~18시', '상시']
+      .map(openTimeDetail => ({ openTimeDetail }))]) {
+    assert.equal(detailOpeningText({ ...example, ...fields }, 'en'), 'Opening hours under review')
+  }
+  for (const status of ['PARSED', 'CONFIRMED']) {
+    const hours = { ...pending, status, openingPolicy: 'ALWAYS', open24h: true }
+    assert.equal(detailOpeningText({ ...raw, normalizedOpeningHours: hours }, 'en'), 'Open 24 hours')
+  }
+  assert.equal(detailOpeningText({}, 'en'), 'Opening hours unavailable')
 })
 
 test('only current confirmed schedules enter Korean descriptions and Place', () => {

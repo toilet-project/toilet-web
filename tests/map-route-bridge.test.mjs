@@ -43,6 +43,8 @@ const { LocaleContext } = await import('../src/i18n/context.ts')
 const { SUPPORTED_LOCALES } = await import('../src/i18n/locale.ts')
 const { localizedPublicPath } = await import('../src/i18n/routes.ts')
 const { message } = await import('../src/i18n/messages.ts')
+const { detailPresentation } = await import('../src/lib/detailPresentation.ts')
+const { renderDetailFragment } = await import('../src/server/detailFragmentTemplate.ts')
 hooks.deregister()
 
 function render(locale, mounted, Component = MapRouteBridge) {
@@ -169,6 +171,22 @@ test('Korean facility opening and useful fixtures appear in the initial card bef
   assert.match(summary, /기저귀 교환대 설치 · 장애인용 대변기/)
   assert.doesNotMatch(summary, /매일|24시간 운영|영업 중/)
   assert.match(body, /정시 · 9:00~18:00/)
+})
+
+test('English summary and cached detail agree on listed times before the map loads', () => {
+  const detail = { id: 1, name: '모의 시설', openTime: '정시', openTimeDetail: '9:00~18:00',
+    translations: { en: { name: 'Sample Park', roadAddress: '1 Test Road' } },
+    normalizedOpeningHours: { status: 'REVIEW_REQUIRED', openingPolicy: 'UNKNOWN', holidayPolicy: 'UNKNOWN',
+      open24h: null, schedules: [], manualOverride: false, sourceChanged: false } }
+  const fragment = { fingerprint: 'test', html: renderDetailFragment(detailPresentation(detail, 'en')) }
+  const html = renderToStaticMarkup(React.createElement(LocaleContext.Provider, { value: 'en' },
+    React.createElement(MapRouteContext.Provider, { value: { mounted: false, register: () => {} } },
+      React.createElement(ToiletRouteBridge, { locale: 'en', detail, fragment }))))
+  const [summary, body] = html.split('data-detail-fragment=')
+  for (const part of [summary, body]) {
+    assert.match(part, /Listed hours · 09:00–18:00 · Days not specified/)
+    assert.doesNotMatch(part, /정시|Daily|under review/)
+  }
 })
 
 test('a failed map bundle leaves one readable facility and an explicit localized retry', () => {
