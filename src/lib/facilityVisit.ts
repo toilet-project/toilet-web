@@ -2,6 +2,7 @@ import type { ToiletDetailResponse } from '../api/toilets'
 import type { Locale } from '../i18n/locale'
 import { currentOpeningHours, formatOpenTime, openingLabels } from './detailFormatting.ts'
 import { listedOpeningRanges } from './listedOpeningRanges.ts'
+import { listedOpeningStatus } from './listedOpeningStatus.ts'
 
 // A display-only reading of a complete, unambiguous time range. Never use this
 // to mark a place as open now, set search filters or publish verified hours.
@@ -30,7 +31,7 @@ const listedHours = {
   'zh-HK': { label: '公布的開放時間', missingDays: '未註明開放日' },
 } satisfies Record<Exclude<Locale, 'ko'>, { label: string; missingDays: string }>
 
-// Raw ranges are display hints only. Leave existing parsed, confirmed,
+// Raw hours are display hints only. Leave existing parsed, confirmed,
 // manually edited or conflicting schedules to the standard formatter.
 export function detailOpeningText(toilet: ToiletDetailResponse, locale: Locale) {
   const hours = toilet.normalizedOpeningHours
@@ -42,6 +43,10 @@ export function detailOpeningText(toilet: ToiletDetailResponse, locale: Locale) 
     const detail = toilet.openTimeDetail?.trim()
     const text = recordedText(type, detail)
     const { label, missingDays } = listedHours[locale]
+    if (locale !== 'en' && hours.open24h === null) {
+      const status = listedOpeningStatus(type ?? '', detail ?? '', locale)
+      if (status) return label + ' · ' + status
+    }
     const range = recordedRange(text)
     if (range) {
       if (!range.days) return `${label} · ${range.time} · ${missingDays}`

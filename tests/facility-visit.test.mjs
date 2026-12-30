@@ -58,6 +58,50 @@ for (const [locale, [label, missing, weekdays, weekends, daily]] of Object.entri
 const asianLocales = ['ja', 'zh-CN', 'zh-TW', 'zh-HK']
 const paired = '(평일)09:00-18:00+(주말)10:00-16:30'
 
+const statusExamples = {
+  ja: ['利用不可と登録されています', '通常開放（時間帯の記載なし）', '営業時間内', '開館時間', '12時間（開始・終了時刻の記載なし）'],
+  'zh-CN': ['登记为不开放', '平时开放（未注明具体时段）', '营业时间内', '开馆时间', '12小时（未注明起止时间）'],
+  'zh-TW': ['登記為不開放', '平時開放（未註明具體時段）', '營業時間內', '開館時間', '12小時（未註明起訖時間）'],
+  'zh-HK': ['登記為不開放', '一般開放（未註明具體時段）', '營業時間內', '開館時間', '12小時（未註明開始及結束時間）'],
+}
+
+for (const locale of asianLocales) {
+  test(`${locale} distinguishes a listed status, host hours and a duration from a schedule`, () => {
+    const [closed, regular, business, museum, duration] = statusExamples[locale]
+    for (const [openTime, openTimeDetail, expected] of [
+      ['미개방', '미개방', closed], [null, '미개방', closed], ['상시', null, regular],
+      ['', ' 상시 개방 ', regular], ['정시', '영업시간 내', business], [null, '개관 시간', museum],
+      ['정시', '12시간', duration], [null, '12 시간', duration],
+      ['정시', '1시간', duration.replace('12', '1')], ['정시', '23시간', duration.replace('12', '23')],
+    ]) {
+      const item = { ...raw, openTime, openTimeDetail, normalizedOpeningHours: pending }
+      assert.equal(detailOpeningText(item, locale), listed[locale][0] + ' · ' + expected)
+      assert.equal(currentOpeningHours(item, locale), '')
+      assert.equal(formatOpenTime(item, locale), [openTime, openTimeDetail].filter(Boolean).join(' · '))
+      assert.equal(detailOpeningText(item, 'ko'), formatOpenTime(item, 'ko'))
+      assert.equal(detailOpeningText(item, 'en'), 'Opening hours under review')
+      assert.deepEqual(facilityMetadataText(item, locale), facilityMetadataText(raw, locale))
+      assert.deepEqual(localizedPlaceData(item, locale), localizedPlaceData(raw, locale))
+    }
+  })
+}
+
+test('listed status never hides contradictory fields, extra clauses or protected hours', () => {
+  const fallback = t => {
+    for (const locale of asianLocales) assert.equal(detailOpeningText(t, locale), formatOpenTime(t, locale))
+  }
+  for (const [openTime, openTimeDetail] of [
+    ['정시', '미개방'], ['미개방', '상시'], ['미개방', '영업시간 내'], ['미개방', '09:00~18:00'],
+    ['상시', '12시간'], ['상시', '주말 휴무'], ['불규칙', '근무시간'], ['정시', '상시 개방'],
+    ...['24시간', '0시간', '1.5시간', '12시간 운영', '09~18시', '영업시간 (공휴일 제외)', '영업시간 외',
+      '근무시간 내 휴일 미개방', '개관시간 + 2시간', '주말 12시간'].map(detail => ['정시', detail]),
+  ]) fallback({ ...raw, openTime, openTimeDetail, normalizedOpeningHours: pending })
+  for (const patch of [
+    { manualOverride: true }, { sourceChanged: true }, { status: 'CONFIRMED' }, { schedules: [{}] },
+    { holidayPolicy: 'CLOSED' }, { openingPolicy: 'IRREGULAR' }, { open24h: true }, { open24h: false },
+  ]) fallback({ ...raw, openTimeDetail: '12시간', normalizedOpeningHours: { ...pending, ...patch } })
+})
+
 for (const locale of asianLocales) {
   test(`${locale} preserves end-of-day, explicit days and the order of paired ranges only in the detail display`, () => {
     const [label, missing, weekdays, weekends] = listed[locale]

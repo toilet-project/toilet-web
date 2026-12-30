@@ -1,0 +1,53 @@
+import type { Locale } from '../i18n/locale'
+
+type DisplayLocale = Exclude<Locale, 'ko' | 'en'>
+type Host = '영업' | '근무' | '운영' | '업무' | '개관' | '개장'
+
+// "상시" supplies no schedule. The normalized "always" label implies daily access.
+const wording = {
+  ja: {
+    closed: '利用不可と登録されています', regular: '通常開放（時間帯の記載なし）',
+    duration: (n: number) => `${n}時間（開始・終了時刻の記載なし）`,
+    host: { 영업: '営業時間', 근무: '勤務時間', 운영: '施設の運営時間', 업무: '業務時間', 개관: '開館時間', 개장: '開場時間' },
+    during: '内',
+  },
+  'zh-CN': {
+    closed: '登记为不开放', regular: '平时开放（未注明具体时段）',
+    duration: (n: number) => `${n}小时（未注明起止时间）`,
+    host: { 영업: '营业时间', 근무: '工作时间', 운영: '设施运营时间', 업무: '办公时间', 개관: '开馆时间', 개장: '场地开放时间' },
+    during: '内',
+  },
+  'zh-TW': {
+    closed: '登記為不開放', regular: '平時開放（未註明具體時段）',
+    duration: (n: number) => `${n}小時（未註明起訖時間）`,
+    host: { 영업: '營業時間', 근무: '上班時間', 운영: '設施營運時間', 업무: '辦公時間', 개관: '開館時間', 개장: '場地開放時間' },
+    during: '內',
+  },
+  'zh-HK': {
+    closed: '登記為不開放', regular: '一般開放（未註明具體時段）',
+    duration: (n: number) => `${n}小時（未註明開始及結束時間）`,
+    host: { 영업: '營業時間', 근무: '工作時間', 운영: '設施運作時間', 업무: '辦公時間', 개관: '開館時間', 개장: '場地開放時間' },
+    during: '內',
+  },
+} satisfies Record<DisplayLocale, {
+  closed: string
+  regular: string
+  duration: (n: number) => string
+  host: Record<Host, string>
+  during: string
+}>
+
+const hostHours = /^(영업|근무|운영|업무|개관|개장)\s*(?:시간(?:\s*(내|중|동안))?|(중|시))$/u
+
+// Use both source fields. A status must never hide a conflicting time or exception.
+export function listedOpeningStatus(type: string, detail: string, locale: DisplayLocale) {
+  const labels = wording[locale]
+  if (detail === '미개방' && (!type || type === '미개방')) return labels.closed
+  if ((type === '상시' && !detail) || (!type && /^상시\s*개방$/u.test(detail))) return labels.regular
+  if (type && type !== '정시') return
+
+  const duration = /^(0?[1-9]|1\d|2[0-3])\s*시간$/u.exec(detail)
+  if (duration) return labels.duration(Number(duration[1]))
+  const host = hostHours.exec(detail)
+  if (host) return labels.host[host[1] as Host] + (host[2] || host[3] ? labels.during : '')
+}
