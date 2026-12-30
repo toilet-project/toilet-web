@@ -5,7 +5,9 @@ import { localizedToiletAddress, localizeToiletDetail } from '../i18n/toiletTran
 import { localizedPublicPath } from '../i18n/routes'
 import { regionLabel } from './toiletRoute'
 import { districtForToilet, getProvince, regionName, localizedRegionPath } from './regions'
-import { visibleCounts, hasValue, formatOpenTime, formatPhoneNumber, formatInstallationDate, formatFacilityLocation } from './detailFormatting'
+import { visibleCounts, hasValue, formatOpenTime, formatPhoneNumber, formatInstallationDate } from './detailFormatting'
+import { facilitySafetyItems } from './facilitySafety'
+import { koreanOpening } from './facilityVisit'
 
 export type DetailPresentation = ReturnType<typeof detailPresentation>
 
@@ -32,19 +34,16 @@ export function detailPresentation(toilet: ToiletDetailResponse, locale: Locale)
       { label: t('detail.childToilets'), count: display.femaleChildToiletCount },
     ]) },
   ].filter(group => group.items.length)
-  const facility = (label: string, available: boolean, rawLocation = '') => ({ label, available,
-    location: available && hasValue(rawLocation) ? formatFacilityLocation(rawLocation, locale) : null })
+  const opening = locale === 'ko' ? koreanOpening(display) : null
   return {
     title: t('detail.title'), copy: t('detail.copy'), countSuffix: locale === 'ko' ? '대' : '',
     address: { label: t('detail.address'), value: localizedToiletAddress(toilet, locale) },
     region: { label: t('detail.region'), value: region,
       href: district && province ? localizedPublicPath(localizedRegionPath(locale, district.provinceCode, district.code), locale)! : null },
-    opening: { label: t('detail.openingDetails'), value: formatOpenTime(display, locale) },
+    opening: { label: opening?.label ?? t('detail.openingDetails'), value: opening?.detail ?? formatOpenTime(display, locale) },
     installed: hasValue(display.installationDate) ? { label: t('detail.installed'), value: formatInstallationDate(display.installationDate, locale) } : null,
     capacity: { title: t('detail.capacity'), groups },
-    safety: { title: t('detail.safety'), available: t('detail.available'), unavailable: t('detail.unavailable'), location: t('detail.location'),
-      items: [facility(t('detail.bell'), display.hasEmergencyBell === 'Y', display.emergencyBellLocation),
-        facility('CCTV', display.hasCctv === 'Y'), facility(t('detail.diaper'), display.hasDiaperTable === 'Y', display.diaperTableLocation)] },
+    safety: { title: t('detail.safety'), location: t('detail.location'), items: facilitySafetyItems(display, locale) },
     other: [
       ...(hasValue(display.agencyName) ? [{ label: t('detail.agency'), value: display.agencyName }] : []),
       ...(hasValue(display.phoneNumber) ? [{ label: t('detail.phone'), value: formatPhoneNumber(display.phoneNumber) }] : []),

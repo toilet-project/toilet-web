@@ -1,6 +1,7 @@
 import type { ToiletDetailResponse } from '../api/toilets.ts'
 import { getDisplayAddress } from './address.ts'
-import { formatNormalizedOpeningHours } from './detailFormatting.ts'
+import { currentOpeningHours } from './detailFormatting.ts'
+import { koreanVisitFacts } from './facilityVisit.ts'
 import { regionLabel, toiletCoordinates } from './toiletRoute.ts'
 import { regionToiletPath } from './regionToiletPath.ts'
 import { SITE_ORIGIN } from './robotsPolicy.ts'
@@ -16,25 +17,23 @@ export function toiletMetadataText(detail: ToiletDetailResponse) {
   const name = /화\s*장\s*실/u.test(shortened) ? shortened : [shortened, '화장실'].filter(Boolean).join(' ')
   const region = regionLabel(detail.region)
   const address = getDisplayAddress(detail.roadAddress, detail.jibunAddress).replace(/\s+/gu, ' ')
-  const hours = detail.normalizedOpeningHours
   // Don't infer real-time opening or 24-hour access from unreviewed free text.
-  const schedule = hours?.status === 'CONFIRMED' && hours.sourceChanged === false
-    && (hours.openingPolicy !== 'SCHEDULED' || Array.isArray(hours.schedules))
-    ? formatNormalizedOpeningHours(hours, 'ko') : ''
+  const schedule = detail.normalizedOpeningHours?.status === 'CONFIRMED' ? currentOpeningHours(detail, 'ko') : ''
   const heading = `${name} 위치·${schedule ? '개방시간' : '편의시설'}`
   // A whole road address distinguishes names shared by multiple locations in one district.
   const qualifier = [address, region].find(value => value && !name.includes(value) && [...`${heading} | ${value} | 급똥`].length <= 65)
   const title = qualifier ? `${heading} | ${qualifier}` : heading
-  const features = [detail.hasDiaperTable === 'Y' && '기저귀 교환대', detail.hasEmergencyBell === 'Y' && '비상벨']
-    .filter(Boolean).join('·')
   // Prefer the complete address. If space is tight, keep the district and never cut a schedule in half.
   const fits = (text: string) => [...text].length <= 80
   const location = [address, region].find(value => value && fits(`${name} · ${value}`))
   let description = location ? `${name} · ${location}` : name
-  for (const fact of [schedule, features && `${features} 설치`]) {
-    if (fact && fits(`${description} · ${fact}`)) description += ` · ${fact}`
+  let factCount = 0
+  for (const fact of [schedule, ...koreanVisitFacts(detail)]) {
+    if (!fact || !fits(`${description} · ${fact}`)) continue
+    description += ` · ${fact}`
+    if (++factCount === 3) break
   }
-  if (fits(`${description}. 지도에서 위치와 이용 정보를 확인하세요.`))
+  if (!factCount && fits(`${description}. 지도에서 위치와 이용 정보를 확인하세요.`))
     description += '. 지도에서 위치와 이용 정보를 확인하세요.'
   return { title, description }
 }

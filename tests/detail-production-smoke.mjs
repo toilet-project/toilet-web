@@ -291,7 +291,7 @@ try {
   if (!foreignUiEnabled) assert.doesNotMatch(html.split('</head>')[0],/hreflang="en"/i)
   const assertMetadata = (document, name) => {
     const title = `${name} 위치·편의시설 | 충청남도 천안시 서북구 검증로 1 | 급똥`
-    const description = `${name} · 충청남도 천안시 서북구 검증로 1 · 비상벨 설치. 지도에서 위치와 이용 정보를 확인하세요.`
+    const description = `${name} · 충청남도 천안시 서북구 검증로 1 · 비상벨 설치 · 남성 대변기 3대 · 여성 대변기 5대`
     assert.ok(document.includes(`<title>${title}</title>`))
     for (const [attribute,key,value] of [
       ['name','description',description], ['property','og:title',title],

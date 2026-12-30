@@ -12,7 +12,7 @@ import { OriginalSourceBadge } from './OriginalSourceBadge'
 import { ToiletCommunityRow, ToiletReportEntry } from './ToiletCommunityRow'
 import { ToiletCardHeader } from './ToiletCardHeader'
 import { PublicReviews } from './reviews/PublicReviews'
-import { formatOpenTime } from '../lib/detailFormatting'
+import { FacilityVisitSummary } from './FacilityVisitSummary'
 import { toiletPath } from '../lib/toiletRoute'
 import { localizedPublicPath } from '../i18n/routes'
 import type { Locale } from '../i18n/locale'
@@ -37,7 +37,7 @@ export function ToiletRouteBridge({ detail, locale = 'ko', path: overridePath, f
     <ToiletCardHeader closeHref={mapPath} closeLabel={t('common.close')} report={!mapFailed && reviewsEnabled && <ToiletReportEntry disabled />} share={<ToiletShareLink key={displayDetail.id} toiletId={displayDetail.id} />}><span className="card-label">{toiletTypeLabel(displayDetail.toiletType, locale)}</span><OriginalSourceBadge toilet={displayDetail} locale={locale} /></ToiletCardHeader>
     <div className="place-card-summary">{reviewsEnabled ? <div className="review-card-title-row"><h1>{displayDetail.name}</h1></div> : <h1>{displayDetail.name}</h1>}</div>
     <div className="card-scroll-content">
-      <p className="open-time">{formatOpenTime(displayDetail, locale)}</p>
+      <FacilityVisitSummary toilet={displayDetail} locale={locale} />
       {!mapFailed && <>
         <div className="distance-from-current" aria-label={t('map.distanceLoading')}><span className="distance-label">{t('map.distanceFrom')}</span><strong className="distance-value">—</strong><span className="distance-caption">{t('map.straightLine')}</span></div>
         <div className="route-preview-community"><ToiletCommunityRow pendingReport pendingReview={reviewsEnabled} /></div>

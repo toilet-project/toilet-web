@@ -227,8 +227,8 @@ test('toilet metrics center labels and values in equal columns, with a separate 
 test('report uses an accessible icon in the card header while group details retain metrics and heart', async () => {
   const app = await source('../src/App.tsx')
   const inline = app.slice(app.indexOf('function CoordinateGroupInlineDetails'), app.indexOf('function CompactFacilityStatus'))
-  const openingActions = inline.slice(inline.indexOf('<div className="coordinate-opening-row"><p'), inline.indexOf('<ToiletCommunityRow onReview='))
-  assert.ok(openingActions.includes('formatOpenTime(display, locale)'))
+  const openingActions = inline.slice(inline.indexOf('<div className="coordinate-opening-row"><FacilityVisitSummary'), inline.indexOf('<ToiletCommunityRow onReview='))
+  assert.ok(openingActions.includes('<FacilityVisitSummary toilet={display} locale={locale} />'))
   assert.ok(openingActions.includes('<ToiletEngagement toiletId={display.id}'))
   assert.doesNotMatch(inline, /ToiletReportEntry/)
   assert.doesNotMatch(app, /review-group-title-row/)

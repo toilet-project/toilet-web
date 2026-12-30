@@ -24,13 +24,17 @@ const openingLabels = {
   'zh-HK': { reviewing: '開放時間待確認', pending: '暫無開放時間資料', allDay: '24小時開放', closed: '未開放', irregular: '開放時間不固定', always: '每日開放', holidayOpen: '公眾假期開放', holidayClosed: '公眾假期休息', dayClosed: '不開放', nextDay: ' 翌日', daily: '每日', weekdays: '平日', weekends: '週末', days: ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'], unavailable: '無法確認' },
 } satisfies Record<Locale, { reviewing: string; pending: string; allDay: string; closed: string; irregular: string; always: string; holidayOpen: string; holidayClosed: string; dayClosed: string; nextDay: string; daily: string; weekdays: string; weekends: string; days: string[]; unavailable: string }>
 
-export function formatOpenTime(toilet: ToiletDetailResponse, locale: Locale = 'ko') {
+export function currentOpeningHours(toilet: ToiletDetailResponse, locale: Locale) {
   const normalized = toilet.normalizedOpeningHours
-  if (normalized && !normalized.sourceChanged && (normalized.status === 'PARSED' || normalized.status === 'CONFIRMED')) {
-    const formatted = formatNormalizedOpeningHours(normalized, locale)
-    if (formatted) return formatted
-  }
+  if (!normalized || normalized.sourceChanged !== false
+    || (normalized.status !== 'PARSED' && normalized.status !== 'CONFIRMED')
+    || (normalized.openingPolicy === 'SCHEDULED' && !Array.isArray(normalized.schedules))) return ''
+  return formatNormalizedOpeningHours(normalized, locale)
+}
 
+export function formatOpenTime(toilet: ToiletDetailResponse, locale: Locale = 'ko') {
+  const formatted = currentOpeningHours(toilet, locale)
+  if (formatted) return formatted
   const raw = [toilet.openTime, toilet.openTimeDetail].filter(hasValue).join(' · ')
   if (locale === 'en') return raw ? openingLabels.en.reviewing : openingLabels.en.pending
   return raw || openingLabels[locale].pending
@@ -65,6 +69,7 @@ function formatSchedules(schedules: NormalizedOpeningHours['schedules'], locale:
     const days = formatDays(group.days, locale)
     if (group.closed) return `${days} ${labels.dayClosed}`
     if (!group.start || !group.end) return ''
+    if (locale === 'ko' && group.crossesMidnight) return `${days} ${group.start}–다음 날 ${group.end}`
     const nextDay = group.crossesMidnight ? labels.nextDay : ''
     return `${days} ${group.start}–${group.end}${nextDay}`
   }).filter(Boolean).join(' · ')
