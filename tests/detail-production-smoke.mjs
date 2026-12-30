@@ -6,12 +6,50 @@ import { once } from 'node:events'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { parse } from 'parse5'
 import {signatureFor, REVALIDATION_PATH} from '../src/server/cacheRevalidation.ts'
 import { regionToiletPath } from '../src/lib/regionToiletPath.ts'
 import { localizedRegionPath } from '../src/lib/regions.ts'
 import { localizedPublicPath } from '../src/i18n/routes.ts'
 import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
 import { message } from '../src/i18n/messages.ts'
+
+async function checkPublicSearchPages(origin) {
+  const pages = [
+    ['/', '내 주변 화장실 찾기'],
+    ['/map', message('ko', 'map.title')],
+    ['/map?nearby=1', message('ko', 'map.title')],
+    ['/regions', '전국 지역별 공중화장실 지도'],
+    [regionToiletPath(fixture), fixture.name],
+  ]
+  const text = node => node.nodeName === '#text' ? node.value : (node.childNodes ?? []).map(text).join('')
+  const blocked = /\b(?:noindex|none)\b/i
+  for (const agent of ['Googlebot', 'Yeti', 'Bingbot']) {
+    for (const [path, heading] of pages) {
+      const label = `${agent} ${heading === fixture.name ? 'detail' : path}`
+      const response = await fetch(new URL(path, origin), {
+        redirect: 'manual', headers: { 'user-agent': agent, accept: 'text/html' }, signal: AbortSignal.timeout(30_000),
+      })
+      assert.equal(response.status, 200, label)
+      assert.match(response.headers.get('content-type') ?? '', /^text\/html/i, label)
+      assert.doesNotMatch(response.headers.get('x-robots-tag') ?? '', blocked, label)
+      const canonicals = [], headings = []
+      function inspect(node) {
+        const attr = key => node.attrs?.find(item => item.name === key)?.value ?? ''
+        if (node.tagName === 'meta' && /^(robots|googlebot|yeti|bingbot)$/i.test(attr('name'))) {
+          assert.doesNotMatch(attr('content'), blocked, label)
+        }
+        if (node.tagName === 'link' && attr('rel') === 'canonical') canonicals.push(new URL(attr('href')).href)
+        if (node.tagName === 'h1') headings.push(text(node).trim())
+        for (const child of node.childNodes ?? []) inspect(child)
+      }
+      inspect(parse(await response.text()))
+      assert.ok(headings.includes(heading), `${label} server-rendered h1`)
+      assert.ok(canonicals.length === 1 && canonicals[0] === new URL(path.split('?')[0], 'https://geupddong.com').href,
+        `${label} canonical`)
+    }
+  }
+}
 
 const counts = new Map()
 const indexable = process.argv.includes('--indexable')
@@ -278,6 +316,7 @@ try {
     assert.match(robots,/Sitemap: https:\/\/geupddong.com\/sitemap.xml/)
     assert.doesNotMatch(robots,/Disallow: \/toilet/)
     assert.match(html,/<meta name="robots" content="index, follow"/)
+    await checkPublicSearchPages(origin)
   } else {
     assert.match(robots,/Disallow: \//)
     assert.doesNotMatch(robots,/Sitemap:/)
