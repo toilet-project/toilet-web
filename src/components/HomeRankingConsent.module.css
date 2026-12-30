@@ -23,8 +23,8 @@ button.trigger:hover { text-decoration: underline; text-underline-offset: 3px; }
   overscroll-behavior: contain;
 }
 .dialog::backdrop { background: #132c2066; }
-.content { padding: 10px 16px 16px; font-size: 14px; }
-.content > p { margin: 10px 0; text-align: center; }
+.content { position: relative; padding: 26px 22px 22px; font-size: 14px; }
+.content > p { margin: 12px 26px; text-align: center; }
 .close, .retry {
   display: grid;
   place-items: center;
@@ -35,8 +35,11 @@ button.trigger:hover { text-decoration: underline; text-underline-offset: 3px; }
   font: inherit;
   cursor: pointer;
 }
-.close { width: 36px; height: 36px; margin: 0 0 10px auto; font-size: 22px; border-radius: 50%; }
+.close { position: absolute; top: 15px; right: 14px; width: 36px; height: 36px; font-size: 22px; border-radius: 50%; }
 .retry { min-height: 44px; margin: 0 auto; padding: 0 18px; }
 .close:disabled { opacity: .6; cursor: wait; }
 .close:hover, .retry:hover { background: #e1f0e6; }
 .content > button:focus-visible { outline: 2px solid #267a50; outline-offset: 2px; }
+@media (max-width: 380px) {
+  .content { padding: 23px 16px 16px; }
+}

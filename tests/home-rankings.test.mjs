@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { registerHooks } from 'node:module'
 import { decodePopular, decodeRanking, districtLabel, popularMetrics, rankRanges } from '../src/lib/homeRankings.ts'
 import { GET } from '../src/app/api/home-preview/route.ts'
 
@@ -97,6 +98,51 @@ test('each popular list accepts up to ten public facilities and only supported t
 })
 
 const preview = 'https://preview.geupddong.com'
+const api = 'https://api.example.test'
+const hooks = registerHooks({
+  resolve(id, context, next) {
+    if (id.startsWith('.') && !id.endsWith('.ts')) return next(id + '.ts', context)
+    return next(id, context)
+  },
+})
+process.env.NEXT_PUBLIC_API_BASE_URL = api
+const { loadPopular, loadRanking } = await import('../src/api/homeRankings.ts')
+hooks.deregister()
+
+test('preview uses the official rankings for all ranges, without storing rows or sharing personal requests', async t => {
+  globalThis.location = { origin: preview }
+  const writes = []
+  globalThis.sessionStorage = globalThis.localStorage = { setItem: key => writes.push(key) }
+  t.after(() => { delete globalThis.location; delete globalThis.sessionStorage; delete globalThis.localStorage })
+  const signal = new AbortController().signal
+  for (const range of rankRanges) for (const signedIn of [false, true]) {
+    const first = Number(range.split('-')[0])
+    const items = [{ ...leader, nickname: '토몽', rank: first }]
+    const me = signedIn ? { ...mine, rank: 107, nickname: '초록 휴지' } : null
+    const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ items, me }))
+    assert.deepEqual((await loadRanking(signedIn, range, signal)).value, { items, me })
+    assert.equal(fetch.mock.callCount(), 1)
+    const [target, init] = fetch.mock.calls[0].arguments
+    assert.equal(target, api + '/api/v1/growth/ranking' + (range === '1-10' ? '' : '?range=' + range))
+    assert.equal(init.credentials, signedIn ? 'include' : 'omit')
+    assert.equal(init.cache, 'no-store')
+    assert.equal(init.signal, signal)
+    fetch.mock.restore()
+  }
+  assert.deepEqual(writes, [])
+})
+
+test('preview popular districts still read the short-lived public relay', async t => {
+  globalThis.location = { origin: preview }
+  t.after(() => { delete globalThis.location })
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(popular, { headers: { 'X-Home-Preview-TTL': '5000' } }))
+  const now = Date.now()
+  const { value, expiresAt } = await loadPopular('11350', new AbortController().signal)
+  assert.deepEqual(value, popular)
+  assert.ok(expiresAt >= now + 5000 && expiresAt <= Date.now() + 5000)
+  assert.equal(fetch.mock.calls[0].arguments[0], '/api/home-preview?sigunguCode=11350')
+})
+
 const connection = { origin: 'https://test-home-only.trycloudflare.com', token: 'a'.repeat(64) }
 const url = (query, host = preview) => host + '/api/home-preview?' + query
 const request = (query = 'ranking=1', options) => new Request(url(query), options)
