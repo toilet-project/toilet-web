@@ -214,6 +214,7 @@ test('localized summary and cached detail agree on listed times and the original
       for (const [openTime, openTimeDetail] of [
         ['미개방', '미개방'], ['상시', null], ['정시', '영업시간 내'], ['정시', '12시간'],
         ['상시', '9:00~18:30'], ['불규칙', '08:30-24:00'],
+        ['불규칙', '운영시간'], ['불규칙', '영업 시'], ['불규칙', '근무시간 내'],
         ['정시', '09~18'], [null, '9-18시'],
       ]) {
         const fields = { openTime, openTimeDetail }
@@ -228,6 +229,7 @@ test('localized summary and cached detail agree on listed times and the original
       }
       for (const [openTime, openTimeDetail] of [
         ['미개방', '9:00~18:00'], ['상시', '00:00~24:00'], ['불규칙', '9:00~18:30 (공휴일 제외)'],
+        ['미개방', '근무시간 내'], ['불규칙', '운영시간 중 주말 제외'],
         ['정시', '평일 9시~18시 (공휴일 제외)'], ['정시', '09~18시 (공휴일 제외)'],
       ]) {
         const exception = renderDetail(locale, { openTime, openTimeDetail })
