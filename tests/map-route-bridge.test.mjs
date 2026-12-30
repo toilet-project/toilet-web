@@ -44,6 +44,7 @@ const { SUPPORTED_LOCALES } = await import('../src/i18n/locale.ts')
 const { localizedPublicPath } = await import('../src/i18n/routes.ts')
 const { message } = await import('../src/i18n/messages.ts')
 const { detailPresentation } = await import('../src/lib/detailPresentation.ts')
+const { detailOpeningText } = await import('../src/lib/facilityVisit.ts')
 const { renderDetailFragment } = await import('../src/server/detailFragmentTemplate.ts')
 hooks.deregister()
 
@@ -210,6 +211,22 @@ test('localized summary and cached detail agree on listed times and the original
           assert.doesNotMatch(part, /정시|평일|주말|source-language-badge/)
         }
       }
+      for (const [openTime, openTimeDetail] of [
+        ['미개방', '미개방'], ['상시', null], ['정시', '영업시간 내'], ['정시', '12시간'],
+      ]) {
+        const fields = { openTime, openTimeDetail }
+        const opening = detailOpeningText({ ...example, ...fields }, locale)
+        assert.ok(opening.startsWith(label + ' · '))
+        assert.doesNotMatch(opening, /[가-힣]/)
+        const html = renderDetail(locale, fields)
+        assert.ok(html.includes(`<p class="open-time">${opening}</p>`))
+        assert.ok(html.includes(`<dd><span>${opening}</span></dd>`))
+        assert.doesNotMatch(html, /source-language-badge/)
+        assert.match(renderDetail(locale, { ...fields, agencyName: '관리 기관' }), /source-language-badge/)
+      }
+      const conflict = renderDetail(locale, { openTime: '미개방' })
+      assert.match(conflict, /source-language-badge/)
+      assert.equal(conflict.split('미개방 · 9:00~18:00').length - 1, 2)
       const exception = renderDetail(locale, { openTimeDetail: '평일 9시~18시 (공휴일 제외)' })
       assert.match(exception, /source-language-badge/)
       assert.match(exception, /공휴일 제외/)
