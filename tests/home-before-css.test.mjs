@@ -26,11 +26,11 @@ test('a direct public home starts before CSS only once and retains its hydration
   }
   runInNewContext(homeBootstrap, sandbox)
   assert.equal(removed, 1)
-  assert.equal(requests, 1)
+  assert.equal(requests, 0)
   document.currentScript = { hasAttribute: () => false }
   runInNewContext(homeBootstrap, sandbox)
   assert.equal(await window.__homePosition.fix, null)
-  assert.equal(requests, 1)
+  assert.equal(requests, 0)
   assert.equal(permissions, 1)
   assert.equal(window.__homeStartedEarly, undefined)
 })

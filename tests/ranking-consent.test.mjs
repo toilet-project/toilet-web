@@ -30,6 +30,8 @@ const hooks = registerHooks({
   },
 })
 const { getRankingConsent, setRankingConsent, RANKING_CONSENT_CHANGED } = await import('../src/api/rankingConsent.ts')
+const { finishSignup, validSignupNickname, signupRankingPolicy } = await import('../src/api/signup.ts')
+const { canPromptForRanking, dismissRankingPrompt, resetRankingPrompt, rankingPromptDismissed } = await import('../src/lib/rankingPrompt.ts')
 const { RankingDisclosure } = await import('../src/components/RankingVisibility.tsx')
 const { VisibilitySetting } = await import('../src/components/VisibilitySetting.tsx')
 const { LocaleContext } = await import('../src/i18n/context.ts')
@@ -38,6 +40,80 @@ hooks.deregister()
 const pending = { enabled: true, agreed: false, version: '1.0', contentPath: '/policies/privacy#ranking' }
 const viewer = { userId: '1001', displayName: ' 토몽 ', email: 'private@example.net' }
 const expected = { expectedUserId: '1001', expectedNickname: '토몽' }
+
+test('only an active undecided account is prompted, and closing does not store account data', t => {
+  const active = { ...viewer, status: 'ACTIVE', consentRequired: false, rankingConsentPending: true }
+  assert.equal(canPromptForRanking(active), true)
+  for (const profile of [null, undefined, ...['SUSPENDED', 'WITHDRAWN', 'PENDING_CONSENT'].map(status => ({ ...active, status })),
+    { ...active, consentRequired: true }, { ...active, rankingConsentPending: false }, { ...active, rankingConsentPending: undefined }])
+    assert.equal(canPromptForRanking(profile), false)
+  const data = new Map()
+  globalThis.window = { sessionStorage: { getItem: k => data.get(k), setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) } }
+  t.after(() => { resetRankingPrompt(); delete globalThis.window })
+  assert.equal(rankingPromptDismissed(), false)
+  dismissRankingPrompt()
+  assert.deepEqual([...data.values()], ['1'])
+  assert.equal(rankingPromptDismissed(), true)
+  resetRankingPrompt()
+  assert.equal(rankingPromptDismissed(), false)
+  assert.equal(data.size, 0)
+  delete window.sessionStorage
+  dismissRankingPrompt()
+  assert.equal(rankingPromptDismissed(), true)
+})
+
+test('signup only offers a single recognized optional document and validates edits', () => {
+  const policy = { key: 'RANKING_PUBLICATION', required: false, version: pending.version, contentPath: pending.contentPath }
+  assert.equal(signupRankingPolicy([{ key: 'SERVICE_TERMS', required: true }, policy]), policy)
+  for (const list of [[], [policy, policy], [{ ...policy, required: true }], [{ ...policy, version: '2.0' }],
+    [{ ...policy, contentPath: '/unrecognized' }]]) assert.equal(signupRankingPolicy(list), null)
+  for (const name of ['   ', 'A', 'A'.repeat(31), '가\u200b나', '가\n나']) assert.equal(validSignupNickname(name), false)
+  for (const name of ['토몽', '  가나다  ', 'A'.repeat(30)]) assert.ok(validSignupNickname(name))
+})
+
+test('signup verifies activation and saves the edited public nickname before the separate ranking choice', async t => {
+  const active = { ...viewer, status: 'ACTIVE', consentRequired: false, rankingConsentPending: true }
+  globalThis.window = new EventTarget()
+  t.after(() => { delete globalThis.window })
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push([init.method, url.split('/auth/')[1], init.body && JSON.parse(init.body)])
+    if (url.endsWith('/auth/me')) return Response.json(active)
+    if (init.method === 'PATCH') return Response.json({ displayName: '초록토몽' })
+    if (init.method === 'GET') return Response.json(pending)
+    return Response.json({ ...pending, enabled: true, agreed: true })
+  })
+  const profile = await finishSignup(viewer, ' 초록토몽 ', { enabled: true, version: pending.version })
+  assert.equal(profile.rankingConsentPending, false)
+  assert.equal(profile.displayName, '초록토몽')
+  assert.deepEqual(calls, [
+    ['GET', 'me', undefined], ['PATCH', 'me/profile', { displayName: '초록토몽' }],
+    ['GET', 'consents/ranking', undefined],
+    ['PUT', 'consents/ranking', { enabled: true, version: '1.0', expectedUserId: viewer.userId, expectedNickname: '초록토몽' }],
+  ])
+  calls.length = 0
+  await finishSignup(viewer, viewer.displayName)
+  assert.deepEqual(calls, [['GET', 'me', undefined]])
+})
+
+test('signup never publishes after an account switch, failed nickname save or changed policy', async t => {
+  const active = { ...viewer, status: 'ACTIVE', consentRequired: false, rankingConsentPending: true }
+  const request = t.mock.method(globalThis, 'fetch')
+  for (const change of [{ userId: '2002' }, { status: 'PENDING_CONSENT' }, { consentRequired: true },
+    { displayName: '다른이름' }, { failed: true }, { mismatch: true }, { version: '2.0' }, { enabled: false }]) {
+    const methods = []
+    request.mock.mockImplementation(async (url, init) => {
+      methods.push(init.method)
+      if (url.endsWith('/auth/me')) return Response.json({ ...active, ...change })
+      if (init.method === 'PATCH') return change.failed ? new Response(null, { status: 400 })
+        : Response.json({ displayName: change.mismatch ? '예전닉네임' : '새닉네임' })
+      return Response.json({ ...pending, ...change })
+    })
+    await assert.rejects(finishSignup(viewer, '새닉네임', { enabled: true, version: '1.0' }))
+    assert.ok(!methods.includes('PUT'))
+    if (!change.failed && !change.mismatch && !change.version && change.enabled !== false) assert.deepEqual(methods, ['GET'])
+  }
+})
 
 test('a default-on preference is not consent, only versioned choices write and notify', async t => {
   const changes = []

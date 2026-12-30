@@ -15,7 +15,7 @@ export function rankingChanges() {
   return channel
 }
 export const RANKING_POLICY_PATH = '/policies/privacy#ranking'
-const policyVersion = '1.0'
+export const RANKING_POLICY_VERSION = '1.0'
 const url = createApiUrl('/api/v1/auth/consents/ranking')
 
 export type RankingViewer = Pick<AuthProfile, 'userId' | 'displayName'>
@@ -41,7 +41,7 @@ async function readConsent(response: Response): Promise<RankingConsent> {
   if (!response.ok) throw new Error('RANKING_CONSENT_UNAVAILABLE')
   const { enabled, agreed, version, contentPath } = await response.json() as RankingConsent
   if (typeof enabled !== 'boolean' || typeof agreed !== 'boolean' || (agreed && !enabled)
-    || version !== policyVersion || contentPath !== RANKING_POLICY_PATH) throw new Error('INVALID_RANKING_CONSENT')
+    || version !== RANKING_POLICY_VERSION || contentPath !== RANKING_POLICY_PATH) throw new Error('INVALID_RANKING_CONSENT')
   return { enabled, agreed, version, contentPath }
 }
 
@@ -51,7 +51,7 @@ export async function getRankingConsent(signal?: AbortSignal) {
 }
 
 export async function setRankingConsent(enabled: boolean, version: string, viewer: RankingViewer) {
-  if (version !== policyVersion) throw new Error('INVALID_RANKING_VERSION')
+  if (version !== RANKING_POLICY_VERSION) throw new Error('INVALID_RANKING_VERSION')
   if (!viewer?.userId) throw new Error('MISSING_RANKING_VIEWER')
   // A tab can still display the old profile after an account switch elsewhere.
   // Only the authenticated settings endpoint receives these preconditions.

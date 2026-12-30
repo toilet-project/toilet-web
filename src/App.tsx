@@ -44,7 +44,8 @@ import { AppUpdateNotice } from './components/AppUpdateNotice'
 import { readMapResume, saveMapResume, MAP_RESUME_KEY } from './lib/appUpdate'
 import { MAP_NAVIGATION_EVENT, mapNavigationPath } from './lib/navigationCache'
 import { mapSdkIdentity } from './lib/mapProviderSelection'
-import { clearSession, getCurrentUser, logout, updateProfile } from './api/auth'
+import { clearSession, getCurrentUser, logout, updateProfile, type AuthProfile } from './api/auth'
+import { canPromptForRanking } from './lib/rankingPrompt'
 import { browserSession } from './lib/browserSession'
 import { useHeaderNotifications, useSessionProfile } from './lib/useSessionProfile'
 import {
@@ -97,6 +98,7 @@ import { trackEvent } from './lib/analytics'
 import { beginMapTiming, installMapTimingOutput, mapTimingEnabled, markMapTiming } from './lib/mapTiming'
 import { localizedToiletAddress, localizeToiletDetail, localizeToiletMapItem, localizeToiletMapSearch } from './i18n/toiletTranslations'
 const GrowthAwardNotifications = lazy(() => import('./components/growth/GrowthAwardNotifications').then(module => ({ default: module.GrowthAwardNotifications })))
+const LoginRankingConsent = lazy(() => import('./components/HomeRankingConsent').then(module => ({ default: module.HomeRankingConsent })))
 
 const MAP_FILTERS_ENABLED = process.env.NEXT_PUBLIC_MAP_FILTERS_ENABLED === 'true'
 
@@ -355,7 +357,12 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   const mobileZoomGuideTimerRef = useRef<number | undefined>(undefined)
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null)
   const sessionProfile = useSessionProfile()
-  const authProfile = sessionProfile ?? null
+  // A focus refresh can see ACTIVE between the terms and nickname writes.
+  // Finish that signup before resuming login, but never mask a sign-out or account switch.
+  const [finishingSignup, setFinishingSignup] = useState<AuthProfile | null>(null)
+  const authProfile = finishingSignup && sessionProfile?.userId === finishingSignup.userId && sessionProfile.status === 'ACTIVE'
+    ? finishingSignup : sessionProfile ?? null
+  const [rankingLoginOwner, setRankingLoginOwner] = useState<string | null>(null)
   const currentUserRef = useRef<string | null>(null)
   const isAuthLoading = sessionProfile === undefined
   const activeFilterOwner = !isAuthLoading && authProfile?.status === 'ACTIVE' && !authProfile.consentRequired ? authProfile.userId : null
@@ -400,7 +407,11 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
   useLayoutEffect(() => {
     const next = authProfile?.userId ?? null
     // Initial OAuth return may already have selected a pending history destination.
-    if (currentUserRef.current && currentUserRef.current !== next) setMobileAccountView('home')
+    if (currentUserRef.current && currentUserRef.current !== next) {
+      setMobileAccountView('home')
+      setFinishingSignup(null)
+      setRankingLoginOwner(null)
+    }
     currentUserRef.current = next
   }, [authProfile?.userId])
   const showReportHistory = useCallback((reportId: number | null = null) => {
@@ -480,6 +491,9 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
     trackEvent('login_result', { provider: 'unknown', success: true })
 
     const url = new URL(window.location.href)
+    if (url.searchParams.get('returnTo') !== 'admin' && !url.searchParams.has('recovery')) {
+      setRankingLoginOwner(browserSession.profile()?.userId ?? null)
+    }
     url.searchParams.delete('login')
     url.searchParams.delete('consent')
     window.history.replaceState(window.history.state, '', url)
@@ -591,10 +605,12 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       .catch((logoutError: unknown) => showLocationMessage(logoutError instanceof Error ? logoutError.message : '로그아웃하지 못했습니다.'))
   }, [showLocationMessage])
 
-  const handleConsentComplete = useCallback(() => {
+  const handleConsentComplete = useCallback((activated?: AuthProfile) => {
     const signupUserId = authProfile?.status === 'PENDING_CONSENT' ? authProfile.userId : null
     if (!authProfile || browserSession.profile()?.userId !== authProfile.userId) return
-    browserSession.set({ ...authProfile, status: 'ACTIVE', consentRequired: false })
+    if (activated && activated.userId !== authProfile.userId) return
+    setFinishingSignup(null)
+    browserSession.set(activated ?? { ...authProfile, status: 'ACTIVE', consentRequired: false })
     const params = new URLSearchParams(window.location.search)
     if (params.get('returnTo') === 'admin') {
       window.location.assign('https://admin.geupddong.com')
@@ -610,7 +626,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         warmOwnPhoto(profile.profilePhoto)
         return true
       })
-    }
+    } else void getCurrentUser().catch(() => undefined)
     showLocationMessage('약관 동의가 완료되었습니다.')
     resumePendingLoginAction()
   }, [authProfile, locale, resumePendingLoginAction, showLocationMessage])
@@ -1979,7 +1995,12 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
         {reviewPreview.modal}
         {authProfile && isDesktop && isMyReportsOpen && <MyReportsPanel key={`reports-${authProfile.userId}`} onSessionExpired={handleSessionExpired} initialExpandedId={focusedReportId} onClose={() => { setIsMyReportsOpen(false); setFocusedReportId(null) }} />}
         {isLoginDialogOpen && <LoginDialog purpose={loginPurpose} onClose={closeLoginDialog} />}
-        {authProfile?.consentRequired && <PolicyConsentModal isNewRegistration={authProfile.status === 'PENDING_CONSENT'} onComplete={handleConsentComplete} onLogout={handleLogout} />}
+        {authProfile?.consentRequired && <PolicyConsentModal key={authProfile.userId} viewer={authProfile} onSignupSaving={setFinishingSignup}
+          isNewRegistration={authProfile.status === 'PENDING_CONSENT'} onComplete={handleConsentComplete} onLogout={handleLogout} />}
+        {canPromptForRanking(authProfile) && rankingLoginOwner === authProfile.userId && !reportTarget
+          && !isMyReportsOpen && !isAccountOpen && !reviewPreview.active && <Suspense fallback={null}>
+            <LoginRankingConsent key={authProfile.userId} viewer={authProfile} loginOnly />
+          </Suspense>}
         {authProfile && isAccountOpen && <AccountDialog key={authProfile.userId} profile={authProfile} onClose={() => setIsAccountOpen(false)} onWithdrawn={handleWithdrawn} />}
         {withdrawalNotice && <div className="account-backdrop"><section className="account-dialog account-recovery account-result" role="dialog" aria-modal="true" aria-labelledby="withdrawal-result-title">
           <h1 id="withdrawal-result-title">{t('account.resultTitle')}</h1>

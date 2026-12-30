@@ -12,19 +12,6 @@ export const homeBootstrap = `(() => {
   if (document.hidden || document.prerendering) return
   /* HOME_DISTRICT_LOOKUP */
   const preview = location.origin === 'https://preview.geupddong.com'
-  if (preview) {
-    let cached
-    try { cached = JSON.parse(sessionStorage.getItem('home:anonymous-top:v1')) } catch {}
-    if (!(cached?.until > Date.now())) {
-      const started = Date.now()
-      const controller = new AbortController()
-      const response = fetch('/api/home-preview?ranking=1', {
-        credentials: 'omit', cache: 'no-store', signal: controller.signal,
-      }).catch(() => null)
-      window.__homeRanking = { started, response, controller }
-      setTimeout(() => { controller.abort(); delete window.__homeRanking }, 10000)
-    }
-  }
   if (!navigator.permissions || !navigator.geolocation) return
   const controller = new AbortController()
   const entry = { started: Date.now(), controller }
