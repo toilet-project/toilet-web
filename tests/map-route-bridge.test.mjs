@@ -213,6 +213,7 @@ test('localized summary and cached detail agree on listed times and the original
       }
       for (const [openTime, openTimeDetail] of [
         ['미개방', '미개방'], ['상시', null], ['정시', '영업시간 내'], ['정시', '12시간'],
+        ['상시', '9:00~18:30'], ['불규칙', '08:30-24:00'],
         ['정시', '09~18'], [null, '9-18시'],
       ]) {
         const fields = { openTime, openTimeDetail }
@@ -225,13 +226,13 @@ test('localized summary and cached detail agree on listed times and the original
         assert.doesNotMatch(html, /source-language-badge/)
         assert.match(renderDetail(locale, { ...fields, agencyName: '관리 기관' }), /source-language-badge/)
       }
-      const conflict = renderDetail(locale, { openTime: '미개방' })
-      assert.match(conflict, /source-language-badge/)
-      assert.equal(conflict.split('미개방 · 9:00~18:00').length - 1, 2)
-      for (const openTimeDetail of ['평일 9시~18시 (공휴일 제외)', '09~18시 (공휴일 제외)']) {
-        const exception = renderDetail(locale, { openTimeDetail })
+      for (const [openTime, openTimeDetail] of [
+        ['미개방', '9:00~18:00'], ['상시', '00:00~24:00'], ['불규칙', '9:00~18:30 (공휴일 제외)'],
+        ['정시', '평일 9시~18시 (공휴일 제외)'], ['정시', '09~18시 (공휴일 제외)'],
+      ]) {
+        const exception = renderDetail(locale, { openTime, openTimeDetail })
         assert.match(exception, /source-language-badge/)
-        assert.equal(exception.split('정시 · ' + openTimeDetail).length - 1, 2)
+        assert.equal(exception.split(openTime + ' · ' + openTimeDetail).length - 1, 2)
       }
     }
   }
