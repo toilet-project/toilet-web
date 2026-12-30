@@ -149,7 +149,8 @@ test('a partial district response cannot replace a cold cache or prevent a succe
 })
 
 test('unchecked pre-upgrade lists and truncated records cannot become hits or stale snapshots', async () => {
-  for (const old of [{ data: [] }, { data: [marker('old')] }, { data: [], validatedCount: 1 }]) {
+  for (const old of [{ data: [] }, { data: [marker('old')] }, { data: [], validatedCount: 1 },
+    { data: [marker('name only')], validatedCount: 1 }]) {
     const bucket = new FakeR2(), key = regionMarkerObjectKey(code)
     const previous = { schema: 1, districtCode: code, globalRevision: 0, revision: 8, state: 'data',
       storedAt: Date.now(), ...old }

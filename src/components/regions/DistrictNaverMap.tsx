@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import type { ToiletMapItemResponse } from '../../api/toilets'
+import type { RegionMarkerItem } from '../../lib/regionDisplayItems'
 import type { Locale } from '../../i18n/locale'
 import { localizeToiletMapItem } from '../../i18n/toiletTranslations'
 import { groupToiletsByCoordinate } from '../../lib/toiletGrouping'
@@ -21,11 +21,11 @@ type NaverMaps = {
 }
 
 export function DistrictNaverMap({ district, toilets, locale, loading, onFailure }: {
-  district: Region; toilets: ToiletMapItemResponse[]; locale: Locale; loading: boolean; onFailure: () => void
+  district: Region; toilets: RegionMarkerItem[]; locale: Locale; loading: boolean; onFailure: () => void
 }) {
   const t = regionText(locale)
   const container = useRef<HTMLDivElement>(null)
-  const [selected, setSelected] = useState<ToiletMapItemResponse[]>([])
+  const [selected, setSelected] = useState<RegionMarkerItem[]>([])
   const latestToilets = useRef(toilets)
   const redraw = useRef<(() => void) | null>(null)
   useEffect(() => { latestToilets.current = toilets; redraw.current?.() }, [toilets])
@@ -154,6 +154,6 @@ export function DistrictNaverMap({ district, toilets, locale, loading, onFailure
     <div className="district-naver-map" ref={container} role="region" aria-label={`${regionName(district, locale)} · ${t.locationMap}`} />
     {loading && <p className="district-map-error" role="status">{t.loading}</p>}
     {!loading && toilets.length === 0 && <p className="district-map-error" role="status">{t.empty}</p>}
-    {selected.length > 0 && <DistrictToiletSelection key={selected.map(toilet => toilet.id).join(':')} toilets={selected} locale={locale} districtCode={district.code} onClose={() => setSelected([])} />}
+    {selected.length > 0 && <DistrictToiletSelection key={selected.map(toilet => toilet.id).join(':')} toilets={selected} locale={locale} onClose={() => setSelected([])} />}
   </div>
 }

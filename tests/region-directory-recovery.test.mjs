@@ -10,9 +10,10 @@ import { SUPPORTED_LOCALES } from '../src/i18n/locale.ts'
 import { localizedPublicPath } from '../src/i18n/routes.ts'
 import { localizeToiletMapItem } from '../src/i18n/toiletTranslations.ts'
 import { regionText } from '../src/components/regions/regionText.ts'
-import { markerDirectoryEntries, regionDirectoryEntries } from '../src/lib/regionDirectory.ts'
+import { markerDetailLink, markerDirectoryEntries, regionDirectoryEntries } from '../src/lib/regionDirectory.ts'
+import { districtTranslationFields } from '../src/server/regionMarkerCache.ts'
 import { publicRegionItems } from '../src/lib/regionDisplayItems.ts'
-import { regionToiletPathForDistrict } from '../src/lib/regionToiletPath.ts'
+import { facilitySeoSignals } from '../src/i18n/facilitySeo.ts'
 import { getDistrict, localizedRegionPath } from '../src/lib/regions.ts'
 
 const district = getDistrict('11', '11110')
@@ -20,20 +21,25 @@ const marker = { id: 177, name: '사직주유소', canonicalName: '사직주유�
 
 test('directory links match individual localized routes, display fallbacks and name ties in every language', () => {
   const rows = [
-    { ...marker, id: 9, name: '공원 / A & B', translations: { en: { name: ' Park A & B ' }, 'zh-CN': { name: '公园' } } },
-    { ...marker, id: 5, name: '공원 / A & B', translations: { en: { name: 'Park A & B' }, zh_TW: { name: '公園' } } },
-    { ...marker, id: 2, name: '역 <출구>', translations: { en: { name: 'Station' }, 'zh-HK': { name: '  ' } } },
-    { ...marker, id: 3, name: '🚻' },
+    { ...marker, id: 9, name: '공원 / A & B', translations: { en: { name: ' Park A & B ', roadAddress: 'Test address' }, 'zh-CN': { name: '公园' } } },
+    { ...marker, id: 5, name: '공원 / A & B', translations: { en: { name: 'Park A & B', jibunAddress: 'Test address' }, zh_TW: { name: '公園', roadAddress: 'Test address' } } },
+    { ...marker, id: 2, name: '역 <출구>', translations: { en: { name: 'Station', roadAddress: '   ' }, 'zh-HK': { name: '  ' } } },
+    { ...marker, id: 3, name: '🚻', latitude: 0, longitude: 0 },
   ]
+  const cached = JSON.parse(JSON.stringify(rows.map(row => ({ ...row, ...districtTranslationFields(row.translations) }))))
+  assert.ok(!JSON.stringify(cached).includes('Test address'))
   for (const locale of SUPPORTED_LOCALES) {
-    const markers = publicRegionItems(rows, locale)
-    for (const code of [district.code, '99999']) {
-      const expected = rows.map(row => ({
-        id: row.id, name: localizeToiletMapItem(row, locale).name,
-        href: localizedPublicPath(regionToiletPathForDistrict(row, locale, code), locale),
-      })).sort((a, b) => a.name.localeCompare(b.name, locale) || a.id - b.id)
-      assert.deepEqual(regionDirectoryEntries(rows, locale, code), expected)
-      assert.deepEqual(markerDirectoryEntries(markers, locale, code), expected)
+    const expected = rows.map(row => {
+      const signals = facilitySeoSignals(row, locale, true)
+      return { id: row.id, name: localizeToiletMapItem(row, locale).name,
+        href: signals.canonical, detailLocale: signals.eligible ? locale : 'ko' }
+    }).sort((a, b) => a.name.localeCompare(b.name, locale) || a.id - b.id)
+    for (const source of [rows, cached]) {
+      const markers = publicRegionItems(source, locale)
+      assert.ok(markers.every(item => !('translations' in item) && !('directoryLocales' in item)))
+      assert.deepEqual(regionDirectoryEntries(source, locale), expected)
+      assert.deepEqual(markerDirectoryEntries(markers, locale), expected)
+      for (const item of markers) assert.deepEqual(markerDetailLink(item), expected.find(entry => entry.id === item.id))
     }
   }
 })
@@ -58,7 +64,7 @@ async function html(element) {
 
 test('streamed district links remain in the first HTML and expand only on map failure in every language', async () => {
   for (const locale of SUPPORTED_LOCALES) {
-    const entries = regionDirectoryEntries([marker], locale, district.code)
+    const entries = regionDirectoryEntries([marker], locale)
     for (const mapFailed of [false, true]) {
       const result = await html(React.createElement(DistrictDirectory, {
         locale, districtCode: district.code, directory: Promise.resolve(entries), markers: null, mapFailed,
@@ -72,7 +78,7 @@ test('streamed district links remain in the first HTML and expand only on map fa
 
 test('a delayed native directory is reachable without running the stream insertion script', async () => {
   const { promise, resolve } = Promise.withResolvers()
-  const entries = regionDirectoryEntries([marker], 'ko', district.code)
+  const entries = regionDirectoryEntries([marker], 'ko')
   const stream = await renderToReadableStream(React.createElement('html', null, React.createElement('body', null,
     React.createElement('main', null, React.createElement(React.Suspense, { fallback: null },
       React.createElement(DistrictDirectory, {
@@ -94,10 +100,11 @@ test('a delayed native directory is reachable without running the stream inserti
 test('marker fallback keeps the translated label separate from the permanent link', async () => {
   for (const directory of [undefined, Promise.resolve(null)]) {
     const result = await html(React.createElement(DistrictDirectory, {
-      locale: 'zh-TW', districtCode: district.code, directory, markers: [{ ...marker, name: '社稷加油站' }], mapFailed: true,
+      locale: 'zh-TW', directory, markers: [{ ...marker, name: '社稷加油站', detailLocale: 'ko' }], mapFailed: true,
     }))
     assert.match(result, /<details[^>]+ open=""/)
-    assert.match(result, /href="\/zh-tw\/regions\/首爾-11\/鐘路區-11110\/toilet\/177-사직주유소">社稷加油站<\/a>/)
+    assert.ok(result.includes(`href="${facilitySeoSignals(marker, 'ko').canonical}"`))
+    assert.match(result, /hreflang="ko"[^>]*>社稷加油站<small[^>]*>韓文<\/small>/i)
   }
 })
 
@@ -137,7 +144,7 @@ function mount({ directory, failMarkers = false, failBoundary = false } = {}) {
 
 test('boundary, marker and SDK errors show one map alert, keep facility links and retry only failed resources', async () => {
   for (const failure of ['boundary', 'markers', 'sdk']) {
-    const entries = regionDirectoryEntries([marker], 'en', district.code)
+    const entries = regionDirectoryEntries([marker], 'en')
     const { render, requests } = mount({ directory: Promise.resolve(entries),
       failBoundary: failure === 'boundary', failMarkers: failure === 'markers' })
     const first = await html(render())

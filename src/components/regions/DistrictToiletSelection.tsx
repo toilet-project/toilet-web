@@ -2,22 +2,21 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { fetchToiletDetail, type ToiletDetailResponse, type ToiletMapItemResponse } from '../../api/toilets'
+import { fetchToiletDetail, type ToiletDetailResponse } from '../../api/toilets'
 import type { Locale } from '../../i18n/locale'
 import { useMessages } from '../../i18n/context'
 import { toiletTypeLabel } from '../../i18n/facilityLabels'
 import { localizeToiletDetail, localizeToiletMapItem } from '../../i18n/toiletTranslations'
-import { localizedPublicPath } from '../../i18n/routes'
-import { regionToiletPath, regionToiletPathForDistrict } from '../../lib/regionToiletPath'
+import { markerDetailLink } from '../../lib/regionDirectory'
 import type { RegionMarkerItem } from '../../lib/regionDisplayItems'
 import { formatOpenTime } from '../../lib/detailFormatting'
 import { ToiletDetailContents } from '../ToiletDetailContents'
 import { ToiletShareLink } from '../ToiletShareLink'
 import { OriginalSourceBadge } from '../OriginalSourceBadge'
 import { PublicReviews } from '../reviews/PublicReviews'
-import { regionText } from './regionText'
+import { koreanDetailLabel, regionText } from './regionText'
 
-export function DistrictToiletSelection({ toilets, locale, districtCode, onClose }: { toilets: ToiletMapItemResponse[]; locale: Locale; districtCode?: string; onClose: () => void }) {
+export function DistrictToiletSelection({ toilets, locale, onClose }: { toilets: RegionMarkerItem[]; locale: Locale; onClose: () => void }) {
   const t = useMessages()
   const r = regionText(locale)
   const [activeId, setActiveId] = useState<number | null>(toilets.length === 1 ? toilets[0].id : null)
@@ -26,10 +25,7 @@ export function DistrictToiletSelection({ toilets, locale, districtCode, onClose
   const [attempt, setAttempt] = useState(0)
   const [desktop, setDesktop] = useState(false)
   const active = toilets.find(toilet => toilet.id === activeId)
-  const canonicalName = (active as RegionMarkerItem | undefined)?.canonicalName
-  const detailPath = active && districtCode && canonicalName
-    ? regionToiletPathForDistrict({ ...active, name: canonicalName }, locale, districtCode)
-    : active ? regionToiletPath(active, locale) : ''
+  const link = active && markerDetailLink(active)
   const display = active ? localizeToiletMapItem(active, locale) : null
   const loaded = detail?.id === activeId ? localizeToiletDetail(detail, locale) : null
 
@@ -61,7 +57,7 @@ export function DistrictToiletSelection({ toilets, locale, districtCode, onClose
       {active && <ToiletShareLink key={active.id} toiletId={active.id} />}
       <button type="button" className="region-selection-close" onClick={onClose} aria-label={r.closeSelection}>×</button>
     </div>
-    {active && display ? <>
+    {active && display && link ? <>
       <header className="district-selection-heading">
         {toilets.length > 1 && <button type="button" className="district-selection-back" onClick={() => choose(null)}>{t('common.back')}</button>}
         <div className="card-label-row"><span className="card-label">{toiletTypeLabel(loaded?.toiletType || display.toiletType, locale)}</span><OriginalSourceBadge toilet={loaded} locale={locale} /></div>
@@ -76,7 +72,10 @@ export function DistrictToiletSelection({ toilets, locale, districtCode, onClose
           <ToiletDetailContents toilet={loaded} />
         </>}
       </div>
-      <Link className="district-selection-link" href={localizedPublicPath(detailPath, locale)!}>{t('detail.show')}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></Link>
+      <Link className="district-selection-link" href={link.href} hrefLang={link.detailLocale !== locale ? link.detailLocale : undefined}>
+        {t('detail.show')}{link.detailLocale !== locale && <small className="region-link-language">{koreanDetailLabel[locale]}</small>}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+      </Link>
     </> : <>
       <header className="district-selection-heading"><span className="card-label">{toilets.length.toLocaleString(locale)} {r.toilets}</span><h2>{localizeToiletMapItem(toilets[0], locale).displayGroupName || r.restroomList}</h2></header>
       <div className="district-selection-facilities">{toilets.map(toilet => <button key={toilet.id} type="button" onClick={() => choose(toilet.id)}><strong>{localizeToiletMapItem(toilet, locale).name}</strong><span>{t('detail.show')}</span></button>)}</div>

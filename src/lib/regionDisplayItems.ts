@@ -1,13 +1,12 @@
 import type { ToiletMapItemResponse } from '../api/toilets'
 import type { Locale } from '../i18n/locale'
-import { localizeToiletMapItem, toiletTranslation } from '../i18n/toiletTranslations.ts'
+import { localizeToiletMapItem, toiletDirectoryNames } from '../i18n/toiletTranslations.ts'
 
-export type RegionMarkerItem = ToiletMapItemResponse & { canonicalName: string }
+export type RegionMarkerItem = ToiletMapItemResponse & { canonicalName: string; detailLocale: Locale }
 
 export function publicRegionItems(toilets: ToiletMapItemResponse[], locale: Locale): RegionMarkerItem[] {
   const display = regionDisplayItems(toilets, locale)
-  return display.map((item, index) => ({ ...item,
-    canonicalName: toiletTranslation(toilets[index], locale)?.name?.trim() || toilets[index].name }))
+  return display.map((item, index) => ({ ...item, ...toiletDirectoryNames(toilets[index], locale) }))
 }
 
 /** Send only the selected language and the fields the district map actually renders. */
