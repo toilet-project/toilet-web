@@ -198,6 +198,18 @@ test('localized summary and cached detail agree on listed times and the original
     }
     assert.match(renderDetail(locale, { agencyName: '관리 기관' }), /source-language-badge/)
     if (locale !== 'en') {
+      const [label, , missing] = expected.split(' · ')
+      const days = locale === 'zh-CN' ? ['工作日', '周末'] : ['平日', '週末']
+      for (const [openTimeDetail, value] of [
+        ['09:00~24:00', '09:00–24:00 · ' + missing],
+        ['(평일)09:00~17:30+(주말)10:00~16:00', days[0] + ' 09:00–17:30 · ' + days[1] + ' 10:00–16:00'],
+      ]) {
+        const [top, details] = renderDetail(locale, { openTimeDetail }).split('data-detail-fragment=')
+        for (const part of [top, details]) {
+          assert.ok(part.includes(label + ' · ' + value))
+          assert.doesNotMatch(part, /정시|평일|주말|source-language-badge/)
+        }
+      }
       const exception = renderDetail(locale, { openTimeDetail: '평일 9시~18시 (공휴일 제외)' })
       assert.match(exception, /source-language-badge/)
       assert.match(exception, /공휴일 제외/)
