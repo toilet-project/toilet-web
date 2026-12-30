@@ -131,21 +131,59 @@ test('a late 429 preserves one batch result across the next cron tick until the 
     return new Response(null, { status: 202 })
   }, never, limiter, 1)
   const options = { enabled: true, bucket: f.bucket, now: f.now, resolve: never, send, check: limiter.check }
-  // Start the ten-minute pause at the response, not at the start of preparation.
+  // Start the pause at the response, not at the start of preparation.
   await dispatchIndexNow({ ...options, send: paths => { f.advance(10_000); return send(paths) } })
   const [control] = f.records('indexnow/control/')
-  assert.equal(control.nextRunAt, start + 611_000)
+  assert.equal(control.nextRunAt, start + 1_811_000)
   assert.equal(control.lastRun.deferred, 10); assert.equal(control.lastRun.batchUrlCount, 1)
   assert.equal(control.lastRun.outboxOutcome, 'http'); assert.equal(control.lastRun.submissionStatus, 429)
   const scansBeforeWait = scans
-  f.advance(start + 600_000 - f.now())
-  assert.equal((await dispatchIndexNow(options)).state, 'waiting')
+  for (const tick of [600_000, 1_200_000, 1_800_000]) {
+    f.advance(start + tick - f.now())
+    assert.equal((await dispatchIndexNow(options)).state, 'waiting')
+  }
   assert.deepEqual(f.records('indexnow/control/')[0], control)
   assert.equal(scans, scansBeforeWait); assert.equal(requests, 1)
   f.advance(11_000)
   const retry = await dispatchIndexNow(options)
   assert.equal(requests, 2); assert.equal(retry.received, 10); assert.equal(retry.batchUrlCount, 1)
   assert.equal(retry.outboxOutcome, 'received'); assert.equal(retry.submissionStatus, 202)
+})
+
+test('different batches share backoff across restarts and resume the normal cadence upon receipt', async t => {
+  const f = indexNowMemory()
+  t.mock.method(Date, 'now', f.now)
+  let requests = 0
+  async function run(status) {
+    const limiter = createIndexNowRateLimit(f.bucket, f.now)
+    return dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, resolve: never, check: limiter.check,
+      send: paths => submitIndexNow(paths, async () => {
+        requests++
+        return new Response(null, { status })
+      }, never, limiter, 1) })
+  }
+  const queue = createIndexNowOutbox(f.bucket, f.now)
+  for (let i = 0; i < 11; i++) await queue.enqueue('work-' + i, [path])
+  assert.equal((await run(429)).deferred, 10)
+  f.advance(30 * 60_000)
+  const second = await run(429)
+  assert.equal(second.submissionStatus, 429)
+  assert.equal(second.deferred, 1)
+  const next = f.now() + 60 * 60_000
+  assert.equal(f.records('indexnow/control/')[0].nextRunAt, next)
+  assert.equal(f.records('indexnow/v1/')[0].retryAt, next)
+  await queue.enqueue('fresh', [path])
+  f.advance(50 * 60_000)
+  assert.equal((await run(200)).state, 'waiting')
+  assert.equal(requests, 2)
+  f.advance(10 * 60_000)
+  assert.ok((await run(200)).received > 0)
+  assert.equal(f.records('indexnow/control/')[0].nextRunAt, f.now() + 600_000)
+  assert.equal(f.records('indexnow/v1/')[0].level, 0)
+  f.advance(600_000)
+  await queue.enqueue('after-reset', [path])
+  assert.equal((await run(429)).submissionStatus, 429)
+  assert.equal(f.records('indexnow/control/')[0].nextRunAt, f.now() + 30 * 60_000)
 })
 
 test('disabled preview dispatch cannot touch storage or emit requests', async () => {
