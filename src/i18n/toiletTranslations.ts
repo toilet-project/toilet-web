@@ -1,5 +1,6 @@
 import type { Locale } from './locale'
 import type { ToiletDetailResponse, ToiletMapItemResponse, ToiletMapSearchResponse, ToiletTranslationText } from '../api/toilets'
+import { getDisplayAddress } from '../lib/address.ts'
 
 type TranslatableToilet = {
   name: string
@@ -45,6 +46,16 @@ function displayField(candidates: DisplayCandidate[], field: TranslationField) {
   return candidates.find(candidate => candidate.text[field]?.trim())
 }
 
+// Pick the language first. A fallback street must not hide a local lot address.
+function addressSource(candidates: DisplayCandidate[]) {
+  return candidates.find(({ text }) => getDisplayAddress(text.roadAddress, text.jibunAddress))
+}
+
+export function localizedToiletAddress(toilet: TranslatableToilet, locale: Locale | string): string {
+  const source = addressSource(displayCandidates(toilet, locale))?.text ?? toilet
+  return getDisplayAddress(source.roadAddress, source.jibunAddress)
+}
+
 /** Directory links may show a fallback translation without putting it in the permanent URL. */
 export function toiletDirectoryNames(toilet: TranslatableToilet, locale: Locale) {
   const source = displayField(displayCandidates(toilet, locale), 'name')
@@ -56,9 +67,7 @@ export function toiletDirectoryNames(toilet: TranslatableToilet, locale: Locale)
 export function fallbackToiletDisplayLanguages<T extends TranslatableToilet>(toilet: T, locale: Locale | string): Array<'zh-CN' | 'en'> {
   if (!isTraditionalChinese(locale)) return []
   const candidates = displayCandidates(toilet, locale)
-  const display = localizeToilet(toilet, locale)
-  const addressField = display.roadAddress?.trim() ? 'roadAddress' : 'jibunAddress'
-  const sources = [displayField(candidates, 'name')?.locale, displayField(candidates, addressField)?.locale]
+  const sources = [displayField(candidates, 'name')?.locale, addressSource(candidates)?.locale]
   return [...new Set(sources.filter((source): source is 'zh-CN' | 'en' => source === 'zh-CN' || source === 'en'))]
 }
 

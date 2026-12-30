@@ -102,6 +102,26 @@ test('all facility languages keep translated visible names/addresses and one phy
   }
 })
 
+test('foreign metadata and Place use a local lot number ahead of another language’s street address', () => {
+  for (const locale of SUPPORTED_LOCALES.filter(l => l !== 'ko')) {
+    const source = { id: 7, name: '모의관', roadAddress: '원문로 1', jibunAddress: '원문동 2',
+      latitude: null, longitude: null, translations: {
+        'zh-CN': { name: '简体名称', roadAddress: '简体路 3' },
+        en: { name: 'Fallback', roadAddress: 'Backup Road 4' },
+        [locale]: { name: 'Test', roadAddress: '  ', jibunAddress: '  Lot 12  ' },
+      } }
+    const original = structuredClone(source)
+    const copy = facilityMetadataText(source, locale)
+    assert.match(copy.title, /Lot 12/, locale)
+    assert.match(copy.description, /Lot 12/, locale)
+    assert.doesNotMatch(copy.description, /원문로|简体路|Backup Road/, locale)
+    const place = localizedPlaceData(source, locale)
+    assert.equal(place.address.streetAddress, 'Lot 12', locale)
+    assert.equal(place.description, copy.description)
+    assert.deepEqual(source, original)
+  }
+})
+
 test('social image dimensions describe the actual asset, not an assumed OG size', () => {
   const metadata = socialMetadata('Title', 'Description', '/', 'ko')
   const [image] = metadata.openGraph.images

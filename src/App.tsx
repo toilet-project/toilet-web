@@ -65,7 +65,6 @@ import { MobilePage, ToiletReportModal, QuickReportModal, MyReportsPanel, Accoun
 import type { PlaceSearchResult } from './lib/placeSearchTypes'
 import { QUICK_REPORTS_ENABLED } from './api/quickReports'
 import { NotificationMenu } from './components/NotificationMenu'
-import { getDisplayAddress } from './lib/address'
 import { ToiletDetailContents, DetailRow } from './components/ToiletDetailContents'
 import { ToiletShareLink } from './components/ToiletShareLink'
 import { OriginalSourceBadge } from './components/OriginalSourceBadge'
@@ -94,7 +93,7 @@ import { refreshSignupPhoto } from './lib/signupPhotoWarm'
 import { prefetchPublicReviews, PUBLIC_REVIEW_API_ENABLED } from './lib/publicReviewPrefetch'
 import { trackEvent } from './lib/analytics'
 import { beginMapTiming, installMapTimingOutput, mapTimingEnabled, markMapTiming } from './lib/mapTiming'
-import { localizeToiletDetail, localizeToiletMapItem, localizeToiletMapSearch } from './i18n/toiletTranslations'
+import { localizedToiletAddress, localizeToiletDetail, localizeToiletMapItem, localizeToiletMapSearch } from './i18n/toiletTranslations'
 const GrowthAwardNotifications = lazy(() => import('./components/growth/GrowthAwardNotifications').then(module => ({ default: module.GrowthAwardNotifications })))
 
 const MAP_FILTERS_ENABLED = process.env.NEXT_PUBLIC_MAP_FILTERS_ENABLED === 'true'
@@ -2000,7 +1999,7 @@ function CoordinateGroupInlineDetails({ toilet, isLoading, error, onRetry, onRev
   if (!toilet) return null
 
   const display = localizeToiletDetail(toilet, locale)
-  const address = getDisplayAddress(display.roadAddress, display.jibunAddress)
+  const address = localizedToiletAddress(toilet, locale)
 
   return <div className="coordinate-inline-details">
     <OriginalSourceBadge toilet={display} locale={locale} />
