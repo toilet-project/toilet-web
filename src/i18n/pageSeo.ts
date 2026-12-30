@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import type { ToiletDetailResponse } from '../api/toilets'
 import type { Locale } from './locale'
-import { localizeToiletDetail, toiletTranslation } from './toiletTranslations.ts'
+import { localizedToiletAddress, localizeToiletDetail, toiletTranslation } from './toiletTranslations.ts'
 import { getDisplayAddress } from '../lib/address.ts'
 import { placeData, SITE_ORIGIN, toiletMetadataText } from '../lib/seo.ts'
 import { regionToiletPath } from '../lib/regionToiletPath.ts'
@@ -43,7 +43,7 @@ export function facilityMetadataText(detail: ToiletDetailResponse, locale: Local
   }
   const display = localizeToiletDetail(detail, locale)
   const name = display.name.trim()
-  const address = getDisplayAddress(display.roadAddress, display.jibunAddress)
+  const address = localizedToiletAddress(detail, locale)
   const text = locale === 'en' ? { title: /restroom|toilet/i.test(name) ? name : `${name} — Public restroom`, description: `Find ${name}${address ? ` at ${address}` : ' in Korea'}. Check the map, opening hours and available facility information before visiting.` }
     : locale === 'ja' ? { title: `${name}｜トイレの場所・利用情報`, description: `${name}の場所、開放時間、設備の情報を確認できます。${address ? `住所：${address}。` : ''}訪問前に地図と掲載情報をご確認ください。` }
       : locale === 'zh-CN' ? { title: `${name}｜厕所位置与使用信息`, description: `查看${name}的位置、开放时间和设施信息。${address ? `地址：${address}。` : ''}出发前可通过地图确认位置和已提供的使用信息。` }
@@ -60,7 +60,7 @@ export function facilityMetadataText(detail: ToiletDetailResponse, locale: Local
 export function localizedPlaceData(detail: ToiletDetailResponse, locale: Locale) {
   const display = localizeToiletDetail(detail, locale)
   const base = placeData(detail)
-  const address = getDisplayAddress(display.roadAddress, display.jibunAddress)
+  const address = localizedToiletAddress(detail, locale)
   return { ...base, name: display.name, url: encodeURI(SITE_ORIGIN + localizedPublicPath(regionToiletPath(detail, locale), locale)!),
     description: facilityMetadataText(detail, locale).description,
     ...(address ? { address: { ...base.address, '@type': 'PostalAddress', streetAddress: address, addressCountry: 'KR' } } : {}),

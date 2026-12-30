@@ -37,6 +37,7 @@ const hooks=registerHooks({
   },
 })
 const {detailPresentation}=await import('../src/lib/detailPresentation.ts')
+const {localizeToiletDetail, fallbackToiletDisplayLanguages}=await import('../src/i18n/toiletTranslations.ts')
 const {createDetailFragment}=await import('../src/server/detailFragment.ts')
 const {DETAIL_FRAGMENT_TEMPLATE}=await import('../src/server/detailFragmentVersion.ts')
 const {getToiletPage}=await import('../src/server/toiletPage.ts')
@@ -194,6 +195,24 @@ test('fresh HTML matches the interactive public component in all six languages',
     assert.deepEqual(elements(a,'a').map(n=>decodeURI(attr(n,'href'))),elements(b,'a').map(n=>decodeURI(attr(n,'href'))),locale)
     for(const tag of ['h2','h3','dt','dd','button','details'])assert.equal(elements(a,tag).length,elements(b,tag).length,locale+':'+tag)
   }
+})
+
+test('server and already localized client agree on a lot-only translation',()=>{
+  const source=detail({translations:{
+    'zh-HK':{name:'測試',roadAddress:null,jibunAddress:'  地段十二  '},
+    'zh-CN':{name:'测试',roadAddress:'简体路',jibunAddress:null},
+    en:{name:'Test',roadAddress:'Fallback Rd',jibunAddress:null},
+  }})
+  const model=detailPresentation(source,'zh-HK')
+  const client=localizeToiletDetail(source,'zh-HK')
+  assert.equal(model.address.value,'地段十二')
+  assert.equal(client.roadAddress,'简体路')
+  assert.deepEqual(fallbackToiletDisplayLanguages(client,'zh-HK'),[])
+  const {html}=createDetailFragment(model)
+  const live=renderToStaticMarkup(React.createElement(LocaleContext.Provider,{value:'zh-HK'},React.createElement(ToiletDetailBody,{toilet:client})))
+  assert.equal(textOf(parseFragment(html)),textOf(parseFragment(live)))
+  assert.match(live,/地段十二/)
+  assert.doesNotMatch(live,/简体路|Fallback Rd/)
 })
 
 test('untrusted facility text cannot introduce tags, scripts or executable attributes',()=>{

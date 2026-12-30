@@ -1,9 +1,8 @@
 import type { ToiletDetailResponse } from '../api/toilets'
 import type { Locale } from '../i18n/locale'
 import { message } from '../i18n/messages'
-import { localizeToiletDetail } from '../i18n/toiletTranslations'
+import { localizedToiletAddress, localizeToiletDetail } from '../i18n/toiletTranslations'
 import { localizedPublicPath } from '../i18n/routes'
-import { getDisplayAddress } from './address'
 import { regionLabel } from './toiletRoute'
 import { districtForToilet, getProvince, regionName, localizedRegionPath } from './regions'
 import { visibleCounts, hasValue, formatOpenTime, formatPhoneNumber, formatInstallationDate, formatFacilityLocation } from './detailFormatting'
@@ -37,7 +36,7 @@ export function detailPresentation(toilet: ToiletDetailResponse, locale: Locale)
     location: available && hasValue(rawLocation) ? formatFacilityLocation(rawLocation, locale) : null })
   return {
     title: t('detail.title'), copy: t('detail.copy'), countSuffix: locale === 'ko' ? '대' : '',
-    address: { label: t('detail.address'), value: getDisplayAddress(display.roadAddress, display.jibunAddress) },
+    address: { label: t('detail.address'), value: localizedToiletAddress(toilet, locale) },
     region: { label: t('detail.region'), value: region,
       href: district && province ? localizedPublicPath(localizedRegionPath(locale, district.provinceCode, district.code), locale)! : null },
     opening: { label: t('detail.openingDetails'), value: formatOpenTime(display, locale) },
