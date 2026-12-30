@@ -33,36 +33,50 @@ test('midnight, exceptions, invalid times and contradictions stay literal', () =
 const pending = { status: 'REVIEW_REQUIRED', openingPolicy: 'UNKNOWN', holidayPolicy: 'UNKNOWN',
   open24h: null, schedules: [], sourceChanged: false, manualOverride: false }
 
-test('English detail displays listed ranges without assuming missing days or changing search metadata', () => {
-  for (const [source, expected] of [[' 9:00 ~ 18:30 ', '09:00–18:30 · Days not specified'],
-    ['(평일)9시~18시', 'Weekdays 09:00–18:00'], ['주말 10:00-16:30', 'Weekends 10:00–16:30'],
-    ['매일 0:00～23:59', 'Daily 00:00–23:59']]) {
-    const t = { ...raw, openTimeDetail: source, normalizedOpeningHours: pending }
-    assert.equal(detailOpeningText(t, 'en'), 'Listed hours · ' + expected)
-    assert.equal(formatOpenTime(t, 'en'), 'Opening hours under review')
-    for (const locale of ['ja', 'zh-CN', 'zh-TW', 'zh-HK']) {
-      assert.equal(detailOpeningText(t, locale), formatOpenTime(t, locale))
-    }
-    assert.deepEqual(facilityMetadataText(t, 'en'), facilityMetadataText(raw, 'en'))
-    assert.equal('openingHours' in localizedPlaceData(t, 'en'), false)
-  }
-})
+const listed = {
+  en: ['Listed hours', 'Days not specified', 'Weekdays', 'Weekends', 'Daily'],
+  ja: ['掲載の利用時間', '曜日の記載なし', '平日', '週末', '毎日'],
+  'zh-CN': ['公布的开放时间', '未注明开放日', '工作日', '周末', '每天'],
+  'zh-TW': ['公布的開放時間', '未註明開放日', '平日', '週末', '每天'],
+  'zh-HK': ['公布的開放時間', '未註明開放日', '平日', '週末', '每日'],
+}
 
-test('English detail preserves current schedules and withholds exceptions and stale ranges', () => {
+for (const [locale, [label, missing, weekdays, weekends, daily]] of Object.entries(listed)) {
+  test(`${locale} detail localizes listed ranges without assuming missing days or changing search metadata`, () => {
+    for (const [source, expected] of [[' 9:00 ~ 18:30 ', '09:00–18:30 · ' + missing],
+      ['(평일)9시~18시', weekdays + ' 09:00–18:00'], ['주말 10:00-16:30', weekends + ' 10:00–16:30'],
+      ['매일 0:00～23:59', daily + ' 00:00–23:59']]) {
+      const t = { ...raw, openTimeDetail: source, normalizedOpeningHours: pending }
+      assert.equal(detailOpeningText(t, locale), label + ' · ' + expected)
+      assert.equal(formatOpenTime(t, locale), locale === 'en' ? 'Opening hours under review' : '정시 · ' + source)
+      assert.deepEqual(facilityMetadataText(t, locale), facilityMetadataText(raw, locale))
+      assert.equal('openingHours' in localizedPlaceData(t, locale), false)
+    }
+  })
+}
+
+test('all detail locales preserve current schedules and leave exceptions and stale ranges to the standard formatter', () => {
   const example = { ...raw, normalizedOpeningHours: pending }
+  function checkFallback(t) {
+    for (const locale of Object.keys(listed)) {
+      assert.equal(detailOpeningText(t, locale), locale === 'en' ? 'Opening hours under review' : formatOpenTime(t, locale))
+    }
+  }
   for (const fields of [{ sourceChanged: true }, { sourceChanged: undefined }, { manualOverride: true },
     { status: 'OTHER' }, { openingPolicy: 'CLOSED' }, { holidayPolicy: 'OPEN' }, { open24h: true },
     { schedules: [{}] }, { schedules: undefined }]) {
-    assert.equal(detailOpeningText({ ...raw, normalizedOpeningHours: { ...pending, ...fields } }, 'en'), 'Opening hours under review')
+    checkFallback({ ...raw, normalizedOpeningHours: { ...pending, ...fields } })
   }
   for (const fields of [{ normalizedOpeningHours: null }, { openTime: '미개방' }, { openTime: '불규칙' },
     ...['평일 9시~18시 (공휴일 제외)', '9:60~18:00', '22시~3시', '0시~24시', '9시~9시', '9시~12시, 13시~18시', '상시']
       .map(openTimeDetail => ({ openTimeDetail }))]) {
-    assert.equal(detailOpeningText({ ...example, ...fields }, 'en'), 'Opening hours under review')
+    checkFallback({ ...example, ...fields })
   }
   for (const status of ['PARSED', 'CONFIRMED']) {
     const hours = { ...pending, status, openingPolicy: 'ALWAYS', open24h: true }
-    assert.equal(detailOpeningText({ ...raw, normalizedOpeningHours: hours }, 'en'), 'Open 24 hours')
+    const t = { ...raw, normalizedOpeningHours: hours }
+    assert.equal(detailOpeningText(t, 'en'), 'Open 24 hours')
+    for (const locale of Object.keys(listed)) assert.equal(detailOpeningText(t, locale), formatOpenTime(t, locale))
   }
   assert.equal(detailOpeningText({}, 'en'), 'Opening hours unavailable')
 })

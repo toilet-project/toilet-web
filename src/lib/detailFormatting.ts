@@ -15,7 +15,7 @@ export function hasValue(value: string | null | undefined): value is string {
 
 // Only normalized, structured opening-hour values are translated. Free-form source
 // text remains in its original language for Asian locales, never as a verified translation.
-const openingLabels = {
+export const openingLabels = {
   ko: { reviewing: '운영시간 정보 없음', pending: '운영시간 정보 없음', allDay: '24시간 운영', closed: '미개방', irregular: '불규칙 운영', always: '상시 운영', holidayOpen: '공휴일 운영', holidayClosed: '공휴일 휴무', dayClosed: '휴무', nextDay: ' 익일', daily: '매일', weekdays: '평일', weekends: '주말', days: ['월', '화', '수', '목', '금', '토', '일'], unavailable: '확인할 수 없음' },
   en: { reviewing: 'Opening hours under review', pending: 'Opening hours unavailable', allDay: 'Open 24 hours', closed: 'Closed', irregular: 'Irregular hours', always: 'Open daily', holidayOpen: 'Open on public holidays', holidayClosed: 'Closed on public holidays', dayClosed: 'closed', nextDay: ' next day', daily: 'Daily', weekdays: 'Weekdays', weekends: 'Weekends', days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], unavailable: 'Unavailable' },
   ja: { reviewing: '利用時間を確認中', pending: '利用時間の情報なし', allDay: '24時間利用可', closed: '利用不可', irregular: '不定期', always: '毎日利用可', holidayOpen: '祝日も利用可', holidayClosed: '祝日は利用不可', dayClosed: '利用不可', nextDay: ' 翌日', daily: '毎日', weekdays: '平日', weekends: '週末', days: ['月', '火', '水', '木', '金', '土', '日'], unavailable: '確認できません' },
@@ -136,14 +136,14 @@ export function formatFacilityLocation(location: string, locale: Locale = 'ko') 
 }
 
 // A translation for one field must not conceal Korean source text in another visible field.
-export function hasVisibleKoreanOriginal(toilet: ToiletDetailResponse, locale: Locale) {
+export function hasVisibleKoreanOriginal(toilet: ToiletDetailResponse, locale: Locale, displayedOpening?: string) {
   if (locale === 'ko') return false
   const display = localizeToiletDetail(toilet, locale)
   const visible = [
     display.name,
     localizedToiletAddress(toilet, locale),
     regionLabel(display.region),
-    formatOpenTime(display, locale),
+    displayedOpening ?? formatOpenTime(display, locale),
     display.agencyName,
     display.hasEmergencyBell === 'Y' ? formatFacilityLocation(display.emergencyBellLocation, locale) : '',
     display.hasDiaperTable === 'Y' ? formatFacilityLocation(display.diaperTableLocation, locale) : '',
