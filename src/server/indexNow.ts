@@ -129,7 +129,7 @@ export async function submitIndexNow(paths: Iterable<string>, fetchImpl: FetchLi
   const payload = buildIndexNowPayload(paths)
   if (!payload) return { submitted: 0, status: null }
   for (let attempt = 0; attempt < attempts; attempt++) {
-    await rateLimit?.check()
+    const previous = await rateLimit?.beforeSend() ?? null
     let response: Response
     try {
       response = await fetchImpl(INDEXNOW_ENDPOINT, {
@@ -145,10 +145,22 @@ export async function submitIndexNow(paths: Iterable<string>, fetchImpl: FetchLi
       await wait(250 * (2 ** attempt))
       continue
     }
-    if (response.ok) return { submitted: payload.urlList.length, status: response.status }
+    if (response.ok) {
+      if (response.status === 200 || response.status === 202) {
+        try { await rateLimit?.accepted(previous) } catch (error) {
+          // A failed reset must not cause a second submission of an accepted batch.
+          console.error('IndexNow cooldown reset failed', {
+            errorName: error instanceof Error ? error.name : typeof error,
+          })
+        }
+      }
+      return { submitted: payload.urlList.length, status: response.status }
+    }
     if (response.status === 429) {
-      const retryAt = indexNowRetryAt(response.headers.get('Retry-After'), Date.now())
-      try { await rateLimit?.defer(retryAt) } catch (error) {
+      let retryAt = indexNowRetryAt(response.headers.get('Retry-After'), Date.now(), previous?.level)
+      try {
+        if (rateLimit) retryAt = await rateLimit.defer(retryAt, previous)
+      } catch (error) {
         console.error('IndexNow cooldown persistence failed', {
           errorName: error instanceof Error ? error.name : typeof error,
         })
