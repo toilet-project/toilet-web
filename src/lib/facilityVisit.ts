@@ -43,7 +43,7 @@ export function detailOpeningText(toilet: ToiletDetailResponse, locale: Locale) 
     const detail = toilet.openTimeDetail?.trim() ?? ''
     const { label, missingDays } = listedHours[locale]
     if (locale !== 'en' && hours.open24h === null) {
-      const status = listedOpeningStatus(type, detail, locale)
+      const status = listedOpeningStatus(type, detail, locale, missingDays)
       if (status) return label + ' · ' + status
       const abbreviated = abbreviatedOpeningRange(type, detail)
       if (abbreviated) return label + ' · ' + abbreviated + ' · ' + missingDays

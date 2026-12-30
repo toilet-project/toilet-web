@@ -63,6 +63,14 @@ function readRange(value: string, paired = false): Range | undefined {
   return { day, time: from + '–' + to }
 }
 
+// A separate status only permits a complete clock interval. Preserve all
+// qualifiers, all-day candidates and ambiguous midnight starts as source text.
+export function listedClockInterval(detail: string) {
+  if (!colonRange.test(detail)) return
+  const range = readRange(detail)
+  if (range && !range.time.startsWith('00:00–')) return range.time
+}
+
 // A trailing 시 applies to both hours. Bare numbers need the explicit fixed-hours type.
 // Parse the entire detail here so a day, exception or second interval cannot be lost.
 export function abbreviatedOpeningRange(type: string, detail: string) {
