@@ -173,19 +173,35 @@ test('Korean facility opening and useful fixtures appear in the initial card bef
   assert.match(body, /정시 · 9:00~18:00/)
 })
 
-test('English summary and cached detail agree on listed times before the map loads', () => {
-  const detail = { id: 1, name: '모의 시설', openTime: '정시', openTimeDetail: '9:00~18:00',
-    translations: { en: { name: 'Sample Park', roadAddress: '1 Test Road' } },
+test('localized summary and cached detail agree on listed times and the original source notice before the map loads', () => {
+  const example = { id: 1, name: '모의 시설', openTime: '정시', openTimeDetail: '9:00~18:00',
     normalizedOpeningHours: { status: 'REVIEW_REQUIRED', openingPolicy: 'UNKNOWN', holidayPolicy: 'UNKNOWN',
       open24h: null, schedules: [], manualOverride: false, sourceChanged: false } }
-  const fragment = { fingerprint: 'test', html: renderDetailFragment(detailPresentation(detail, 'en')) }
-  const html = renderToStaticMarkup(React.createElement(LocaleContext.Provider, { value: 'en' },
-    React.createElement(MapRouteContext.Provider, { value: { mounted: false, register: () => {} } },
-      React.createElement(ToiletRouteBridge, { locale: 'en', detail, fragment }))))
-  const [summary, body] = html.split('data-detail-fragment=')
-  for (const part of [summary, body]) {
-    assert.match(part, /Listed hours · 09:00–18:00 · Days not specified/)
-    assert.doesNotMatch(part, /정시|Daily|under review/)
+  function renderDetail(locale, extra = {}) {
+    const detail = { ...example, translations: { [locale]: { name: 'Sample Park', roadAddress: '1 Test Road' } }, ...extra }
+    const fragment = { fingerprint: 'test', html: renderDetailFragment(detailPresentation(detail, locale)) }
+    return renderToStaticMarkup(React.createElement(LocaleContext.Provider, { value: locale },
+      React.createElement(MapRouteContext.Provider, { value: { mounted: false, register: () => {} } },
+        React.createElement(ToiletRouteBridge, { locale, detail, fragment }))))
+  }
+  for (const [locale, expected] of Object.entries({
+    en: 'Listed hours · 09:00–18:00 · Days not specified',
+    ja: '掲載の利用時間 · 09:00–18:00 · 曜日の記載なし',
+    'zh-CN': '公布的开放时间 · 09:00–18:00 · 未注明开放日',
+    'zh-TW': '公布的開放時間 · 09:00–18:00 · 未註明開放日',
+    'zh-HK': '公布的開放時間 · 09:00–18:00 · 未註明開放日',
+  })) {
+    const [summary, body] = renderDetail(locale).split('data-detail-fragment=')
+    for (const part of [summary, body]) {
+      assert.ok(part.includes(expected))
+      assert.doesNotMatch(part, /정시|Daily|under review|source-language-badge/)
+    }
+    assert.match(renderDetail(locale, { agencyName: '관리 기관' }), /source-language-badge/)
+    if (locale !== 'en') {
+      const exception = renderDetail(locale, { openTimeDetail: '평일 9시~18시 (공휴일 제외)' })
+      assert.match(exception, /source-language-badge/)
+      assert.match(exception, /공휴일 제외/)
+    }
   }
 })
 

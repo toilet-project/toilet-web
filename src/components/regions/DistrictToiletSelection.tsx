@@ -10,6 +10,7 @@ import { localizeToiletDetail, localizeToiletMapItem } from '../../i18n/toiletTr
 import { markerDetailLink } from '../../lib/regionDirectory'
 import type { RegionMarkerItem } from '../../lib/regionDisplayItems'
 import { formatOpenTime } from '../../lib/detailFormatting'
+import { detailOpeningText } from '../../lib/facilityVisit'
 import { ToiletDetailContents } from '../ToiletDetailContents'
 import { ToiletShareLink } from '../ToiletShareLink'
 import { OriginalSourceBadge } from '../OriginalSourceBadge'
@@ -28,6 +29,7 @@ export function DistrictToiletSelection({ toilets, locale, onClose }: { toilets:
   const link = active && markerDetailLink(active)
   const display = active ? localizeToiletMapItem(active, locale) : null
   const loaded = detail?.id === activeId ? localizeToiletDetail(detail, locale) : null
+  const opening = loaded ? (locale === 'en' ? formatOpenTime(loaded, locale) : detailOpeningText(loaded, locale)) : ''
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse)')
@@ -60,11 +62,11 @@ export function DistrictToiletSelection({ toilets, locale, onClose }: { toilets:
     {active && display && link ? <>
       <header className="district-selection-heading">
         {toilets.length > 1 && <button type="button" className="district-selection-back" onClick={() => choose(null)}>{t('common.back')}</button>}
-        <div className="card-label-row"><span className="card-label">{toiletTypeLabel(loaded?.toiletType || display.toiletType, locale)}</span><OriginalSourceBadge toilet={loaded} locale={locale} /></div>
+        <div className="card-label-row"><span className="card-label">{toiletTypeLabel(loaded?.toiletType || display.toiletType, locale)}</span><OriginalSourceBadge toilet={loaded} locale={locale} opening={opening} /></div>
         <h2>{loaded?.name || display.name}</h2>
       </header>
       <div className="district-selection-content" aria-busy={!loaded && !failed}>
-        {loaded ? <p className="district-selection-hours">{formatOpenTime(loaded, locale)}</p>
+        {loaded ? <p className="district-selection-hours">{opening}</p>
           : failed ? <div className="district-selection-error" role="alert"><p>{t('detail.error')}</p><button type="button" onClick={() => { setFailed(false); setAttempt(value => value + 1) }}>{t('common.retry')}</button></div>
             : <p className="district-selection-hours is-loading" role="status">{t('detail.openingLoading')}</p>}
         {desktop && loaded && <>
