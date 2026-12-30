@@ -2,7 +2,7 @@ import { canonicalIndexNowPaths, indexNowFailureInfo, indexNowUrls } from './ind
 import { SUPPORTED_LOCALES } from '../i18n/locale.ts'
 import { localizedPublicPath } from '../i18n/routes.ts'
 import { getDistrict, localizedRegionPath } from '../lib/regions.ts'
-import { regionDirectoryEntries } from '../lib/regionDirectory.ts'
+import { regionDirectoryFor } from '../lib/regionDirectory.ts'
 import type { ToiletDetailResponse, ToiletMapItemResponse } from '../api/toilets.ts'
 import type { ToiletCacheEvent } from './sharedToiletCache.ts'
 import type { IndexNowOutboxBucket } from './indexNowOutbox.ts'
@@ -39,8 +39,13 @@ function validIntent(value: IndexNowIntent) {
     && SUPPORTED_LOCALES.every(locale => /^[a-f0-9]{64}$/.test(value.before![locale] ?? ''))
 }
 export async function directoryHashes(rows: readonly ToiletMapItemResponse[], code: string): Promise<Hashes> {
-  return Object.fromEntries(await Promise.all(SUPPORTED_LOCALES.map(async locale => [locale,
-    await indexNowDigest(JSON.stringify(regionDirectoryEntries(rows, locale, code)))])))
+  if (!getDistrict(code.slice(0, 2), code)) throw new Error('Unknown district code')
+  const directory = regionDirectoryFor(rows)
+  return Object.fromEntries(await Promise.all(SUPPORTED_LOCALES.map(async locale => {
+    // Match stored snapshots. Adding a UI label alone must not queue a district.
+    const links = directory(locale).map(({ id, name, href }) => ({ id, name, href }))
+    return [locale, await indexNowDigest(JSON.stringify(links))]
+  })))
 }
 export async function resolveIndexNowIntent(intent: IndexNowIntent, dependencies: {
   detail: (id: number) => Promise<ToiletDetailResponse | null>

@@ -81,6 +81,7 @@
 .region-facility-directory ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 16px; margin: 0; padding: 6px 15px 12px; list-style: none; }
 .region-facility-directory a { display: block; padding: 8px 0; color: #304337; font-size: 13px; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
 .region-facility-directory a:hover, .region-facility-directory a:focus-visible { color: #176a42; text-decoration: underline; text-underline-offset: 3px; }
+.region-link-language { display: inline-block; margin-inline-start: 5px; padding: 1px 5px; border: 1px solid #cddfd3; border-radius: 5px; color: #455e50; background: #f6faf7; font-size: 11px; line-height: 1.4; white-space: nowrap; }
 .region-card-heading { flex: 0 0 auto; padding: 16px 20px 12px; }
 .region-card-heading h2 { margin: 5px 0 0; font-size: 18px; letter-spacing: -.03em; }
 .region-card-heading p { margin: 5px 0 0; color: #819889; font-size: 11px; }

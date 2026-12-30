@@ -6,7 +6,8 @@ import { indexNowMemory } from './fixtures/indexnow-memory.mjs'
 import { createIndexNowChanges } from '../src/server/indexNowChanges.ts'
 import { indexNowContent } from '../src/server/indexNowContent.ts'
 import { indexNowUrls, isIndexNowStaticPath } from '../src/server/indexNow.ts'
-import { directoryHashes } from '../src/server/indexNowDelivery.ts'
+import { directoryHashes, indexNowDigest } from '../src/server/indexNowDelivery.ts'
+import { regionDirectoryEntries } from '../src/lib/regionDirectory.ts'
 import { createIndexNowOutbox } from '../src/server/indexNowOutbox.ts'
 import { dispatchIndexNow } from '../src/server/indexNowDispatcher.ts'
 import { allDistricts } from '../src/lib/regions.ts'
@@ -17,7 +18,7 @@ const never = async () => { throw new Error('unexpected call') }
 const all = allDistricts().map(area => area.code)
 const pending = 'indexnow/changes/v1/pending.json'
 const a = 'a'.repeat(64), b = 'b'.repeat(64)
-const first = { id: 123, name: '모의 시설', latitude: 37, longitude: 127, translations: { en: { name: 'Sample' } } }
+const first = { id: 123, name: '모의 시설', latitude: 37, longitude: 127, translations: { en: { name: 'Sample', roadAddress: 'Test road' } } }
 const current = { ...first, name: '새 모의 시설' }
 const pages = { '/': a, '/policies/terms': b }
 function setup(t) {
@@ -87,6 +88,14 @@ test('static changes are partitioned and crash-safe before advancing the compari
   assert.equal(jobs().length, 2)
   assert.ok(jobs().every(job => job.paths.length <= 100))
   assert.equal(jobs().flatMap(job => job.paths).length, Object.keys(indexNowContent).length)
+})
+
+test('unchanged directory links retain their previous hash and eligibility changes affect only that language', async () => {
+  const before = await directoryHashes([first], '11110')
+  const [{ id, name, href }] = regionDirectoryEntries([first], 'en')
+  assert.equal(before.en, await indexNowDigest(JSON.stringify([{ id, name, href }])))
+  const after = await directoryHashes([{ ...first, translations: { en: { name: 'Sample' } } }], '11110')
+  assert.deepEqual(Object.keys(before).filter(locale => before[locale] !== after[locale]), ['en'])
 })
 
 test('district cache miss uses only previously verified hashes, skipping duplicate and failed observations', async t => {

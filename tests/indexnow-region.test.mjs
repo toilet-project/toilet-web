@@ -50,7 +50,7 @@ test('Korean rename leaves an independently translated English directory untouch
 })
 
 test('projection uses the exact localized name and canonical link rendered by the district page', () => {
-  const [entry] = regionDirectoryEntries([first], 'en', district)
+  const [entry] = regionDirectoryEntries([first], 'en')
   assert.equal(entry.name, 'Sajik Gas Station')
   assert.match(entry.href, /^\/en\/regions\/seoul-11\/jongno-gu-11110\/toilet\/177-/)
   assert.throws(() => changedDistrictIndexNowPaths('00000', [], []), /Unknown district/)
@@ -59,7 +59,7 @@ test('projection uses the exact localized name and canonical link rendered by th
 test('invalidation captures only the fresh district before-image it already reads', async () => {
   const objects = new Map([[regionMarkerObjectKey(district), { etag: 'one', value: JSON.stringify({
     schema: 1, districtCode: district, revision: 1, globalRevision: 0,
-    state: 'data', storedAt: Date.now(), validatedCount: 1, data: [first],
+    state: 'data', storedAt: Date.now(), validatedCount: 1, directoryVersion: 2, data: [first],
   }) }]])
   let sequence = 1
   const bucket = {

@@ -56,11 +56,19 @@ export function localizedToiletAddress(toilet: TranslatableToilet, locale: Local
   return getDisplayAddress(source.roadAddress, source.jibunAddress)
 }
 
-/** Directory links may show a fallback translation without putting it in the permanent URL. */
-export function toiletDirectoryNames(toilet: TranslatableToilet, locale: Locale) {
+/** Name alone is enough for display. A language-specific detail also needs an address. */
+export function completeFacilityTranslation(text: ToiletTranslationText | null) {
+  return !!text && typeof text.name === 'string' && !!text.name.trim()
+    && [text.roadAddress, text.jibunAddress].some(value => typeof value === 'string' && !!value.trim())
+}
+
+/** The district cache discards addresses after checking each exact translation. */
+export function toiletDirectoryNames(toilet: TranslatableToilet & { directoryLocales?: string[] }, locale: Locale) {
   const source = displayField(displayCandidates(toilet, locale), 'name')
   const name = source?.text.name.trim() || toilet.name
-  return { name, canonicalName: source?.locale === 'exact' ? name : toilet.name }
+  const translated = source?.locale === 'exact' && (toilet.directoryLocales
+    ? toilet.directoryLocales.includes(normalizedLocale(locale)) : completeFacilityTranslation(source.text))
+  return { name, canonicalName: translated ? name : toilet.name, detailLocale: translated ? locale : 'ko' as const }
 }
 
 /** Only visible facility text falls back; this does not create a regional translation for SEO. */
