@@ -5,9 +5,9 @@ import { localizedToiletAddress, localizeToiletDetail } from '../i18n/toiletTran
 import { localizedPublicPath } from '../i18n/routes'
 import { regionLabel } from './toiletRoute'
 import { districtForToilet, getProvince, regionName, localizedRegionPath } from './regions'
-import { visibleCounts, hasValue, formatOpenTime, formatPhoneNumber, formatInstallationDate } from './detailFormatting'
+import { visibleCounts, hasValue, formatPhoneNumber, formatInstallationDate } from './detailFormatting'
 import { facilitySafetyItems } from './facilitySafety'
-import { koreanOpening } from './facilityVisit'
+import { detailOpeningText, koreanOpening } from './facilityVisit'
 
 export type DetailPresentation = ReturnType<typeof detailPresentation>
 
@@ -40,7 +40,7 @@ export function detailPresentation(toilet: ToiletDetailResponse, locale: Locale)
     address: { label: t('detail.address'), value: localizedToiletAddress(toilet, locale) },
     region: { label: t('detail.region'), value: region,
       href: district && province ? localizedPublicPath(localizedRegionPath(locale, district.provinceCode, district.code), locale)! : null },
-    opening: { label: opening?.label ?? t('detail.openingDetails'), value: opening?.detail ?? formatOpenTime(display, locale) },
+    opening: { label: opening?.label ?? t('detail.openingDetails'), value: opening?.detail ?? detailOpeningText(display, locale) },
     installed: hasValue(display.installationDate) ? { label: t('detail.installed'), value: formatInstallationDate(display.installationDate, locale) } : null,
     capacity: { title: t('detail.capacity'), groups },
     safety: { title: t('detail.safety'), location: t('detail.location'), items: facilitySafetyItems(display, locale) },

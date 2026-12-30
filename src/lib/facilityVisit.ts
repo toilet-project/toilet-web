@@ -1,5 +1,6 @@
 import type { ToiletDetailResponse } from '../api/toilets'
-import { currentOpeningHours } from './detailFormatting.ts'
+import type { Locale } from '../i18n/locale'
+import { currentOpeningHours, formatOpenTime } from './detailFormatting.ts'
 
 // A display-only reading of a complete, unambiguous time range. Never use this
 // to mark a place as open now, set search filters or publish verified hours.
@@ -12,7 +13,30 @@ function recordedRange(text: string) {
   const to = toHour.padStart(2, '0') + ':' + toMinute
   if (from >= to) return null
   const days = label?.replace(/[()]/g, '')
-  return { text: (days ? days + ' ' : '') + from + '–' + to, note: days ? '등록 시간' : '요일 미표기' }
+  return { days, time: from + '–' + to }
+}
+
+function singleRecordedRange(type?: string, detail?: string) {
+  if (type && detail && type !== '정시' && type !== detail) return null
+  return recordedRange(detail || type || '')
+}
+
+// Raw ranges are display hints only. Leave existing parsed, confirmed,
+// manually edited or conflicting schedules to the standard formatter.
+export function detailOpeningText(toilet: ToiletDetailResponse, locale: Locale) {
+  const hours = toilet.normalizedOpeningHours
+  if (locale === 'en' && hours?.status === 'REVIEW_REQUIRED'
+    && hours.sourceChanged === false && hours.manualOverride === false
+    && hours.openingPolicy === 'UNKNOWN' && hours.holidayPolicy === 'UNKNOWN'
+    && !hours.open24h && hours.schedules?.length === 0) {
+    const range = singleRecordedRange(toilet.openTime?.trim(), toilet.openTimeDetail?.trim())
+    if (range) {
+      if (!range.days) return `Listed hours · ${range.time} · Days not specified`
+      const day = range.days === '평일' ? 'Weekdays' : range.days === '주말' ? 'Weekends' : 'Daily'
+      return `Listed hours · ${day} ${range.time}`
+    }
+  }
+  return formatOpenTime(toilet, locale)
 }
 
 export function koreanOpening(toilet: ToiletDetailResponse) {
@@ -29,10 +53,10 @@ export function koreanOpening(toilet: ToiletDetailResponse) {
 
   // Keep all exceptions and conflicting fields together. Never reuse stale
   // schedules, infer weekdays or guess whether an interval crosses midnight.
-  const simple = !type || type === '정시' || type === hours || !hours
-  const range = simple && !toilet.normalizedOpeningHours?.sourceChanged
-    ? recordedRange(hours || type) : null
-  return { ...(range || { text: detail, note: '등록 정보' }), label: '개방시간 원문', detail }
+  const range = toilet.normalizedOpeningHours?.sourceChanged ? null : singleRecordedRange(type, hours)
+  const text = range ? (range.days ? range.days + ' ' : '') + range.time : detail
+  const note = range ? (range.days ? '등록 시간' : '요일 미표기') : '등록 정보'
+  return { text, note, label: '개방시간 원문', detail }
 }
 
 // Only describe specific fixtures. No inference about wheelchair access,
