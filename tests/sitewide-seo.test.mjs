@@ -86,6 +86,37 @@ test('same-name facilities use complete addresses in their own language, without
   assert.doesNotMatch(facilityMetadataText(noTranslation, 'zh-TW').title, /검증로|Test Rd/u)
 })
 
+test('English titles keep same-name facilities distinct within a district and across districts', () => {
+  const english = (number, district) => {
+    const roadAddress = `${number} Lake-ro, ${district}, Example City, Example Province`
+    const detail = { name: '모의 공원', translations: { en: { name: 'Sample Park', roadAddress } } }
+    const copy = facilityMetadataText(detail, 'en')
+    assert.ok(copy.description.includes(roadAddress))
+    assert.ok([...copy.title].length <= 65)
+    return copy.title
+  }
+  const first = english('17', 'Test-gu')
+  assert.equal(first, 'Sample Park — Public restroom · 17 Lake-ro, Test-gu | Geupddong')
+  assert.notEqual(first, english('17-2', 'Test-gu'))
+  assert.notEqual(first, english('17', 'West-gu'))
+})
+
+test('English titles keep whole address components and avoid repeating names and labels', () => {
+  const title = (name, roadAddress, jibunAddress) => facilityMetadataText({
+    name: '모의 공원', roadAddress: '원문로 1', translations: { en: { name, roadAddress, jibunAddress } },
+  }, 'en').title
+  assert.equal(title('Sample Restroom', '17 Lake-ro'), 'Sample Restroom · 17 Lake-ro | Geupddong')
+  assert.equal(title('Sample Park', '', 'San42-1 Sample-ri, Example-gun, Example Province'),
+    'Sample Park — Public restroom · San42-1 Sample-ri | Geupddong')
+  const longAddress = '17 Very Long Riverside Recreation Center Avenue-ro, Test-si, Example Province'
+  assert.equal(title('Sample Park', longAddress), 'Sample Park — Public restroom · Test-si | Geupddong')
+  assert.equal(title('17 LAKE-RO', '17 Lake-ro, Test-gu'), '17 LAKE-RO — Public restroom · Test-gu | Geupddong')
+  assert.equal(title('Sample Park', null), 'Sample Park — Public restroom | Geupddong')
+  const longName = 'Example Riverside Recreation Center'
+  assert.equal(title(longName, '17 Lake-ro, Test-gu, Example Province'), longName + ' — Restroom · 17 Lake-ro')
+  assert.ok(title(longName.repeat(2), longAddress).startsWith(longName.repeat(2)))
+})
+
 test('all facility languages keep translated visible names/addresses and one physical Place identity', () => {
   const detail = { id: 13144, name: '공학1호관', roadAddress: '대전광역시 유성구 대학로 99', jibunAddress: '', latitude: 36.3, longitude: 127.3,
     translations: Object.fromEntries(SUPPORTED_LOCALES.filter(l => l !== 'ko').map(locale => [locale, { name: `${locale} Building One`, roadAddress: `${locale} University Road 99`, jibunAddress: '' }])) }

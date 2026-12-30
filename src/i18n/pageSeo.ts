@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import type { ToiletDetailResponse } from '../api/toilets'
 import type { Locale } from './locale'
-import { localizedToiletAddress, localizeToiletDetail, toiletTranslation } from './toiletTranslations.ts'
+import { completeFacilityTranslation, localizedToiletAddress, localizeToiletDetail, toiletTranslation } from './toiletTranslations.ts'
 import { getDisplayAddress } from '../lib/address.ts'
 import { placeData, SITE_ORIGIN, toiletMetadataText } from '../lib/seo.ts'
 import { regionToiletPath } from '../lib/regionToiletPath.ts'
@@ -36,6 +36,40 @@ export function homeStructuredData(locale: Locale) {
   ] }
 }
 
+const fitsTitle = (title: string) => [...title].length <= 65
+
+function englishFacilityTitle(name: string, heading: string, address: string) {
+  const brand = ' | Geupddong'
+  const full = `${heading} · ${address}${brand}`
+  const lowerName = name.toLowerCase().replace(/\s+/gu, ' ')
+  const included = (part: string) => lowerName.includes(part.toLowerCase())
+
+  // Keep a complete numbered road or lot together. Only use components
+  // actually present in the English address, including mountain lot numbers.
+  const [first, ...areas] = address.split(/\s*,\s*/u)
+  const area = areas.find(part => /^[a-z][a-z -]*-(gu|si|gun)$/i.test(part))
+  if (!included(first) && (!area || !included(area)) && fitsTitle(full)) return full
+  const street = /^(?:san)?\d+(?:-\d+)? [a-z0-9 -]*[a-z]$/i.test(first) && !included(first) ? first : ''
+  const district = area && !included(area) ? area : ''
+  const compact = heading === name ? name : `${name} — Restroom`
+
+  // Prefer a precise street over just a district. Drop branding only when
+  // needed to retain that level of detail.
+  function withLocation(locations: string[]) {
+    for (const ending of [brand, '']) {
+      for (const location of locations) {
+        const suffix = ` · ${location}${ending}`
+        if (fitsTitle(heading + suffix)) return heading + suffix
+        if (fitsTitle(compact + suffix)) return compact + suffix
+      }
+    }
+  }
+  const streets = district ? [`${street}, ${district}`, street] : [street]
+  const located = (street && withLocation(streets)) || (district && withLocation([district]))
+  // Keep the entire facility name even when the name itself exceeds the budget.
+  return located || [heading + brand, compact + brand, heading].find(fitsTitle) || compact
+}
+
 export function facilityMetadataText(detail: ToiletDetailResponse, locale: Locale) {
   if (locale === 'ko') {
     const copy = toiletMetadataText(detail)
@@ -51,8 +85,11 @@ export function facilityMetadataText(detail: ToiletDetailResponse, locale: Local
           : { title: `${name}｜廁所位置與使用資訊`, description: `查看${name}的位置、開放時間與設施資訊。${address ? `地址：${address}。` : ''}前往前可透過地圖確認位置與已提供的使用資訊。` }
   const exact = toiletTranslation(detail, locale)
   const location = getDisplayAddress(exact?.roadAddress, exact?.jibunAddress).replace(/\s+/gu, ' ')
+  if (locale === 'en' && completeFacilityTranslation(exact)) {
+    return { title: englishFacilityTitle(name, text.title, location), description: text.description }
+  }
   const withLocation = `${text.title} · ${location} | Geupddong`
-  const title = location && !name.includes(location) && [...withLocation].length <= 65
+  const title = location && !name.includes(location) && fitsTitle(withLocation)
     ? withLocation : `${text.title} | Geupddong`
   return { title, description: text.description }
 }
