@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { detailOpeningText, koreanOpening, koreanVisitFacts } from '../src/lib/facilityVisit.ts'
-import { formatOpenTime } from '../src/lib/detailFormatting.ts'
+import { currentOpeningHours, formatOpenTime, openingLabels } from '../src/lib/detailFormatting.ts'
 import { facilityMetadataText, localizedPlaceData } from '../src/i18n/pageSeo.ts'
 
 const raw = { id: 1, name: '시험관', roadAddress: '검증로 1', openTime: '정시',
@@ -54,6 +54,57 @@ for (const [locale, [label, missing, weekdays, weekends, daily]] of Object.entri
     }
   })
 }
+
+const asianLocales = ['ja', 'zh-CN', 'zh-TW', 'zh-HK']
+const paired = '(평일)09:00-18:00+(주말)10:00-16:30'
+
+for (const locale of asianLocales) {
+  test(`${locale} preserves end-of-day, explicit days and the order of paired ranges only in the detail display`, () => {
+    const [label, missing, weekdays, weekends] = listed[locale]
+    const { days } = openingLabels[locale]
+    const base = { ...raw, normalizedOpeningHours: pending,
+      translations: { [locale.toLowerCase()]: { name: 'Test', roadAddress: 'Test 1' } } }
+    for (const [source, expected] of [
+      ['9:00~24:00', `09:00–24:00 · ${missing}`],
+      ['9시∼18시', `09:00–18:00 · ${missing}`],
+      ['9시 30분~18시 05분', `09:30–18:05 · ${missing}`],
+      ['정시(9:00~17:30)', `09:00–17:30 · ${missing}`],
+      ['평일정시(09:00∼18:00)', `${weekdays} 09:00–18:00`],
+      ['09:00~18:00(평일)', `${weekdays} 09:00–18:00`],
+      ['(월~금)09:00~18:00', `${days[0]}–${days[4]} 09:00–18:00`],
+      [paired, `${weekdays} 09:00–18:00 · ${weekends} 10:00–16:30`],
+      ['(주말)10:00~16:30+(평일)09:00~18:00', `${weekends} 10:00–16:30 · ${weekdays} 09:00–18:00`],
+    ]) {
+      const item = { ...base, openTimeDetail: source }
+      assert.equal(detailOpeningText(item, locale), `${label} · ${expected}`, source)
+      assert.equal(detailOpeningText(item, 'en'), 'Opening hours under review')
+      assert.equal(koreanOpening(item).text, '정시 · ' + source)
+      assert.equal(formatOpenTime(item, locale), '정시 · ' + source)
+      assert.equal(currentOpeningHours(item, locale), '')
+      assert.deepEqual(facilityMetadataText(item, locale), facilityMetadataText(base, locale))
+      assert.deepEqual(localizedPlaceData(item, locale), localizedPlaceData(base, locale))
+    }
+  })
+}
+
+test('Japanese and Chinese detail keeps the whole source when any clause is invalid or protected', () => {
+  const example = { ...raw, openTimeDetail: paired, normalizedOpeningHours: pending }
+  const invalid = ['00:00~24:00', '0시~24시', '09시~24시', '09:00~24:01', '24:00~24:00',
+    '평일정시(09:00~18:00', '주말 09:00~18:00(평일)', '09:00~24:00 (공휴일 제외)',
+    '(평일)09:00-18:00+(주말)22:00-02:00', '(평일)09:00-18:00+(주말)10:00-16:60',
+    '(주말)10:00-16:30+(주말)09:00-18:00', paired + '+(공휴일)10:00~15:00', paired + ' 휴일 미개방']
+  for (const item of [
+    ...invalid.map(openTimeDetail => ({ ...example, openTimeDetail })),
+    { ...example, openTime: '상시' },
+    ...[{ sourceChanged: true }, { manualOverride: true }, { holidayPolicy: 'CLOSED' }, { schedules: [{}] },
+      { status: 'CONFIRMED', openingPolicy: 'ALWAYS', open24h: true }]
+      .map(fields => ({ ...example, normalizedOpeningHours: { ...pending, ...fields } })),
+  ]) {
+    for (const locale of asianLocales) {
+      assert.equal(detailOpeningText(item, locale), formatOpenTime(item, locale), item.openTimeDetail)
+    }
+  }
+})
 
 test('all detail locales preserve current schedules and leave exceptions and stale ranges to the standard formatter', () => {
   const example = { ...raw, normalizedOpeningHours: pending }

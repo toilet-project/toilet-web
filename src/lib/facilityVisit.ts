@@ -1,6 +1,7 @@
 import type { ToiletDetailResponse } from '../api/toilets'
 import type { Locale } from '../i18n/locale'
 import { currentOpeningHours, formatOpenTime, openingLabels } from './detailFormatting.ts'
+import { listedOpeningRanges } from './listedOpeningRanges.ts'
 
 // A display-only reading of a complete, unambiguous time range. Never use this
 // to mark a place as open now, set search filters or publish verified hours.
@@ -16,9 +17,9 @@ function recordedRange(text: string) {
   return { days, time: from + '–' + to }
 }
 
-function singleRecordedRange(type?: string, detail?: string) {
-  if (type && detail && type !== '정시' && type !== detail) return null
-  return recordedRange(detail || type || '')
+function recordedText(type?: string, detail?: string) {
+  if (type && detail && type !== '정시' && type !== detail) return ''
+  return detail || type || ''
 }
 
 const listedHours = {
@@ -37,13 +38,21 @@ export function detailOpeningText(toilet: ToiletDetailResponse, locale: Locale) 
     && hours.sourceChanged === false && hours.manualOverride === false
     && hours.openingPolicy === 'UNKNOWN' && hours.holidayPolicy === 'UNKNOWN'
     && !hours.open24h && hours.schedules?.length === 0) {
-    const range = singleRecordedRange(toilet.openTime?.trim(), toilet.openTimeDetail?.trim())
+    const type = toilet.openTime?.trim()
+    const detail = toilet.openTimeDetail?.trim()
+    const text = recordedText(type, detail)
+    const { label, missingDays } = listedHours[locale]
+    const range = recordedRange(text)
     if (range) {
-      const { label, missingDays } = listedHours[locale]
       if (!range.days) return `${label} · ${range.time} · ${missingDays}`
       const { weekdays, weekends, daily } = openingLabels[locale]
       const day = range.days === '평일' ? weekdays : range.days === '주말' ? weekends : daily
       return `${label} · ${day} ${range.time}`
+    }
+    // Extend only entries that would otherwise display Korean source text.
+    if (locale !== 'en' && text && (type === '정시' || /[가-힣]/u.test(text))) {
+      const localized = listedOpeningRanges(text, locale, missingDays)
+      if (localized) return label + ' · ' + localized
     }
   }
   return formatOpenTime(toilet, locale)
@@ -63,7 +72,7 @@ export function koreanOpening(toilet: ToiletDetailResponse) {
 
   // Keep all exceptions and conflicting fields together. Never reuse stale
   // schedules, infer weekdays or guess whether an interval crosses midnight.
-  const range = toilet.normalizedOpeningHours?.sourceChanged ? null : singleRecordedRange(type, hours)
+  const range = toilet.normalizedOpeningHours?.sourceChanged ? null : recordedRange(recordedText(type, hours))
   const text = range ? (range.days ? range.days + ' ' : '') + range.time : detail
   const note = range ? (range.days ? '등록 시간' : '요일 미표기') : '등록 정보'
   return { text, note, label: '개방시간 원문', detail }
