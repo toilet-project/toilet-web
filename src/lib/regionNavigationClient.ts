@@ -1,7 +1,7 @@
 import type { RegionMarkerItem } from './regionDisplayItems'
 import type { Locale } from '../i18n/locale'
 import type { RegionGeometry } from './regions'
-import { regionNavigationTarget } from './regionNavigation'
+import { regionNavigationTarget } from './regionNavigation.ts'
 import boundaries from '../../data/regions/boundary-assets.json' with { type: 'json' }
 import atlases from '../../data/regions/atlas-assets.json' with { type: 'json' }
 
@@ -23,19 +23,28 @@ export function loadDistrictBoundary(code: string) {
   return promise
 }
 
+async function fetchDistrictMarkers(code: string, locale: Locale) {
+  const url = `/api/public/region-markers/${code}?locale=${locale}`
+  const signal = AbortSignal.timeout(25_000)
+  // During a rollout an older Worker can still serve name-only markers.
+  // Retry that format once, without extending the overall timeout or guessing a slug.
+  for (const endpoint of [url, url + '&directory=2']) {
+    const response = await fetch(endpoint, { cache: 'no-store', signal })
+    if (!response.ok) throw new Error('District markers unavailable')
+    const { toilets } = await response.json() as { toilets: RegionMarkerItem[] }
+    if (!Array.isArray(toilets) || toilets.some(row => !row?.canonicalName ||
+      (row.detailLocale !== undefined && row.detailLocale !== locale && row.detailLocale !== 'ko')))
+      throw new Error('Invalid district markers')
+    if (toilets.every(row => row.detailLocale !== undefined)) return toilets
+  }
+  throw new Error('Outdated district markers')
+}
+
 export function loadDistrictMarkers(code: string, locale: Locale) {
   const key = `${code}:${locale}`, existing = pending.get(key)
   // Reuse only a short intent prefetch; revisiting must check the R2 revision.
   if (existing && Date.now() - existing.at < 3000) return existing.promise
-  const promise = fetch(`/api/public/region-markers/${code}?locale=${locale}`, { cache: 'no-store', signal: AbortSignal.timeout(25_000) })
-    .then(async response => {
-      if (!response.ok) throw new Error('District markers unavailable')
-      const body = await response.json() as { toilets: RegionMarkerItem[] }
-      if (!Array.isArray(body.toilets) || body.toilets.some(row =>
-        !row?.canonicalName || (row.detailLocale !== locale && row.detailLocale !== 'ko')))
-        throw new Error('Invalid district markers')
-      return body.toilets
-    }).catch(error => { pending.delete(key); throw error })
+  const promise = fetchDistrictMarkers(code, locale).catch(error => { pending.delete(key); throw error })
   pending.set(key, { at: Date.now(), promise })
   if (pending.size > 8) pending.delete(pending.keys().next().value!)
   return promise

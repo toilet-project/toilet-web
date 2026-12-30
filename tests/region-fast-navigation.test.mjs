@@ -3,6 +3,7 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { regionNavigationTarget } from '../src/lib/regionNavigation.ts'
+import { loadDistrictMarkers } from '../src/lib/regionNavigationClient.ts'
 import { regionMarkersResponse } from '../region-markers-worker.ts'
 import { districtTranslationFields } from '../src/server/regionMarkerCache.ts'
 import { invalidateRegionMarkers, readThroughRegionMarkers, regionMarkerGlobalKey, regionMarkerObjectKey } from '../src/lib/regionMarkerStore.ts'
@@ -52,6 +53,30 @@ const marker = { id: 177, name: '사직주유소', latitude: 37.57, longitude: 1
   translations: { en: { name: 'Sajik station' }, 'zh-cn': { name: '社稷加油站' } } }
 const request = (locale = 'ko') => new Request(`https://preview.geupddong.com/api/public/region-markers/11110?locale=${locale}`)
 const envFor = bucket => ({ REGION_MARKER_CACHE_ENABLED: 'true', PUBLIC_TOILET_DATA_CACHE_R2: bucket })
+
+test('a rollout retries only name-only markers once, shares pending reads and never guesses a URL', async t => {
+  const legacy = { id: 1, canonicalName: 'Example' }
+  const current = { ...legacy, detailLocale: 'en' }
+  const responses = [legacy, current, legacy, legacy, current, { ...current, detailLocale: 'ja' }]
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, signal: options.signal })
+    assert.equal(options.cache, 'no-store')
+    return Response.json({ toilets: [responses.shift()] })
+  })
+  const read = loadDistrictMarkers('11110', 'en')
+  assert.equal(read, loadDistrictMarkers('11110', 'en'))
+  assert.deepEqual(await read, [current])
+  assert.equal(calls.length, 2)
+  assert.notEqual(calls[0].url, calls[1].url)
+  assert.equal(calls[0].signal, calls[1].signal)
+  await assert.rejects(loadDistrictMarkers('11140', 'en'), /Outdated/)
+  assert.equal(calls.length, 4)
+  assert.deepEqual(await loadDistrictMarkers('11140', 'en'), [current])
+  assert.equal(calls.length, 5)
+  await assert.rejects(loadDistrictMarkers('11170', 'en'), /Invalid/)
+  assert.equal(calls.length, 6)
+})
 
 test('fresh public markers bypass page rendering and preserve display fallback versus canonical name', async () => {
   const bucket = new Bucket(); let origins = 0
