@@ -1,7 +1,8 @@
 import type { R2BucketLike } from './sharedToiletCache.ts'
 
 const COOLDOWN_KEY = 'indexnow/v1/cooldown.json'
-const MIN_COOLDOWN_MS = 10 * 60 * 1000
+const COOLDOWN_MINUTES = [30, 60, 120, 240]
+type Snapshot = { etag: string; retryAt: number; level: number }
 
 export class IndexNowRateLimitError extends Error {
   readonly retryAt: number
@@ -12,44 +13,61 @@ export class IndexNowRateLimitError extends Error {
   }
 }
 
-export function indexNowRetryAt(header: string | null, now: number) {
+export function indexNowRetryAt(header: string | null, now: number, previousLevel = 0) {
   const requested = header && /^\d+$/.test(header.trim())
     ? now + Number(header) * 1000 : header ? Date.parse(header) : NaN
-  return Math.max(now + MIN_COOLDOWN_MS,
+  const minutes = COOLDOWN_MINUTES[Math.min(previousLevel, COOLDOWN_MINUTES.length - 1)]
+  return Math.max(now + minutes * 60_000,
     Number.isSafeInteger(requested) && requested <= 8_640_000_000_000_000 ? requested : 0)
 }
 
 export type IndexNowRateLimit = {
   check(): Promise<void>
-  defer(retryAt: number): Promise<void>
+  beforeSend(): Promise<Snapshot | null>
+  defer(retryAt: number, previous: Snapshot | null): Promise<number>
+  accepted(previous: Snapshot | null): Promise<void>
 }
 
 /** One small shared object; it contains no URLs and is not a pending-work queue. */
 export function createIndexNowRateLimit(bucket: R2BucketLike, now: () => number = Date.now): IndexNowRateLimit {
-  async function load() {
+  async function load(): Promise<Snapshot | null> {
     const object = await bucket.get(COOLDOWN_KEY)
     if (!object) return null
-    const value = await object.json<{ schema?: unknown; retryAt?: unknown }>()
+    const value = await object.json<{ schema?: unknown; retryAt?: unknown; level?: unknown }>()
+    // Older v1 records carry a deadline but no history of consecutive 429s.
+    const level = value?.level === undefined ? 0 : value.level
     if (!value || value.schema !== 1 || !Number.isSafeInteger(value.retryAt)
-      || typeof value.retryAt !== 'number' || value.retryAt < 0 || value.retryAt > 8_640_000_000_000_000)
+      || typeof value.retryAt !== 'number' || value.retryAt < 0 || value.retryAt > 8_640_000_000_000_000
+      || typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > COOLDOWN_MINUTES.length)
       throw new Error('Invalid IndexNow cooldown state')
-    return { etag: object.etag, retryAt: value.retryAt }
+    return { etag: object.etag, retryAt: value.retryAt, level }
+  }
+  async function beforeSend() {
+    const current = await load()
+    if (current && current.retryAt > now()) throw new IndexNowRateLimitError(current.retryAt)
+    return current
+  }
+  function save(current: Snapshot | null, retryAt: number, level: number) {
+    return bucket.put(COOLDOWN_KEY, JSON.stringify({ schema: 1, retryAt, level }), {
+      onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: '*' },
+      httpMetadata: { contentType: 'application/json' },
+    })
   }
   return {
-    async check() {
-      const current = await load()
-      if (current && current.retryAt > now()) throw new IndexNowRateLimitError(current.retryAt)
+    async check() { await beforeSend() },
+    beforeSend,
+    async accepted(previous) {
+      // Only reset the expired pause seen by this request. A newer 429 must win.
+      if (previous?.level) await save(previous, 0, 0)
     },
-    async defer(retryAt) {
-      // Conditional writes prevent concurrent detail/district notifications from shortening a pause.
+    async defer(retryAt, previous) {
+      // Concurrent detail/district requests that started together count as one step.
+      const level = Math.min((previous?.level ?? 0) + 1, COOLDOWN_MINUTES.length)
+      let current = previous
       for (let attempt = 0; attempt < 5; attempt++) {
-        const current = await load()
-        if (current && current.retryAt >= retryAt) return
-        const saved = await bucket.put(COOLDOWN_KEY, JSON.stringify({ schema: 1, retryAt }), {
-          onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: '*' },
-          httpMetadata: { contentType: 'application/json' },
-        })
-        if (saved) return
+        if (current && current.retryAt >= retryAt) return current.retryAt
+        if (await save(current, retryAt, Math.max(level, current?.level ?? 0))) return retryAt
+        current = await load()
       }
       throw new Error('IndexNow cooldown contention')
     },
