@@ -32,6 +32,12 @@
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .actions button { min-height: 42px; flex: 1 0 auto; max-width: 100%; background: white; }
 .actions button.agree { color: #fff; background: #156c42; border-color: #156c42; }
+.disclosure[data-dialog=true] { padding: 0; border: none; background: transparent; }
+.disclosure[data-dialog=true] strong { display: block; margin-right: 38px; font-size: 18px; line-height: 1.35; letter-spacing: -.4px; }
+.disclosure[data-dialog=true] p { margin: 10px 0; font-size: 14px; line-height: 1.55; text-wrap: pretty; }
+.disclosure[data-dialog=true] .name { margin: 18px 0 14px; padding: 13px 14px; border-radius: 12px; background: #eef8f1; color: #266344; font-weight: 600; }
+.disclosure[data-dialog=true] bdi { margin-left: auto; font-size: 16px; }
+.disclosure[data-dialog=true] .actions button { min-height: 46px; font-size: 14px; }
 .review:focus-visible, .disclosure :focus-visible { outline: 2px solid #267a50; outline-offset: 3px; }
 @media (hover: hover) {
   .review:enabled:hover, .actions button:enabled:hover { background: #e6f4eb; }

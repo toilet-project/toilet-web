@@ -21,9 +21,9 @@ const ko = {
   noNearby: '5km 안에 등록된 화장실이 없어요.', district: '위치를 허용하면 우리 동네 인기 화장실을 볼 수 있어요.',
   noDistrict: '현재 위치의 시·군·구를 찾지 못했어요.', views: '조회수', reviews: '리뷰 수', likes: '좋아요',
   place: '화장실명', districtBadge: '동네 배지', badgeHint: '이 지역 화장실에 남긴 첫 인정 리뷰로 받을 수 있어요.',
-  empty: '아직 집계된 기록이 없어요.', failed: '목록을 불러오지 못했어요.', guide: '등급 안내', me: '나', member: '사용자', participant: '참여자',
+  empty: '아직 집계된 기록이 없어요.', failed: '목록을 불러오지 못했어요.', guide: '등급 안내', me: '나', member: '사용자',
   previous: '이전 페이지', next: '다음 페이지', guideDetail: '상세 정보 보기',
-  rangeSuffix: '위', publicOnly: '프리뷰에서는 상위 10명까지만 볼 수 있어요.', map: '지도 열기', regions: '지역별 지도',
+  rangeSuffix: '위', map: '지도 열기', regions: '지역별 지도',
 }
 type Copy = Record<keyof typeof ko, string>
 const en: Copy = {
@@ -47,9 +47,9 @@ const en: Copy = {
   noNearby: 'No restrooms listed within 5 km.', district: 'Allow location access to see popular restrooms in your district.',
   noDistrict: 'We couldn’t identify your district.', views: 'Views', reviews: 'Reviews', likes: 'Likes',
   place: 'Restroom', districtBadge: 'Neighborhood badge', badgeHint: 'Earn this badge with your first qualifying restroom review in this district.',
-  empty: 'No activity yet.', failed: 'Could not load the list.', guide: 'Rank guide', me: 'Me', member: 'Member', participant: 'Participant',
+  empty: 'No activity yet.', failed: 'Could not load the list.', guide: 'Rank guide', me: 'Me', member: 'Member',
   previous: 'Previous page', next: 'Next page', guideDetail: 'View details',
-  rangeSuffix: '', publicOnly: 'Preview shows the top 10 only.', map: 'Open map', regions: 'Regional map',
+  rangeSuffix: '', map: 'Open map', regions: 'Regional map',
 }
 const ja: Copy = {
   changePlace: '手動設定', chosen: '選択地点', pickTitle: '基準点を設定',
@@ -72,9 +72,9 @@ const ja: Copy = {
   noNearby: '5km以内に登録されたトイレはありません。', district: '位置情報を許可すると、地域で人気のトイレがわかります。',
   noDistrict: '現在の地域を特定できませんでした。', views: '閲覧数', reviews: 'レビュー数', likes: 'いいね',
   place: 'トイレ名', districtBadge: '街のバッジ', badgeHint: 'この地域で初めてトイレのレビューが認められると獲得できます。',
-  empty: 'まだ記録がありません。', failed: '一覧を取得できませんでした。', guide: 'ランク案内', me: '自分', member: 'ユーザー', participant: '参加者',
+  empty: 'まだ記録がありません。', failed: '一覧を取得できませんでした。', guide: 'ランク案内', me: '自分', member: 'ユーザー',
   previous: '前のページ', next: '次のページ', guideDetail: '詳しく見る',
-  rangeSuffix: '位', publicOnly: 'プレビューは上位10人のみ表示します。', map: '地図を開く', regions: '地域別地図',
+  rangeSuffix: '位', map: '地図を開く', regions: '地域別地図',
 }
 const simplified: Copy = {
   changePlace: '手动设置', chosen: '所选地点', pickTitle: '设置参考位置',
@@ -97,9 +97,9 @@ const simplified: Copy = {
   noNearby: '5公里内没有已登记的卫生间。', district: '允许定位后，即可查看本区的热门卫生间。',
   noDistrict: '无法识别当前地区。', views: '浏览量', reviews: '评论数', likes: '点赞数',
   place: '卫生间名称', districtBadge: '街区徽章', badgeHint: '在本区发布首条有效的卫生间评价即可获得。',
-  empty: '暂无记录。', failed: '无法加载列表。', guide: '等级说明', me: '我', member: '用户', participant: '参与者',
+  empty: '暂无记录。', failed: '无法加载列表。', guide: '等级说明', me: '我', member: '用户',
   previous: '上一页', next: '下一页', guideDetail: '查看详情',
-  rangeSuffix: '名', publicOnly: '预览版仅显示前10名。', map: '打开地图', regions: '地区地图',
+  rangeSuffix: '名', map: '打开地图', regions: '地区地图',
 }
 const traditional: Copy = {
   changePlace: '手動設定', chosen: '所選地點', pickTitle: '設定參考位置',
@@ -122,9 +122,9 @@ const traditional: Copy = {
   noNearby: '5公里內沒有已登記的洗手間。', district: '允許定位後，即可查看本區的熱門洗手間。',
   noDistrict: '無法識別目前地區。', views: '瀏覽次數', reviews: '評論數', likes: '讚好數',
   place: '洗手間名稱', districtBadge: '街區徽章', badgeHint: '在本區發表首則有效的洗手間評論即可獲得。',
-  empty: '暫無紀錄。', failed: '無法載入清單。', guide: '等級說明', me: '我', member: '用戶', participant: '參與者',
+  empty: '暫無紀錄。', failed: '無法載入清單。', guide: '等級說明', me: '我', member: '用戶',
   previous: '上一頁', next: '下一頁', guideDetail: '查看詳情',
-  rangeSuffix: '名', publicOnly: '預覽版只顯示前10名。', map: '開啟地圖', regions: '地區地圖',
+  rangeSuffix: '名', map: '開啟地圖', regions: '地區地圖',
 }
 
 export const homeCards: Record<Locale, Copy> = {

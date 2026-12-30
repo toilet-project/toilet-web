@@ -8,17 +8,7 @@ declare global {
     __homeDistricts?: Promise<unknown>
     __homePopular?: PopularStartup
     __homeViewport?: EarlyViewport
-    __homeRanking?: Omit<EarlyViewport, 'body'>
   }
-}
-
-export function takeHomeRanking(signal: AbortSignal) {
-  if (typeof window === 'undefined') return
-  const entry = window.__homeRanking
-  delete window.__homeRanking
-  if (!entry || signal.aborted || entry.controller.signal.aborted) return
-  signal.addEventListener('abort', () => entry.controller.abort(), { once: true, signal: entry.controller.signal })
-  return entry
 }
 
 export function discardHomeViewport() {

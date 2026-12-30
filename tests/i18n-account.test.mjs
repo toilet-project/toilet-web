@@ -44,7 +44,7 @@ test('Asian signup controls display translated current documents and retain Kore
     'auth.intro', 'auth.consentNote', 'auth.checking', 'account.profile',
     'account.nicknameHelp', 'account.nicknameFailed', 'account.settings',
     'consent.signupTitle', 'consent.description', 'consent.koreanOriginal',
-    'consent.all', 'consent.item', 'consent.agreeItem', 'consent.ageNote',
+    'consent.all', 'consent.item', 'consent.agreeItem', 'consent.ageNote', 'consent.rankingNote',
     'consent.submit', 'consent.logout', 'consent.loadError', 'consent.saveError',
     'policy.koreanArchive', 'policy.loading', 'policy.error',
   ]
@@ -85,6 +85,13 @@ test('Asian reading translations cover each current policy section and preserve 
   }
   const source = JSON.stringify([termsSections, privacySections, locationSections])
   for (const number of ['14', '24', '7', '150', '50', '5', '35', '32', '256']) assert.ok(source.includes(number), number)
+})
+
+test('signup explains optional ranking, nickname visibility and how to stop sharing', () => {
+  assert.match(message('ko', 'consent.rankingNote'), /랭킹에 참여하면.*비회원.*닉네임·순위·레벨·등급.*실명.*바꿔.*프로필에서 언제든 공개를 끌/)
+  assert.match(message('en', 'consent.rankingNote'), /If you join.*anyone.*real name.*change it.*turn off sharing/)
+  assert.match(read('src/components/PolicyPage.tsx'), /가입할 때나 로그인한 뒤.*별도로 동의한 회원만.*비회원을 포함한 누구나.*동의를 거절하거나 철회/)
+  assert.match(read('src/components/EnglishPolicyPage.tsx'), /separately agree.*when you sign up or after you log in.*visitors without an account.*withdrawing consent/)
 })
 
 test('ranking is a separate optional policy with a versioned disclosure in every language', () => {

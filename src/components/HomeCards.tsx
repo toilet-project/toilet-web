@@ -3,15 +3,15 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSessionProfile } from '../lib/useSessionProfile'
-import { homePreview, loadPopular, loadRanking } from '../api/homeRankings'
+import { loadPopular, loadRanking } from '../api/homeRankings'
 import { createHomeFeed } from '../lib/homeFeed'
 import { loadHomeDistricts } from '../lib/homeDistricts'
 import { clearRecentNearest, createNearestLookup } from '../lib/homeNearest'
 import { discardHomeViewport } from '../lib/homeStartup'
-import { clearAnonymousRanking, clearDistrict, restoreAnonymousRanking, restoreDistrict,
-  saveAnonymousRanking, saveDistrict } from '../lib/homePublicCache'
+import { clearDistrict, restoreDistrict, saveDistrict } from '../lib/homePublicCache'
 import { RANKING_CONSENT_CHANGED, rankingChanges } from '../api/rankingConsent'
 import { browserSession } from '../lib/browserSession'
+import { canPromptForRanking } from '../lib/rankingPrompt'
 import { useLocale, useMessages } from '../i18n/context'
 import { growthText } from '../i18n/growthText'
 import { homeCards } from '../i18n/homeCards'
@@ -166,20 +166,11 @@ function useDistrict({ coordinates }: Location) {
   return { data, error, retry }
 }
 
-const publicRanks = new Map(rankRanges.map(range => [range, createHomeFeed(async signal => {
-  const result = await loadRanking(false, range, signal)
-  signal.throwIfAborted()
-  if (result.value.preview) saveAnonymousRanking(result.value, result.expiresAt)
-  return result
-})]))
+const publicRanks = new Map(rankRanges.map(range => [range, createHomeFeed(signal => loadRanking(false, range, signal))]))
 // Public rows may outlive a home mount. Forget them even if the change came from
 // an account page or another tab while the ranking card was not on screen.
 if (typeof window !== 'undefined') {
-  if (homePreview()) publicRanks.get('1-10')!.restore(restoreAnonymousRanking())
-  const forget = () => {
-    clearAnonymousRanking()
-    publicRanks.forEach(feed => feed.invalidate())
-  }
+  const forget = () => publicRanks.forEach(feed => feed.invalidate())
   window.addEventListener(RANKING_CONSENT_CHANGED, forget)
   rankingChanges()?.addEventListener('message', forget)
   let previous = browserSession.profile()
@@ -280,12 +271,11 @@ function Popular({ location, district }: { location: Location; district: ReturnT
   </section>
 }
 
-function Member({ item, preview = false }: { item: RankItem; preview?: boolean }) {
+function Member({ item }: { item: RankItem }) {
   const locale = useLocale(), copy = homeCards[locale]
   const tier = growthRankFor(item.level)
   const name = growthText(locale).ranks[growthRanks.indexOf(tier)]
-  const nickname = preview ? copy.participant + ' ' + String(item.rank).padStart(2, '0')
-    : item.nickname === '사용자' ? copy.member : item.nickname
+  const nickname = item.nickname === '사용자' ? copy.member : item.nickname
   return <li className={styles.member} data-me={item.isMe} data-top={item.rank <= 3}>
     <span className={styles.order}>{item.rank}</span>
     <RankIcon rank={tier.key} size={24} decorative />
@@ -300,21 +290,19 @@ function Ranking() {
   const session = useSessionProfile()
   const profile = session?.status === 'ACTIVE' && !session.consentRequired ? session : null
   const [range, select] = useState<RankRange>('1-10')
-  const limitedPreview = homePreview()
   const locale = useLocale(), copy = homeCards[locale]
   // Start the public list alongside the session check. A guest never has to wait
   // for the refresh-cookie round trip. A resolved account gets its own fresh read.
-  const owner = limitedPreview ? undefined : profile?.userId
-  const nickname = limitedPreview ? undefined : profile?.displayName
-  const requestedRange = limitedPreview ? '1-10' : range
-  const publicFeed = publicRanks.get(requestedRange)!
+  const owner = profile?.userId
+  const nickname = profile?.displayName
+  const publicFeed = publicRanks.get(range)!
   const feed = useMemo(() => owner ? createHomeFeed(async signal => {
-    const result = await loadRanking(true, requestedRange, signal)
+    const result = await loadRanking(true, range, signal)
     signal.throwIfAborted()
     const items = result.value.items.map(({ rank, nickname, level }) => ({ rank, nickname, level, isMe: false }))
-    publicFeed.prime({ items, me: null, preview: false }, result.expiresAt)
+    publicFeed.prime({ items, me: null }, result.expiresAt)
     return result
-  }, true) : publicFeed, [owner, nickname, requestedRange, publicFeed])
+  }, true) : publicFeed, [owner, nickname, range, publicFeed])
   const snapshot = useSyncExternalStore(feed.subscribe, feed.getSnapshot, feed.getServerSnapshot)
   const fallback = useSyncExternalStore(publicFeed.watch, publicFeed.getSnapshot, publicFeed.getServerSnapshot)
   const { error } = snapshot
@@ -340,15 +328,14 @@ function Ranking() {
         onClick={() => select(key)}>{key.replace('-', '–')}{copy.rangeSuffix}</button>)}
     </div>
     {error ? <Notice message={copy.failed} retry={retry} /> : !data ? <ListSkeleton kind="ranking" />
-      : data.preview && range !== '1-10' ? <Notice message={copy.publicOnly} />
       : !data.items.length && !data.me ? <Notice message={copy.empty} />
         : <>
           {data.items.length ? <ol key={range} className={styles.members} tabIndex={0} aria-labelledby="ranking-title">
-            {data.items.map(item => <Member key={item.rank} item={item} preview={data.preview} />)}
+            {data.items.map(item => <Member key={item.rank} item={item} />)}
           </ol> : <Notice message={copy.empty} />}
           {data.me && <ol className={styles.own} aria-label={copy.me}><Member item={data.me} /></ol>}
         </>}
-    {profile?.rankingConsentPending && <Suspense fallback={null}>
+    {canPromptForRanking(profile) && <Suspense fallback={null}>
       <HomeRankingConsent key={profile.userId} viewer={profile} />
     </Suspense>}
   </section>

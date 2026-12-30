@@ -10,6 +10,7 @@ import { ENGLISH_UI_ENABLED } from '../i18n/feature'
 import { likedListView } from '../lib/likedListView'
 import { clearGrowth } from '../lib/memberGrowth'
 import { browserSession } from '../lib/browserSession'
+import { resetRankingPrompt } from '../lib/rankingPrompt'
 
 export type AuthProfile = {
   userId: string
@@ -57,6 +58,16 @@ async function readProfile(): Promise<AuthProfile | null> {
   return { ...profile, email: maskEmail(profile.email), profilePhoto: profile.profilePhoto == null ? profile.profilePhoto : decodePhoto(profile.profilePhoto) }
 }
 
+// Keep the signup UI mounted until nickname and optional ranking choices finish.
+// Publishing the new session here would resume OAuth navigation too early.
+export async function activatedSignupProfile(userId: string) {
+  const profile = await readProfile()
+  if (!profile || profile.userId !== userId || profile.status !== 'ACTIVE' || profile.consentRequired) {
+    throw new Error('SIGNUP_SESSION_CHANGED')
+  }
+  return profile
+}
+
 // Explicit checks (reviews and signup) always verify the cookie with the API.
 export async function getCurrentUser(fresh = true) {
   const previous = browserSession.profile()
@@ -72,6 +83,7 @@ export async function getCurrentUser(fresh = true) {
 
 export function clearSession() {
   browserSession.set(null)
+  resetRankingPrompt()
   likedListView.clear()
   clearGrowth()
 }
@@ -93,6 +105,7 @@ export function updateProfile(next: AuthProfile) {
 }
 
 export function startSocialLogin(provider: 'google' | 'kakao', returnHome?: Locale) {
+  resetRankingPrompt()
   // OAuth returns to the root before any page JavaScript can run. Clear old
   // intent on map logins too, including after a cancelled provider visit.
   try { document.cookie = loginReturnCookie(returnHome, window.location.protocol === 'https:') } catch { /* Optional routing hint. */ }

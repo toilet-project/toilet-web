@@ -25,6 +25,7 @@ const pairs = {
   'consent.item': ['[필수] {title}', '[Required] {title}'],
   'consent.agreeItem': ['[필수] {title} 동의', 'Agree to {title} (required)'],
   'consent.ageNote': ['만 14세 이상 확인은 계정당 한 번만 기록됩니다.', 'Confirmation that you are 14 or older is recorded once per account.'],
+  'consent.rankingNote': ['경험치 랭킹에 참여하면 비회원에게도 닉네임·순위·레벨·등급이 공개돼요. 닉네임이 실명이라면 지금 바꿔 주세요. 프로필에서 언제든 공개를 끌 수 있어요.', 'If you join the XP leaderboard, anyone can see your nickname, rank, level and tier. If your nickname is your real name, change it now. You can turn off sharing anytime in your profile.'],
   'consent.submit': ['동의하고 시작하기', 'Agree and continue'],
   'consent.logout': ['동의하지 않고 로그아웃', 'Log out without agreeing'],
   'consent.loadError': ['약관을 불러오지 못했습니다.', 'Could not load the terms. Please try again.'],

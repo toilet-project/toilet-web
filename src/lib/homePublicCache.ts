@@ -1,6 +1,5 @@
-import { decodePopular, decodeRanking, type PopularList, type Ranking } from './homeRankings.ts'
+import { decodePopular, type PopularList } from './homeRankings.ts'
 
-const rankKey = 'home:anonymous-top:v1'
 const districtKey = 'home:public-district:v1'
 const lifetime = 60_000
 const expiryTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -24,8 +23,8 @@ function expire(key: string, until: number) {
   }, Math.max(0, until - Date.now())))
 }
 
-// Only a single anonymous top ten and a single public district feed survive
-// a reload. Never persist a position, account, nickname or signed-in response.
+// Only a public district feed survives a reload. Never persist a position,
+// ranking, nickname or signed-in response.
 function restore<T>(key: string, scope: string, decode: (data: unknown) => T) {
   try {
     const item = JSON.parse(sessionStorage.getItem(key) ?? 'null')
@@ -51,15 +50,6 @@ function save(key: string, scope: string, data: unknown, deadline: number) {
   } catch { /* storage unavailable */ }
 }
 
-export function restoreAnonymousRanking() {
-  return restore(rankKey, 'preview', data => ({ ...decodeRanking(data, false), preview: true }))
-}
-export function saveAnonymousRanking(data: Ranking, deadline: number) {
-  save(rankKey, 'preview', decodeRanking(data, false), deadline)
-}
-export function clearAnonymousRanking() {
-  remove(rankKey)
-}
 export function restoreDistrict(code: string) {
   return restore(districtKey, code, decodePopular)
 }

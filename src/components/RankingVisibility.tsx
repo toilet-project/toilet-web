@@ -7,6 +7,7 @@ import { useLocale, useMessages } from '../i18n/context'
 import { rankingConsentText } from '../i18n/rankingConsent'
 import { localizedPublicPath } from '../i18n/routes'
 import { VisibilitySetting } from './VisibilitySetting'
+import { HeaderIcon } from './HeaderIcon'
 import styles from './RankingVisibility.module.css'
 
 type DisclosureProps = {
@@ -22,13 +23,13 @@ export function RankingDisclosure({ displayName, version, busy, onAgree, onCance
   const locale = useLocale(), t = useMessages(), copy = rankingConsentText(locale)
   const saved = rankingNickname(displayName)
   const nickname = saved === '사용자' ? copy.fallback : saved
-  return <section className={styles.disclosure} aria-label={copy.heading} aria-busy={busy}>
-    <strong>{copy.heading} · v{version}</strong>
+  return <section className={styles.disclosure} data-dialog={Boolean(onDecline)} aria-label={copy.heading} aria-busy={busy}>
+    <strong>{copy.heading}</strong>
+    <p className={styles.name}>{onDecline && <HeaderIcon name="achievements" />}{copy.nickname} <bdi>{nickname}</bdi></p>
     <p>{copy.audience}</p>
-    <p>{copy.duration}</p>
-    <p className={styles.name}>{copy.nickname} <bdi>{nickname}</bdi></p>
     <p>{copy.notice}</p>
-    <a href={localizedPublicPath(RANKING_POLICY_PATH, locale)!} target="_blank" rel="noopener noreferrer">{copy.policy} ↗</a>
+    <p>{copy.duration}</p>
+    <a href={localizedPublicPath(RANKING_POLICY_PATH, locale)!} target="_blank" rel="noopener noreferrer">{copy.policy} · v{version} ↗</a>
     <div className={styles.actions}>
       <button type="button" onClick={onDecline ?? onCancel} disabled={busy}>{onDecline ? copy.decline : t('common.cancel')}</button>
       <button type="button" className={styles.agree} onClick={onAgree} disabled={busy}>{copy.agree}</button>

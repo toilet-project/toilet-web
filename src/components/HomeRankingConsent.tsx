@@ -1,23 +1,40 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { getRankingConsent, RankingConsentChangedError, setRankingConsent, type RankingConsent, type RankingViewer } from '../api/rankingConsent'
+import { getRankingConsent, rankingChanges, RankingConsentChangedError, setRankingConsent, type RankingConsent, type RankingViewer } from '../api/rankingConsent'
+import { getCurrentUser } from '../api/auth'
+import { dismissRankingPrompt, rankingPromptDismissed } from '../lib/rankingPrompt'
 import { useLocale, useMessages } from '../i18n/context'
 import { rankingConsentText } from '../i18n/rankingConsent'
 import { RankingDisclosure } from './RankingVisibility'
 import { useHomeDialog } from './useHomeDialog'
 import styles from './HomeRankingConsent.module.css'
 
-export function HomeRankingConsent({ viewer }: { viewer: RankingViewer }) {
+export function HomeRankingConsent({ viewer, loginOnly = false }: { viewer: RankingViewer; loginOnly?: boolean }) {
   const copy = rankingConsentText(useLocale())
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(() => !rankingPromptDismissed())
   const [saved, setSaved] = useState<RankingConsent | null>(null)
-  if (saved) return <small role="status" className={styles.status}>{saved.agreed ? copy.visible : copy.hidden}</small>
+  const complete = useCallback((result: RankingConsent) => {
+    setSaved(result)
+    dismissRankingPrompt()
+  }, [])
+  useEffect(() => {
+    const channel = rankingChanges()
+    const refresh = () => {
+      setOpen(false)
+      void getCurrentUser().catch(() => undefined)
+    }
+    channel?.addEventListener('message', refresh)
+    return () => channel?.removeEventListener('message', refresh)
+  }, [])
+
+  if (saved) return loginOnly ? null : <small role="status" className={styles.status}>{saved.agreed ? copy.visible : copy.hidden}</small>
   return <>
-    <button type="button" className={styles.trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      {copy.title} ›
-    </button>
-    {open && createPortal(<RankingDialog viewer={viewer} onClose={() => setOpen(false)} onSaved={setSaved} />, document.body)}
+    {!loginOnly && <button type="button" className={styles.trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      {copy.join} ›
+    </button>}
+    {open && createPortal(<RankingDialog viewer={viewer}
+      onClose={() => { dismissRankingPrompt(); setOpen(false) }} onSaved={complete} />, document.body)}
   </>
 }
 
