@@ -93,19 +93,19 @@ module.exports = async function runAccountChecks(browser, origin) {
       await page.getByRole('dialog', { name: 'Account deletion result' }).getByText(/20\/12\/2026/).waitFor()
       assert.deepEqual(writes.at(-1).body, { retainForRecovery: true, consentVersion: 'fixture-retention' })
       mode = 'consent'; await page.goto(origin + '/en/map')
-      await page.getByRole('dialog', { name: 'Review the terms to join Geupddong' }).waitFor()
+      await page.getByRole('dialog', { name: 'Join Geupddong' }).waitFor()
       for (let i = 0; i < policies.length; i++) {
         const toggle = page.locator('.consent-list .policy-disclosure-toggle').nth(i)
         await toggle.click()
         const content = page.locator('.consent-list .policy-disclosure-content')
         await content.locator('h3').first().waitFor()
         assert.equal(await page.locator('.consent-list input:checked').count(), 0)
-        assert.equal(await page.getByRole('button', { name: 'Agree and continue' }).isDisabled(), true)
+        assert.equal(await page.getByRole('button', { name: 'Sign up', exact: true }).isDisabled(), true)
         if (i === 2) { assert.match(await content.innerText(), /at least 14/); assert.doesNotMatch(await content.innerText(), /7. Changes/); await page.screenshot({ path: path.resolve(`.next/i18n-consent-${width}.png`) }) }
         await toggle.click()
       }
       await page.getByRole('checkbox', { name: 'Agree to all required items' }).check()
-      await page.getByRole('button', { name: 'Agree and continue' }).click()
+      await page.getByRole('button', { name: 'Sign up', exact: true }).click()
       await page.waitForFunction(() => !document.querySelector('.consent-modal'))
       assert.deepEqual(writes.find(x => x.kind === 'consent').body, { policyKeys: policies.map(p => p.key) })
       mode = 'recovery'; await page.goto(origin + '/en?recovery=required')
@@ -121,7 +121,7 @@ module.exports = async function runAccountChecks(browser, origin) {
       await page.goto(origin + '/en?recovery=required')
       await page.getByRole('button', { name: 'Recover account', exact: true }).click()
       await page.waitForURL(url => url.pathname === '/en/map' && url.searchParams.get('login') === 'success')
-      await page.getByRole('dialog', { name: 'Review the terms to join Geupddong' }).waitFor()
+      await page.getByRole('dialog', { name: 'Join Geupddong' }).waitFor()
       mode = 'active'; await page.goto(origin + '/en/map')
       if (mobile) {
         await nav.getByRole('button', { name: 'My page', exact: true }).click()
