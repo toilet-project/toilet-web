@@ -1,4 +1,4 @@
-import { districtsIn, getProvince, provinces, regionName, localizedRegionPath } from '../../lib/regions'
+import { getProvince, regionName, localizedRegionPath, type Region } from '../../lib/regions'
 import layouts from '../../../data/regions/atlas-layouts.json' with { type: 'json' }
 import atlasAssets from '../../../data/regions/atlas-assets.json' with { type: 'json' }
 import outlineAssets from '../../../data/regions/outline-assets.json' with { type: 'json' }
@@ -8,10 +8,9 @@ import { regionText } from './regionText'
 import { RegionAtlasCanvas } from './RegionAtlasCanvas'
 import { provinceMapNames } from '../../lib/regionAtlasLabels'
 
-export function RegionAtlas({ locale, provinceCode }: { locale: Locale; provinceCode?: string }) {
+export function RegionAtlas({ locale, provinceCode, regions }: { locale: Locale; provinceCode?: string; regions: Region[] }) {
   const t = regionText(locale)
   const province = provinceCode ? getProvince(provinceCode) : null
-  const regions = province ? districtsIn(province.code) : provinces
   const layout = layouts[(province?.code ?? 'national') as keyof typeof layouts]
   const { width, height } = layout
   const assetHref = province ? atlasAssets.provinces[province.code as keyof typeof atlasAssets.provinces] : atlasAssets.national

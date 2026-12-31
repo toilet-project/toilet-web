@@ -47,6 +47,19 @@ export function getDistrict(provinceCode: string, districtCode: string) {
 }
 export function districtsIn(provinceCode: string) { return districts.filter(district => district.provinceCode === provinceCode) }
 export function allDistricts() { return districts }
+
+// A return to the atlas via pushState should retain the counts just seen on the map.
+export function atlasRegions(provinceCode: string | undefined, observed: Readonly<Record<string, number>>) {
+  const areas = provinceCode ? districtsIn(provinceCode) : provinces
+  if (!Object.keys(observed).length) return areas
+  if (provinceCode) return areas.map(area => ({ ...area, count: observed[area.code] ?? area.count }))
+  const totals = new Map<string, number>()
+  for (const district of districts) {
+    const total = totals.get(district.provinceCode) ?? 0
+    totals.set(district.provinceCode, total + (observed[district.code] ?? district.count))
+  }
+  return areas.map(area => ({ ...area, count: totals.get(area.code) ?? area.count }))
+}
 export function regionName(region: Region, locale: Locale) {
   if (locale === 'ko') return region.name
   if (region.code.length === 2) {

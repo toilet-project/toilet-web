@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState, type MouseEvent } from 'react'
+import { Suspense, useCallback, useEffect, useState, type MouseEvent } from 'react'
 import { usePathname } from 'next/navigation'
 import type { Locale } from '../../i18n/locale'
 import { SUPPORTED_LOCALES } from '../../i18n/locale'
@@ -9,7 +9,7 @@ import { useLocale } from '../../i18n/context'
 import { localizedPublicPath } from '../../i18n/routes'
 import { regionSeoCopy } from '../../i18n/regionSeoCopy'
 import { safeJsonLd, SITE_ORIGIN } from '../../lib/seo'
-import { districtsIn, localizedRegionPath, provinces, regionName, regionSnapshot } from '../../lib/regions'
+import { atlasRegions, localizedRegionPath, regionName, regionSnapshot } from '../../lib/regions'
 import { regionNavigationTarget } from '../../lib/regionNavigation'
 import { preloadRegion } from '../../lib/regionNavigationClient'
 import outlineAssets from '../../../data/regions/outline-assets.json' with { type: 'json' }
@@ -17,7 +17,7 @@ import { RegionPicker } from './RegionPicker'
 import { SeoulLocationCredit } from '../SeoulLocationCredit'
 import { RegionAtlas } from './RegionAtlas'
 import { DistrictMapData } from './DistrictMapData'
-import type { DistrictDirectoryData } from './DistrictDirectory'
+import { DistrictCount, type DistrictDirectoryData } from './DistrictDirectory'
 import { regionText } from './regionText'
 import { shareText } from '../../i18n/share'
 
@@ -85,8 +85,19 @@ export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode
     { '@type': 'CollectionPage', '@id': `${pageUrl}#page`, url: pageUrl, name: title, description, inLanguage: locale, breadcrumb: { '@id': `${pageUrl}#breadcrumbs` } },
     { '@type': 'BreadcrumbList', '@id': `${pageUrl}#breadcrumbs`, itemListElement: breadcrumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: encodeURI(SITE_ORIGIN + item.path) })) },
   ] }
-  const count = (district?.count ?? province?.count ?? provinces.reduce((sum, item) => sum + item.count, 0)).toLocaleString(locale)
-  const regions = province ? districtsIn(province.code) : provinces
+  const initialDirectory = initialLocale === locale && initialDistrictCode === district?.code ? directory : undefined
+  const [observed, setObserved] = useState<Record<string, number>>({})
+  // Reset only the active map count on navigation. A direct visit can stream
+  // the original server directory again before its new markers arrive.
+  const href = target.href
+  const [active, setActive] = useState<{ href: string; count?: number }>({ href })
+  if (active.href !== href) setActive({ href })
+  const onMarkerCount = useCallback((code: string, count: number) => {
+    setActive({ href, count })
+    setObserved(previous => previous[code] === count ? previous : { ...previous, [code]: count })
+  }, [href])
+  const regions = atlasRegions(province?.code, observed)
+  const total = regions.reduce((sum, item) => sum + item.count, 0)
   useEffect(() => {
     // Native history keeps navigation instant. Direct requests still receive
     // these same canonical/locale metadata from generateMetadata on the server.
@@ -103,7 +114,7 @@ export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode
     for (const [key, value] of [['twitter:title', browserTitle], ['twitter:description', description]])
       document.querySelector(`meta[name="${key}"]`)?.setAttribute('content', value)
   }, [title, description, pageUrl, locale, province?.code, district?.code])
-  const sourceNote = <details className="region-source"><summary>{r.source}<span aria-hidden="true">ⓘ</span></summary><p><a href="https://github.com/DevMinGeonPark/mapcn-kr">SGIS · 행정안전부 / vuski/admdongkor / mapcn-kr</a> (CC BY 4.0).<br />{new Date(regionSnapshot.generatedAt).toLocaleDateString(locale)} · {regionSnapshot.unassigned.toLocaleString(locale)} {r.outsideBoundary}.</p></details>
+  const sourceNote = <details className="region-source"><summary>{r.source}<span aria-hidden="true">ⓘ</span></summary><p><a href="https://github.com/DevMinGeonPark/mapcn-kr">SGIS · 행정안전부 / vuski/admdongkor / mapcn-kr</a> (CC BY 4.0).<br />{new Date(regionSnapshot.generatedAt).toLocaleDateString(locale, { timeZone: 'Asia/Seoul' })} · {regionSnapshot.unassigned.toLocaleString(locale)} {r.outsideBoundary}.</p></details>
   return <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(structured) }} />
     <main onClickCapture={navigate} className={`region-main${!province ? ' is-national' : ''}`}>
@@ -113,7 +124,11 @@ export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode
       </div>
       <div className="region-hero">
         <div className="region-hero-copy"><span className="region-eyebrow">{r.explore}</span>
-          <div className="region-hero-heading"><h1>{title}</h1><span className="region-hero-count">{r.totalCount.replace('{count}', count)}</span></div>
+          <div className="region-hero-heading"><h1>{title}</h1>
+            {district ? <Suspense key={target.href} fallback={null}>
+              <DistrictCount locale={locale} directory={initialDirectory} liveCount={active.count} />
+            </Suspense> : <span className="region-hero-count">{r.totalCount.replace('{count}', total.toLocaleString(locale))}</span>}
+          </div>
           <p>{r.intro}</p>
         </div>
         {!district && <RegionPicker key={province?.code ?? "national"} title={r.allRegions} label={province ? r.chooseDistrict : r.chooseProvince} countLabel={r.toilets} closeLabel={r.closeSelection}
@@ -124,9 +139,9 @@ export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode
       {district && province ? <section className="region-district-layout" aria-label={title}>
         <div className="region-district-map-card"><div className="region-card-heading"><span className="region-eyebrow">{r.locationMap}</span><h2>{areaName}</h2></div>
           <DistrictMapData key={`${locale}:${district.code}`} district={district} locale={locale}
-            directory={initialLocale === locale && initialDistrictCode === district.code ? directory : undefined} />
+            directory={initialDirectory} onMarkerCount={onMarkerCount} />
           {sourceNote}</div>
-      </section> : <section className="region-discovery-layout"><div className="region-atlas-card"><RegionAtlas locale={locale} provinceCode={province?.code} />{sourceNote}</div></section>}
+      </section> : <section className="region-discovery-layout"><div className="region-atlas-card"><RegionAtlas locale={locale} provinceCode={province?.code} regions={regions} />{sourceNote}</div></section>}
       {(!province || (province.code === '11' && (!district || district.code === '11215'))) && <SeoulLocationCredit locale={locale} />}
     </main></>
 }
