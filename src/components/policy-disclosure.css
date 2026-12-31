@@ -25,6 +25,8 @@
 .consent-list .policy-consent-selection { display: grid; grid-template-columns: 1fr; place-items: center; flex: 0 0 40px; min-height: 44px; padding: 0; border: 0; cursor: pointer; }
 .consent-list .policy-consent-selection input { margin: 0; }
 .consent-list .policy-disclosure-toggle { min-height: 58px; }
+.signup-terms .policy-disclosure-toggle { min-height: 44px; padding-block: 2px; }
+.signup-terms .policy-disclosure-toggle[aria-expanded="false"] .policy-disclosure-label small { display: none; }
 .account-agreements-inline { margin: 24px 0; }
 .account-agreements-inline > h2 { margin: 0 0 6px; font-size: 15px; color: #2d4637; }
 .account-agreements-inline > p { font-size: 12px; color: #7b8c80; }
