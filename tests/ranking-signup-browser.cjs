@@ -140,6 +140,52 @@ async function selectSignupTerms(form, choice, requiredOnly) {
   }
 }
 
+async function verifySignupDetails(page, form, nickname, writes) {
+  const rows = form.locator('.consent-list .policy-disclosure')
+  const checked = () => form.locator('input[type="checkbox"]').evaluateAll(inputs => inputs.map(input => input.checked))
+  const before = await checked()
+  for (const [index, policy] of [...required, ranking].entries()) {
+    const row = rows.nth(index), toggle = row.locator('.policy-disclosure-toggle')
+    const collapsed = async () => {
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+      assert.doesNotMatch(await row.innerText(), /v1\.0|\d{4}-\d{2}-\d{2}/)
+      assert.equal((await toggle.boundingBox()).height, 44)
+      assert.equal((await row.boundingBox()).height, 45)
+    }
+    await collapsed()
+    await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    assert.ok((await row.innerText()).includes('v1.0 · ' + policy.effectiveAt))
+    assert.deepEqual(await checked(), before)
+    await toggle.click()
+    await collapsed()
+    assert.deepEqual(await checked(), before)
+  }
+
+  const help = page.locator('dialog.signup-ranking-help')
+  const link = 'a[href="/policies/privacy#ranking"]'
+  const details = /닉네임·순위·레벨·등급/
+  const closed = async () => {
+    await help.waitFor({ state: 'hidden' })
+    assert.doesNotMatch(await form.innerText(), details)
+    assert.equal(await form.locator(link + ':visible').count(), 0)
+    assert.equal(await form.locator('#signup-nickname').inputValue(), nickname)
+    assert.deepEqual(await checked(), before)
+    assert.deepEqual(writes, [])
+  }
+  await closed()
+  for (const escape of [true, false]) {
+    await form.locator('.signup-help-trigger').click()
+    await help.locator(link).waitFor()
+    assert.match(await help.innerText(), details)
+    if (escape) {
+      if (screenshots) await page.screenshot({ path: path.join(screenshots, 'signup-help.png'), animations: 'disabled' })
+      await page.keyboard.press('Escape')
+    } else await help.getByRole('button', { name: '확인', exact: true }).click()
+    await closed()
+  }
+}
+
 async function run(browser, { name, route, signup = false, choice, nickname = originalName, mobile = false,
   rejectNickname = false, requiredOnly = false }) {
   const context = await browser.newContext({ serviceWorkers: 'block', locale: 'ko-KR',
@@ -147,7 +193,7 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
   const { writes, errors, releaseNickname } = await mockAccount(context, signup, rejectNickname)
   const page = await context.newPage()
   page.on('pageerror', error => errors.push(error.message))
-  const dialog = page.getByRole('dialog', { name: /랭킹/ })
+  const dialog = page.getByRole('dialog', { name: /랭킹/ }).and(page.locator('dialog:not(.signup-ranking-help)'))
   const form = page.locator('.consent-modal')
   const capture = async suffix => {
     if (screenshots) await page.screenshot({ path: path.join(screenshots, name + suffix + '.png'), animations: 'disabled' })
@@ -161,7 +207,7 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
       await input.waitFor()
       assert.equal(await input.inputValue(), originalName)
       await selectSignupTerms(form, choice, requiredOnly)
-      assert.match(await form.locator('#signup-name-note').innerText(), /비회원.*닉네임.*공개/)
+      assert.match(await form.locator('#signup-name-note').innerText(), /랭킹 참여 시 비회원도 닉네임을 볼 수 있어요\./)
       const submit = form.locator('.consent-submit')
       if (nickname !== originalName) {
         await input.fill('가')
@@ -170,6 +216,7 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
         await input.fill(nickname)
         assert.equal(await submit.isEnabled(), true)
       }
+      if (name === 'signup-public') await verifySignupDetails(page, form, nickname, writes)
       assert.deepEqual(writes, [], 'Selecting terms and editing a name must not save any consent')
       await capture('')
       const request = rejectNickname && page.waitForRequest(r => r.method() === 'PATCH')

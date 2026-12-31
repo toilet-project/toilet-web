@@ -8,6 +8,23 @@ import { PolicyDisclosure } from './PolicyDisclosure'
 import { accountError, policyTitle } from '../i18n/accountLabels'
 import { rankingConsentText } from '../i18n/rankingConsent'
 import { localizedPublicPath } from '../i18n/routes'
+import { useHomeDialog } from './useHomeDialog'
+
+function SignupRankingHelp({ onClose }: { onClose: () => void }) {
+  const locale = useLocale(), t = useMessages()
+  const copy = rankingConsentText(locale)
+  const dialog = useHomeDialog()
+  return <dialog ref={dialog} className="signup-ranking-help" aria-labelledby="signup-help-title"
+    aria-describedby="signup-help-body" onCancel={onClose}
+    onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+    <div>
+      <h2 id="signup-help-title">{copy.signupHelpTitle}</h2>
+      <p id="signup-help-body">{t('consent.rankingNote')}</p>
+      <a href={localizedPublicPath(RANKING_POLICY_PATH, locale)!} target="_blank" rel="noopener noreferrer">{copy.policy} ↗</a>
+      <button type="button" className="consent-submit" onClick={onClose}>{t('account.confirm')}</button>
+    </div>
+  </dialog>
+}
 
 export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, onComplete, onLogout }: {
   isNewRegistration: boolean
@@ -22,6 +39,7 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [nickname, setNickname] = useState(viewer.displayName ?? '')
+  const [helpOpen, setHelpOpen] = useState(false)
   const [incomplete, setIncomplete] = useState(false)
   const copy = rankingConsentText(locale)
   const ranking = isNewRegistration ? signupRankingPolicy(policies) : null
@@ -78,46 +96,61 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
 
   return <div className="consent-backdrop">
     <section className="consent-modal" role="dialog" aria-modal="true" aria-labelledby="consent-title">
-      <p className="consent-eyebrow">{isNewRegistration ? t('consent.signupStep') : t('consent.update')}</p>
-      <h1 id="consent-title">{isNewRegistration ? t('consent.signupTitle') : t('consent.updateTitle')}</h1>
-      <p className="consent-description">{t('consent.description')}</p>
-      {isNewRegistration && <div className="signup-nickname">
-        <label htmlFor="signup-nickname">{t('account.nickname')}</label>
-        <input id="signup-nickname" value={nickname} autoComplete="nickname" minLength={2} maxLength={30}
-          aria-describedby="signup-name-note" aria-invalid={invalid} disabled={isSaving}
-          onChange={event => setNickname(event.target.value)} />
-        <p id="signup-name-note" className="consent-ranking-note">
-          {t('consent.rankingNote')}{' '}
-          <a href={localizedPublicPath(RANKING_POLICY_PATH, locale)!} target="_blank" rel="noopener noreferrer">{copy.policy} ↗</a>
-        </p>
-        {invalid ? <p role="alert" className="consent-error">{t('account.nicknameInvalid')}</p>
-          : ranking && publicName !== nickname.trim() && <p className="signup-fallback" role="status">
-            {copy.nickname} <bdi>{publicName === '사용자' ? copy.fallback : publicName}</bdi>
-          </p>}
-      </div>}
+      {isNewRegistration ? <>
+        <header className="signup-header">
+          <h1 id="consent-title">{t('consent.signupTitle')}</h1>
+          <button type="button" disabled={isSaving} onClick={onLogout}>{t('auth.logout')}</button>
+        </header>
+        <div className="signup-nickname">
+          <label htmlFor="signup-nickname">{t('account.nickname')}</label>
+          <input id="signup-nickname" value={nickname} autoComplete="nickname" minLength={2} maxLength={30}
+            aria-describedby="signup-name-note" aria-invalid={invalid} disabled={isSaving}
+            onChange={event => setNickname(event.target.value)} />
+          <div className="consent-ranking-note">
+            <span id="signup-name-note">{copy.signupHint}</span>
+            <button type="button" className="signup-help-trigger" aria-haspopup="dialog"
+              aria-label={copy.signupHelpTitle} disabled={isSaving} onClick={() => setHelpOpen(true)}>
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+                <circle cx="10" cy="10" r="8" /><path d="M10 9v5M10 6v.2" />
+              </svg>
+              {copy.signupHelp}
+            </button>
+            {helpOpen && <SignupRankingHelp onClose={() => setHelpOpen(false)} />}
+          </div>
+          {invalid ? <p role="alert" className="consent-error">{t('account.nicknameInvalid')}</p>
+            : ranking && publicName !== nickname.trim() && <p className="signup-fallback" role="status">
+              {copy.nickname} <bdi>{publicName === '사용자' ? copy.fallback : publicName}</bdi>
+            </p>}
+        </div>
+      </> : <>
+        <p className="consent-eyebrow">{t('consent.update')}</p>
+        <h1 id="consent-title">{t('consent.updateTitle')}</h1>
+        <p className="consent-description">{t('consent.description')}</p>
+      </>}
       {locale !== 'ko' && locale !== 'en' && <p className="consent-description" lang={locale}>{t('consent.koreanOriginal')}</p>}
       <label className="consent-all">
         <input type="checkbox" checked={allChecked} disabled={isSaving || !required.length}
           onChange={event => setChecked(new Set(event.target.checked ? items.map(policy => policy.key) : []))} />
         <strong>{ranking ? copy.signupAll : t('consent.all')}</strong>
       </label>
-      <div className="consent-list">
+      <div className={isNewRegistration ? 'consent-list signup-terms' : 'consent-list'}>
         {items.map(policy => {
           const title = policyTitle(locale, policy.key, policy.title)
           return <PolicyDisclosure key={`${policy.id}-${policy.version}-${policy.contentPath}`}
             title={policy.required ? t('consent.item', { title }) : copy.signupRanking}
             meta={`v${policy.version} · ${policy.effectiveAt}`} contentPath={policy.contentPath} version={policy.version}
+            note={isNewRegistration && policy.key === 'AGE_14_PLUS' ? t('consent.ageNote') : undefined}
             selection={<label className="policy-consent-selection">
               <input type="checkbox" aria-label={policy.required ? t('consent.agreeItem', { title }) : copy.signupRanking}
                 checked={checked.has(policy.key)} disabled={isSaving} onChange={() => toggle(policy.key)} />
             </label>} />
         })}
       </div>
-      <p className="consent-age-note">{t('consent.ageNote')}</p>
+      {!isNewRegistration && <p className="consent-age-note">{t('consent.ageNote')}</p>}
       {error && <p className="consent-error" role="alert">{error}</p>}
       <button type="button" className="consent-submit" disabled={!requiredChecked || invalid || isSaving}
         onClick={() => void submit()}>{isSaving ? t('common.saving') : isNewRegistration ? copy.signupSubmit : t('consent.submit')}</button>
-      <button type="button" className="consent-logout" disabled={isSaving} onClick={onLogout}>{t('consent.logout')}</button>
+      {!isNewRegistration && <button type="button" className="consent-logout" disabled={isSaving} onClick={onLogout}>{t('consent.logout')}</button>}
     </section>
   </div>
 }
