@@ -38,7 +38,7 @@ export function detailOpeningText(toilet: ToiletDetailResponse, locale: Locale) 
   if (locale !== 'ko' && hours?.status === 'REVIEW_REQUIRED'
     && hours.sourceChanged === false && hours.manualOverride === false
     && hours.openingPolicy === 'UNKNOWN' && hours.holidayPolicy === 'UNKNOWN'
-    && !hours.open24h && hours.schedules?.length === 0) {
+    && !hours.open24h && Array.isArray(hours.schedules) && hours.schedules.length === 0) {
     const type = toilet.openTime?.trim() ?? ''
     const detail = toilet.openTimeDetail?.trim() ?? ''
     const { label, missingDays } = listedHours[locale]
