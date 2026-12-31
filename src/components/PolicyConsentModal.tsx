@@ -156,11 +156,12 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
       {error && <p className="consent-error" role="alert">{error}</p>}
       <div className={ranking ? 'signup-actions' : undefined}>
         {ranking && <button type="button" className="signup-agree-all" disabled={!canAgreeAll || invalid || isSaving}
-          onClick={() => void submit('all')}>
-          {saving === 'all' ? t('common.saving') : <>{copy.signupAll}<small>{copy.signupAllNote}</small></>}
+          aria-describedby="signup-all-note" onClick={() => void submit('all')}>
+          {saving === 'all' ? t('common.saving') : copy.signupAll}
         </button>}
         <button type="button" className="consent-submit" disabled={!requiredChecked || invalid || isSaving}
           onClick={() => void submit('selected')}>{saving === 'selected' ? t('common.saving') : isNewRegistration ? copy.signupSubmit : t('consent.submit')}</button>
+        {ranking && <small id="signup-all-note">{copy.signupAllNote}</small>}
       </div>
       {!isNewRegistration && <button type="button" className="consent-logout" disabled={isSaving} onClick={onLogout}>{t('consent.logout')}</button>}
     </section>
