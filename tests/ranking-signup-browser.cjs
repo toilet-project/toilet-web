@@ -117,8 +117,14 @@ async function selectSignupTerms(form, choice, method) {
   assert.ok(Math.max(a.y, b.y) < Math.min(a.y + a.height, b.y + b.height), 'Signup buttons must share one row')
   assert.ok(a.x + a.width <= b.x && a.width / b.width >= 1.6 && a.width / b.width <= 2)
   assert.ok(hint.x >= a.x - 1 && hint.x + hint.width <= a.x + a.width + 1)
+  const textLeft = await note.evaluate(element => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return range.getBoundingClientRect().left
+  })
+  assert.ok(textLeft >= a.x && textLeft <= a.x + 8, 'Optional terms text must align with the left edge of the button')
   const gap = hint.y - (a.y + a.height)
-  assert.ok(gap >= 0 && gap <= 12, 'Optional terms note must sit directly below the left button')
+  assert.ok(gap >= 0 && gap <= 6, 'Optional terms note must sit directly below the left button')
 
   async function verify(checked) {
     assert.deepEqual(await items.evaluateAll(nodes => nodes.map(node => node.checked)), checked)
