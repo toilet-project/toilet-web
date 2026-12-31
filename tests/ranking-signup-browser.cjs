@@ -217,11 +217,11 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
       expected.push({ type: 'ranking', body: { enabled: choice, version: ranking.version,
         expectedUserId: userId, expectedNickname: nickname } })
       assert.deepEqual(writes, expected)
-      // Wait for a real session read on the next document before checking that the prompt stays closed.
-      const [profile] = await Promise.all([
-        page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/auth/me' && r.request().method() === 'GET'),
-        page.reload({ waitUntil: 'domcontentloaded' }),
-      ])
+      // Ignore the previous page's in-flight profile refresh after signup.
+      await page.reload({ waitUntil: 'commit' })
+      const read = await page.waitForRequest(r => new URL(r.url()).pathname === '/api/v1/auth/me' && r.method() === 'GET')
+      const profile = await read.response()
+      assert.ok(profile?.ok())
       assert.equal((await profile.json()).rankingConsentPending, false)
       const reopened = await dialog.or(form).first().waitFor({ state: 'visible', timeout: 1500 })
         .then(() => true, e => { if (e.name === 'TimeoutError') return false; throw e })
