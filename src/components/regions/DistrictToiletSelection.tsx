@@ -14,6 +14,7 @@ import { detailOpeningText } from '../../lib/facilityVisit'
 import { ToiletDetailContents } from '../ToiletDetailContents'
 import { ToiletShareLink } from '../ToiletShareLink'
 import { OriginalSourceBadge } from '../OriginalSourceBadge'
+import { SeoulLocationCredit } from '../SeoulLocationCredit'
 import { PublicReviews } from '../reviews/PublicReviews'
 import { koreanDetailLabel, regionText } from './regionText'
 
@@ -69,6 +70,7 @@ export function DistrictToiletSelection({ toilets, locale, onClose }: { toilets:
         {loaded ? <p className="district-selection-hours">{opening}</p>
           : failed ? <div className="district-selection-error" role="alert"><p>{t('detail.error')}</p><button type="button" onClick={() => { setFailed(false); setAttempt(value => value + 1) }}>{t('common.retry')}</button></div>
             : <p className="district-selection-hours is-loading" role="status">{t('detail.openingLoading')}</p>}
+        {loaded && <SeoulLocationCredit locale={locale} toilet={loaded} />}
         {desktop && loaded && <>
           <PublicReviews toiletId={loaded.id} toiletName={loaded.name} toiletType={loaded.toiletType} />
           <ToiletDetailContents toilet={loaded} />

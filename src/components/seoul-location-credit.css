@@ -1,0 +1,23 @@
+.seoul-location-credit {
+  display: block;
+  flex: none;
+  color: #53655e;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.seoul-location-credit a { color: #356053; text-decoration: underline; text-underline-offset: 2px; }
+.seoul-location-credit span { display: inline-block; }
+.facility-visit > .seoul-location-credit, .district-selection-content > .seoul-location-credit { margin-top: 4px; }
+.region-main > .seoul-location-credit { padding-top: 4px; text-align: center; }
+
+/* Reserve the credit's own row so it cannot hide the map provider's attribution or controls. */
+.map-section > .seoul-location-credit {
+  position: absolute;
+  inset: auto 0 0;
+  background: #fff;
+  text-align: center;
+  line-height: 24px;
+}
+.map-section > .seoul-location-credit + :is(.map-stage, .map-startup-status) { bottom: 24px; }
+.map-section > .seoul-location-credit + .map-stage > .map { min-height: 0; }

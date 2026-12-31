@@ -160,6 +160,28 @@ test('mounting the interactive map removes the startup shell for every language'
   for (const locale of SUPPORTED_LOCALES) assert.equal(render(locale, true), '')
 })
 
+test('Seoul location credit links the source before and after coordinate recovery without attributing unrelated facilities', () => {
+  const source = 'https://data.seoul.go.kr/dataList/OA-22586/S/1/datasetView.do'
+  const detail = { id: 905, name: '배나무터공원', dataSource: 'PUBLIC_DATA', region: { sigunguCode: '11215' },
+    openTime: '', openTimeDetail: '', latitude: null, longitude: null }
+  const card = (locale, overrides = {}) => render(locale, false, () => React.createElement(ToiletRouteBridge, {
+    locale, detail: { ...detail, ...overrides }, fragment: { fingerprint: 'test', html: '<div class="card-details"></div>' },
+  }))
+  for (const locale of SUPPORTED_LOCALES) {
+    for (const html of [render(locale, false), card(locale), card(locale, { latitude: 37.5683411, longitude: 127.0802694 })]) {
+      assert.ok(html.includes(`href="${source}"`))
+      assert.match(html, /서울특별시 공공데이터/)
+      assert.match(html, /서울시 공중화장실 위치정보/)
+    }
+  }
+  assert.match(render('ko', false), /일부 위치 자료/)
+  assert.match(card('ko'), /위치 대조 자료/)
+  assert.match(card('ko', { id: 906 }), /광진구 일부 위치 자료/)
+  assert.doesNotMatch(card('ko', { id: 906 }), /위치 대조 자료/)
+  assert.doesNotMatch(card('ko', { id: 906, region: { sigunguCode: '11110' } }), /서울특별시 공공데이터/)
+  assert.doesNotMatch(card('ko', { id: 906, dataSource: 'USER' }), /서울특별시 공공데이터/)
+})
+
 test('Korean facility opening and useful fixtures appear in the initial card before the collapsed body', () => {
   const detail = { id: 1, name: '가상 시설', openTime: '정시', openTimeDetail: '9:00~18:00',
     hasDiaperTable: 'Y', femaleDisabledToiletCount: 1, maleToiletCount: 2 }

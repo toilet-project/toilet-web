@@ -14,6 +14,7 @@ import { regionNavigationTarget } from '../../lib/regionNavigation'
 import { preloadRegion } from '../../lib/regionNavigationClient'
 import outlineAssets from '../../../data/regions/outline-assets.json' with { type: 'json' }
 import { RegionPicker } from './RegionPicker'
+import { SeoulLocationCredit } from '../SeoulLocationCredit'
 import { RegionAtlas } from './RegionAtlas'
 import { DistrictMapData } from './DistrictMapData'
 import type { DistrictDirectoryData } from './DistrictDirectory'
@@ -126,5 +127,6 @@ export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode
             directory={initialLocale === locale && initialDistrictCode === district.code ? directory : undefined} />
           {sourceNote}</div>
       </section> : <section className="region-discovery-layout"><div className="region-atlas-card"><RegionAtlas locale={locale} provinceCode={province?.code} />{sourceNote}</div></section>}
+      {(!province || (province.code === '11' && (!district || district.code === '11215'))) && <SeoulLocationCredit locale={locale} />}
     </main></>
 }
