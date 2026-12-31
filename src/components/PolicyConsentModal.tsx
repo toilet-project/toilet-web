@@ -1,5 +1,5 @@
 import { useLocale, useMessages } from '../i18n/context'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { agreeToRequiredPolicies, fetchPolicies, type AuthProfile, type PolicyDocument, type PolicyKey } from '../api/auth'
 import { RANKING_POLICY_PATH, rankingNickname } from '../api/rankingConsent'
 import { finishSignup, signupRankingPolicy, validSignupNickname } from '../api/signup'
@@ -35,16 +35,18 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
     return () => { active = false }
   }, [locale])
 
-  const required = useMemo(() => policies.filter(policy => policy.required && policy.key !== 'RANKING_PUBLICATION'), [policies])
-  const allChecked = required.length > 0 && required.every((policy) => checked.has(policy.key))
+  const required = policies.filter(policy => policy.required && policy.key !== 'RANKING_PUBLICATION')
+  const items = ranking ? [...required, ranking] : required
+  const requiredChecked = required.length > 0 && required.every(policy => checked.has(policy.key))
+  const allChecked = requiredChecked && (!ranking || checked.has(ranking.key))
   const toggle = (key: PolicyKey) => setChecked((current) => {
     const next = new Set(current)
     if (next.has(key)) next.delete(key); else next.add(key)
     return next
   })
 
-  const submit = async (publish?: boolean) => {
-    if (!allChecked || isSaving || invalid || Boolean(ranking) !== (publish !== undefined)) return
+  const submit = async () => {
+    if (!requiredChecked || isSaving || invalid) return
     setIsSaving(true); setError(null)
     let activated = false
     try {
@@ -52,7 +54,7 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
       await agreeToRequiredPolicies(required.map((policy) => policy.key))
       activated = true
       if (!isNewRegistration) { onComplete(); return }
-      const choice = ranking && publish !== undefined ? { enabled: publish, version: ranking.version } : undefined
+      const choice = ranking ? { enabled: checked.has(ranking.key), version: ranking.version } : undefined
       onComplete(await finishSignup(viewer, nickname, choice))
     } catch (reason) {
       if (activated) {
@@ -94,21 +96,27 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
           </p>}
       </div>}
       {locale !== 'ko' && locale !== 'en' && <p className="consent-description" lang={locale}>{t('consent.koreanOriginal')}</p>}
-      <label className="consent-all"><input type="checkbox" checked={allChecked} disabled={isSaving} onChange={() => setChecked(allChecked ? new Set() : new Set(required.map((policy) => policy.key)))} /><strong>{t('consent.all')}</strong></label>
+      <label className="consent-all">
+        <input type="checkbox" checked={allChecked} disabled={isSaving || !required.length}
+          onChange={event => setChecked(new Set(event.target.checked ? items.map(policy => policy.key) : []))} />
+        <strong>{ranking ? copy.signupAll : t('consent.all')}</strong>
+      </label>
       <div className="consent-list">
-        {required.map((policy) => <PolicyDisclosure key={`${policy.id}-${policy.version}-${policy.contentPath}`} title={t('consent.item', { title: policyTitle(locale, policy.key, policy.title) })} meta={`v${policy.version} · ${policy.effectiveAt}`} contentPath={policy.contentPath} version={policy.version} selection={<label className="policy-consent-selection"><input type="checkbox" aria-label={t('consent.agreeItem', { title: policyTitle(locale, policy.key, policy.title) })} checked={checked.has(policy.key)} disabled={isSaving} onChange={() => toggle(policy.key)} /></label>} />)}
+        {items.map(policy => {
+          const title = policyTitle(locale, policy.key, policy.title)
+          return <PolicyDisclosure key={`${policy.id}-${policy.version}-${policy.contentPath}`}
+            title={policy.required ? t('consent.item', { title }) : copy.signupRanking}
+            meta={`v${policy.version} · ${policy.effectiveAt}`} contentPath={policy.contentPath} version={policy.version}
+            selection={<label className="policy-consent-selection">
+              <input type="checkbox" aria-label={policy.required ? t('consent.agreeItem', { title }) : copy.signupRanking}
+                checked={checked.has(policy.key)} disabled={isSaving} onChange={() => toggle(policy.key)} />
+            </label>} />
+        })}
       </div>
       <p className="consent-age-note">{t('consent.ageNote')}</p>
       {error && <p className="consent-error" role="alert">{error}</p>}
-      {ranking ? <div className="signup-actions" role="group" aria-labelledby="ranking-choice">
-        <p id="ranking-choice">{copy.optional} · v{ranking.version}</p>
-        <button type="button" className="consent-submit" disabled={!allChecked || invalid || isSaving}
-          onClick={() => void submit(true)}>{copy.joinSignup}</button>
-        <button type="button" className="consent-private" disabled={!allChecked || invalid || isSaving}
-          onClick={() => void submit(false)}>{copy.privateSignup}</button>
-        {isSaving && <span role="status">{t('common.saving')}</span>}
-      </div> : <button type="button" className="consent-submit" disabled={!allChecked || invalid || isSaving}
-        onClick={() => void submit()}>{isSaving ? t('common.saving') : t('consent.submit')}</button>}
+      <button type="button" className="consent-submit" disabled={!requiredChecked || invalid || isSaving}
+        onClick={() => void submit()}>{isSaving ? t('common.saving') : isNewRegistration ? copy.signupSubmit : t('consent.submit')}</button>
       <button type="button" className="consent-logout" disabled={isSaving} onClick={onLogout}>{t('consent.logout')}</button>
     </section>
   </div>
