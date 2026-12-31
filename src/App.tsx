@@ -77,6 +77,7 @@ import { readReviewTestToilet } from './lib/reviewTestToilet'
 import { DetailLoadingFields, LoadingOpenTime } from './components/ToiletCardLoading'
 import { hasValue, formatLastUpdatedAt } from './lib/detailFormatting'
 import { FacilityVisitSummary } from './components/FacilityVisitSummary'
+import { SeoulLocationCredit } from './components/SeoulLocationCredit'
 import { facilitySafetyItems, type FacilitySafetyItem } from './lib/facilitySafety'
 import { BrandWordmark } from './components/BrandWordmark'
 import { toiletCoordinates } from './lib/toiletRoute'
@@ -1795,6 +1796,7 @@ function MapApp({ route, onNavigate, onMounted, onLocaleChange, testToiletHash =
       </header>
 
       <section className="map-section" aria-label={t('map.title')} aria-busy={isLoading}>
+        {!mapUnavailable && (isDesktop || mobileTab === 'map') && <SeoulLocationCredit locale={locale} />}
         <div className={`map-stage${mapUnavailable ? ' map-unavailable' : MAP_FILTERS_ENABLED ? ' has-map-filters' : ''}`} inert={!isDesktop && mobileTab !== 'map'} style={!isDesktop && mobileTab !== 'map' ? { visibility: 'hidden' } : undefined}>
         <div ref={mapContainerRef} className="map" inert={mapUnavailable} />
         {!mapUnavailable && <>

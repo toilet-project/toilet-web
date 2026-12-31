@@ -12,6 +12,7 @@ import { HeaderLogin } from './HeaderLogin'
 import { HeaderIcon } from './HeaderIcon'
 import { MobileHomeLink } from './MobileHomeLink'
 import { SiteFooter } from './SiteFooter'
+import { SeoulLocationCredit } from './SeoulLocationCredit'
 import { regionText } from './regions/regionText'
 
 /** Shared by the first HTML and the SDK wait. No location, auth or data requests. */
@@ -47,7 +48,10 @@ export function MapStartup({ locale }: { locale: Locale }) {
         </span>}
       </div>
     </div></header>
-    <section className="map-section" aria-label={t('map.title')}><MapLoadingState locale={locale} /></section>
+    <section className="map-section" aria-label={t('map.title')}>
+      <SeoulLocationCredit locale={locale} />
+      <MapLoadingState locale={locale} />
+    </section>
     <SiteFooter />
     <nav className="mobile-navigation map-startup-navigation" aria-label={t('nav.main')}>
       <MobileHomeLink locale={locale} />
