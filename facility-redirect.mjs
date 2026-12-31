@@ -49,6 +49,16 @@ function shareAttribution(params) {
   return '?utm_source=' + source[0] + '&utm_medium=referral'
 }
 
+// Next validates the Flight cache key against the forwarded headers. Dropping it
+// forces a second redirect. Never reflect it on a normal document navigation.
+function navigationQuery(request, params, shared) {
+  const query = shared ? shareAttribution(params) : ''
+  if (request.headers.get('RSC') !== '1') return query
+  const keys = params.getAll('_rsc')
+  const key = keys.length === 1 && /^(?:[A-Za-z0-9_-]{16}|[a-z0-9]{1,5})$/.test(keys[0]) ? keys[0] : ''
+  return query + (query ? '&' : '?') + '_rsc' + (key ? '=' + key : '')
+}
+
 function unavailable() {
   return new Response(null, { status: 503, headers: { ...headers, 'Retry-After': '60' } })
 }
@@ -85,7 +95,7 @@ export async function facilityRedirectResponse(request, env, fetcher = fetch) {
     const name = toiletTranslation(detail, parsed.locale)?.name?.trim() || detail.name
     const path = localizedPublicPath(route.region + '/toilet/' + targetId + '-' + urlName(name), parsed.locale)
     if (!path) return unavailable()
-    const location = preview + encodeURI(path) + (shared ? shareAttribution(url.searchParams) : '')
+    const location = preview + encodeURI(path) + navigationQuery(request, url.searchParams, shared)
     return new Response(null, { status: 308, headers: { ...headers, Location: location } })
   } catch {
     return unavailable()

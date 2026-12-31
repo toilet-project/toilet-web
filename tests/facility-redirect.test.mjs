@@ -82,6 +82,23 @@ test('only shared links retain a recognized attribution pair', async () => {
   }
 })
 
+test('Flight requests retain the Next navigation key without copying arbitrary parameters', async () => {
+  const { canonical, shared, target } = routes[1]
+  const pair = 'utm_source=copy_link&utm_medium=referral'
+  for (const [path, rsc, suffix] of [
+    [canonical + '?_rsc=AbcdEf01234567_-&ref=other', true, '?_rsc=AbcdEf01234567_-'],
+    [canonical + '?_rsc', true, '?_rsc'],
+    [shared + '?' + pair + '&_rsc=abc12', true, '?' + pair + '&_rsc=abc12'],
+    [shared + '?_rsc=x%26ref%3Dother', true, '?_rsc'],
+    [shared + '?_rsc=a&_rsc=b', true, '?_rsc'],
+    [canonical + '?_rsc=AbcdEf01234567_-', false, ''],
+  ]) {
+    const req = new Request(preview + path, { headers: rsc ? { RSC: '1' } : {} })
+    const redirect = await facilityRedirectResponse(req, env, publicDetail)
+    assert.equal(redirect.headers.get('location'), preview + target + suffix)
+  }
+})
+
 async function checkBypass(url, bindings = env, method = 'GET') {
   let calls = 0
   const result = await facilityRedirectResponse(new Request(url, { method }), bindings, async () => {
