@@ -97,39 +97,37 @@ async function mockAccount(context, signup, rejectNickname) {
   return { writes, errors, releaseNickname: pendingNickname.resolve }
 }
 
-async function selectSignupTerms(form, choice, requiredOnly) {
-  const all = form.locator('.consent-all input')
+async function selectSignupTerms(form, choice, method) {
+  const all = form.locator('.signup-actions > .signup-agree-all')
+  const submit = form.locator('.signup-actions > .consent-submit')
   const items = form.locator('.consent-list input[type="checkbox"]')
   const optional = items.nth(required.length)
-  const submit = form.locator('.consent-submit')
   await optional.waitFor()
   assert.equal(await items.count(), required.length + 1)
-  assert.equal(await form.locator('.consent-all').innerText(), '전체 동의 (선택 항목 포함)')
+  assert.equal(await form.locator('.consent-all input').count(), 0)
   assert.equal(await optional.getAttribute('aria-label'), '[선택] 경험치 랭킹 공개')
-  assert.equal(await submit.count(), 1)
+  assert.match(await all.innerText(), /전체 동의 후 가입/)
+  assert.match(await all.innerText(), /선택 항목 포함/)
   assert.equal((await submit.innerText()).trim(), '가입하기')
-  assert.equal(await form.locator('.consent-private').count(), 0)
+  const [a, b] = await Promise.all([all.boundingBox(), submit.boundingBox()])
+  assert.ok(Math.max(a.y, b.y) < Math.min(a.y + a.height, b.y + b.height), 'Signup buttons must share one row')
+  assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x)
 
   async function verify(checked) {
     assert.deepEqual(await items.evaluateAll(nodes => nodes.map(node => node.checked)), checked)
-    assert.equal(await all.isChecked(), checked.every(Boolean))
     assert.equal(await submit.isEnabled(), checked.slice(0, required.length).every(Boolean))
   }
   await verify([false, false, false, false])
-  if (requiredOnly) {
-    // No interaction with the optional box or the master checkbox.
-    for (let index = 0; index < required.length; index++) {
-      await items.nth(index).check()
-      await verify([...required.map((_, i) => i <= index), false])
-    }
-    return
-  }
+  assert.ok(await all.isEnabled())
+  if (method === 'shortcut') return all
 
-  await all.check()
+  for (let index = 0; index < required.length; index++) {
+    await items.nth(index).check()
+    await verify([...required.map((_, i) => i <= index), false])
+  }
+  if (method === 'required-only') return submit
+  await optional.check()
   await verify([true, true, true, true])
-  await all.uncheck()
-  await verify([false, false, false, false])
-  await all.check()
   await items.first().uncheck()
   await verify([false, true, true, true])
   await items.first().check()
@@ -138,19 +136,21 @@ async function selectSignupTerms(form, choice, requiredOnly) {
     await optional.uncheck()
     await verify([true, true, true, false])
   }
+  return submit
 }
 
 async function verifySignupDetails(page, form, nickname, writes) {
   const rows = form.locator('.consent-list .policy-disclosure')
   const checked = () => form.locator('input[type="checkbox"]').evaluateAll(inputs => inputs.map(input => input.checked))
   const before = await checked()
+  assert.equal((await form.locator('#signup-nickname').boundingBox()).height, 56)
   for (const [index, policy] of [...required, ranking].entries()) {
     const row = rows.nth(index), toggle = row.locator('.policy-disclosure-toggle')
     const collapsed = async () => {
       assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
       assert.doesNotMatch(await row.innerText(), /v1\.0|\d{4}-\d{2}-\d{2}/)
-      assert.equal((await toggle.boundingBox()).height, 44)
-      assert.equal((await row.boundingBox()).height, 45)
+      assert.equal((await toggle.boundingBox()).height, 36)
+      assert.equal((await row.boundingBox()).height, 37)
     }
     await collapsed()
     await toggle.click()
@@ -187,7 +187,7 @@ async function verifySignupDetails(page, form, nickname, writes) {
 }
 
 async function run(browser, { name, route, signup = false, choice, nickname = originalName, mobile = false,
-  rejectNickname = false, requiredOnly = false }) {
+  rejectNickname = false, method = 'manual' }) {
   const context = await browser.newContext({ serviceWorkers: 'block', locale: 'ko-KR',
     viewport: { width: mobile ? 390 : 1280, height: 844 }, isMobile: mobile, hasTouch: mobile })
   const { writes, errors, releaseNickname } = await mockAccount(context, signup, rejectNickname)
@@ -206,17 +206,20 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
       const input = form.locator('input#signup-nickname')
       await input.waitFor()
       assert.equal(await input.inputValue(), originalName)
-      await selectSignupTerms(form, choice, requiredOnly)
+      const submit = await selectSignupTerms(form, choice, method)
       assert.match(await form.locator('#signup-name-note').innerText(), /랭킹 참여 시 비회원도 닉네임을 볼 수 있어요\./)
-      const submit = form.locator('.consent-submit')
       if (nickname !== originalName) {
         await input.fill('가')
         assert.equal(await input.getAttribute('aria-invalid'), 'true')
-        assert.equal(await submit.isDisabled(), true)
+        assert.equal(await form.locator('.signup-actions > button:disabled').count(), 2)
         await input.fill(nickname)
         assert.equal(await submit.isEnabled(), true)
       }
       if (name === 'signup-public') await verifySignupDetails(page, form, nickname, writes)
+      if (method === 'shortcut') {
+        assert.equal(await form.locator('.consent-list input:checked').count(), 0)
+        assert.equal(await form.locator('.signup-actions > .consent-submit').isDisabled(), true)
+      }
       assert.deepEqual(writes, [], 'Selecting terms and editing a name must not save any consent')
       await capture('')
       const request = rejectNickname && page.waitForRequest(r => r.method() === 'PATCH')
@@ -291,9 +294,10 @@ async function run(browser, { name, route, signup = false, choice, nickname = or
     await run(browser, { name: 'home-close', route: '/', choice: null, mobile: true })
     await run(browser, { name: 'home-agree', route: '/', choice: true })
     await run(browser, { name: 'map-decline', route: '/map?login=success', choice: false, mobile: true })
-    await run(browser, { ...signup, name: 'signup-public', choice: true, nickname: '초록두루마리', mobile: true })
+    await run(browser, { ...signup, name: 'signup-public', method: 'shortcut', choice: true, nickname: '초록두루마리', mobile: true })
     await run(browser, { ...signup, route: signup.route + '&afterConsent=home', name: 'signup-private', choice: false, mobile: true })
-    await run(browser, { ...signup, name: 'signup-required-only', choice: false, requiredOnly: true })
+    await run(browser, { ...signup, name: 'signup-required-only', choice: false, method: 'required-only' })
+    await run(browser, { ...signup, name: 'signup-manual-public', choice: true })
     await run(browser, { ...signup, name: 'nickname-failure', choice: true, nickname: '새닉네임', rejectNickname: true })
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

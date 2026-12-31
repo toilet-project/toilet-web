@@ -1,7 +1,9 @@
 import type { Locale } from './locale'
 
 const ko = {
-  signupAll: '전체 동의 (선택 항목 포함)',
+  signupNickname: '닉네임을 정해 주세요',
+  signupAll: '전체 동의 후 가입',
+  signupAllNote: '선택 항목 포함',
   signupRanking: '[선택] 경험치 랭킹 공개',
   signupSubmit: '가입하기',
   signupHint: '랭킹 참여 시 비회원도 닉네임을 볼 수 있어요.',
@@ -30,7 +32,9 @@ const ko = {
 }
 
 const en: typeof ko = {
-  signupAll: 'Agree to all (including optional items)',
+  signupNickname: 'Choose a nickname',
+  signupAll: 'Agree to all and sign up',
+  signupAllNote: 'Includes optional items',
   signupRanking: '[Optional] Show my nickname on the XP leaderboard',
   signupSubmit: 'Sign up',
   signupHint: 'If you join the leaderboard, anyone can see your nickname.',
@@ -59,7 +63,9 @@ const en: typeof ko = {
 }
 
 const ja: typeof ko = {
-  signupAll: 'すべてに同意（任意項目を含む）',
+  signupNickname: 'ニックネームを決めてください',
+  signupAll: 'すべてに同意して登録',
+  signupAllNote: '任意項目を含む',
   signupRanking: '［任意］経験値ランキングでのニックネーム公開',
   signupSubmit: '登録する',
   signupHint: 'ランキングに参加すると、ニックネームが一般公開されます。',
@@ -88,7 +94,9 @@ const ja: typeof ko = {
 }
 
 const zhCn: typeof ko = {
-  signupAll: '全部同意（含可选项）',
+  signupNickname: '请设置昵称',
+  signupAll: '全部同意并注册',
+  signupAllNote: '含可选项',
   signupRanking: '［可选］在经验值排行榜上公开昵称',
   signupSubmit: '注册',
   signupHint: '参加排行榜后，非会员也能看到您的昵称。',
@@ -117,7 +125,9 @@ const zhCn: typeof ko = {
 }
 
 const zhTw: typeof ko = {
-  signupAll: '全部同意（含選填項目）',
+  signupNickname: '請設定暱稱',
+  signupAll: '全部同意並註冊',
+  signupAllNote: '含選填項目',
   signupRanking: '［選填］在經驗值排行榜上公開暱稱',
   signupSubmit: '註冊',
   signupHint: '參加排行榜後，非會員也能看到您的暱稱。',

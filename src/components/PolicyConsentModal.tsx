@@ -37,7 +37,8 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
   const [policies, setPolicies] = useState<PolicyDocument[]>([])
   const [checked, setChecked] = useState<Set<PolicyKey>>(new Set())
   const [error, setError] = useState<string | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
+  const [saving, setSaving] = useState<'all' | 'selected' | null>(null)
+  const isSaving = saving !== null
   const [nickname, setNickname] = useState(viewer.displayName ?? '')
   const [helpOpen, setHelpOpen] = useState(false)
   const [incomplete, setIncomplete] = useState(false)
@@ -56,23 +57,23 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
   const required = policies.filter(policy => policy.required && policy.key !== 'RANKING_PUBLICATION')
   const items = ranking ? [...required, ranking] : required
   const requiredChecked = required.length > 0 && required.every(policy => checked.has(policy.key))
-  const allChecked = requiredChecked && (!ranking || checked.has(ranking.key))
+  const canAgreeAll = !!ranking && required.length > 0
   const toggle = (key: PolicyKey) => setChecked((current) => {
     const next = new Set(current)
     if (next.has(key)) next.delete(key); else next.add(key)
     return next
   })
 
-  const submit = async () => {
-    if (!requiredChecked || isSaving || invalid) return
-    setIsSaving(true); setError(null)
+  const submit = async (mode: 'all' | 'selected') => {
+    if (isSaving || invalid || !(mode === 'all' ? canAgreeAll : requiredChecked)) return
+    const choice = ranking ? { enabled: mode === 'all' || checked.has(ranking.key), version: ranking.version } : undefined
+    setSaving(mode); setError(null)
     let activated = false
     try {
       if (isNewRegistration) onSignupSaving(viewer)
       await agreeToRequiredPolicies(required.map((policy) => policy.key))
       activated = true
       if (!isNewRegistration) { onComplete(); return }
-      const choice = ranking ? { enabled: checked.has(ranking.key), version: ranking.version } : undefined
       onComplete(await finishSignup(viewer, nickname, choice))
     } catch (reason) {
       if (activated) {
@@ -84,7 +85,7 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
         onSignupSaving(null)
         setError(accountError(reason, locale, 'consent.saveError'))
       }
-    } finally { setIsSaving(false) }
+    } finally { setSaving(null) }
   }
 
   if (incomplete) return <div className="consent-backdrop">
@@ -102,10 +103,15 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
           <button type="button" disabled={isSaving} onClick={onLogout}>{t('auth.logout')}</button>
         </header>
         <div className="signup-nickname">
-          <label htmlFor="signup-nickname">{t('account.nickname')}</label>
-          <input id="signup-nickname" value={nickname} autoComplete="nickname" minLength={2} maxLength={30}
-            aria-describedby="signup-name-note" aria-invalid={invalid} disabled={isSaving}
-            onChange={event => setNickname(event.target.value)} />
+          <label htmlFor="signup-nickname">{copy.signupNickname}</label>
+          <div className="signup-nickname-field">
+            <input id="signup-nickname" value={nickname} placeholder={t('account.nickname')} autoComplete="nickname" minLength={2} maxLength={30}
+              aria-describedby="signup-name-note" aria-invalid={invalid} disabled={isSaving}
+              onChange={event => setNickname(event.target.value)} />
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 15.5 16.5 3a2.1 2.1 0 0 1 3 0L21 4.5a2.1 2.1 0 0 1 0 3L8.5 20 3 21zM14 5.5 18.5 10" />
+            </svg>
+          </div>
           <div className="consent-ranking-note">
             <span id="signup-name-note">{copy.signupHint}</span>
             <button type="button" className="signup-help-trigger" aria-haspopup="dialog"
@@ -128,11 +134,11 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
         <p className="consent-description">{t('consent.description')}</p>
       </>}
       {locale !== 'ko' && locale !== 'en' && <p className="consent-description" lang={locale}>{t('consent.koreanOriginal')}</p>}
-      <label className="consent-all">
-        <input type="checkbox" checked={allChecked} disabled={isSaving || !required.length}
-          onChange={event => setChecked(new Set(event.target.checked ? items.map(policy => policy.key) : []))} />
-        <strong>{ranking ? copy.signupAll : t('consent.all')}</strong>
-      </label>
+      {!ranking && required.length > 0 && <label className="consent-all">
+        <input type="checkbox" checked={requiredChecked} disabled={isSaving}
+          onChange={event => setChecked(new Set(event.target.checked ? required.map(policy => policy.key) : []))} />
+        <strong>{t('consent.all')}</strong>
+      </label>}
       <div className={isNewRegistration ? 'consent-list signup-terms' : 'consent-list'}>
         {items.map(policy => {
           const title = policyTitle(locale, policy.key, policy.title)
@@ -142,14 +148,20 @@ export function PolicyConsentModal({ isNewRegistration, viewer, onSignupSaving, 
             note={isNewRegistration && policy.key === 'AGE_14_PLUS' ? t('consent.ageNote') : undefined}
             selection={<label className="policy-consent-selection">
               <input type="checkbox" aria-label={policy.required ? t('consent.agreeItem', { title }) : copy.signupRanking}
-                checked={checked.has(policy.key)} disabled={isSaving} onChange={() => toggle(policy.key)} />
+                checked={saving === 'all' || checked.has(policy.key)} disabled={isSaving} onChange={() => toggle(policy.key)} />
             </label>} />
         })}
       </div>
       {!isNewRegistration && <p className="consent-age-note">{t('consent.ageNote')}</p>}
       {error && <p className="consent-error" role="alert">{error}</p>}
-      <button type="button" className="consent-submit" disabled={!requiredChecked || invalid || isSaving}
-        onClick={() => void submit()}>{isSaving ? t('common.saving') : isNewRegistration ? copy.signupSubmit : t('consent.submit')}</button>
+      <div className={ranking ? 'signup-actions' : undefined}>
+        {ranking && <button type="button" className="signup-agree-all" disabled={!canAgreeAll || invalid || isSaving}
+          onClick={() => void submit('all')}>
+          {saving === 'all' ? t('common.saving') : <>{copy.signupAll}<small>{copy.signupAllNote}</small></>}
+        </button>}
+        <button type="button" className="consent-submit" disabled={!requiredChecked || invalid || isSaving}
+          onClick={() => void submit('selected')}>{saving === 'selected' ? t('common.saving') : isNewRegistration ? copy.signupSubmit : t('consent.submit')}</button>
+      </div>
       {!isNewRegistration && <button type="button" className="consent-logout" disabled={isSaving} onClick={onLogout}>{t('consent.logout')}</button>}
     </section>
   </div>
