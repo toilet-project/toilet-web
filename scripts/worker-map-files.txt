@@ -13,3 +13,7 @@ src/lib/mapListOrder.ts
 src/lib/address.ts
 src/lib/homeRankings.ts
 src/server/homePreviewHandler.ts
+facility-redirect.mjs
+src/i18n/locale.ts
+src/i18n/routes.ts
+src/lib/urlName.ts
