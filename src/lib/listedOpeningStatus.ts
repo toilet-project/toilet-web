@@ -40,6 +40,24 @@ const wording = {
   during: string
 }>
 
+function condition(ja: string, cn: string, tw: string, hk = tw): Record<DisplayLocale, string> {
+  return { ja, 'zh-CN': cn, 'zh-TW': tw, 'zh-HK': hk }
+}
+
+// Match the complete detail. Only the source can assert opening or exclusivity.
+const eventOpen = condition('イベント開催時に開放', '举办活动时开放', '舉辦活動時開放')
+const irregularConditions = new Map([
+  ['행사시', condition('イベント開催時', '举办活动时', '舉辦活動時')],
+  ['행사기간 중', condition('イベント開催期間中', '活动期间', '活動期間')],
+  ['행사시 개방', eventOpen],
+  ['행사 시 개방', eventOpen],
+  ['행사시에만 개방', condition('イベント開催時のみ開放', '仅在举办活动时开放', '僅在舉辦活動時開放')],
+  ['하절기', condition('夏季', '夏季', '夏季')],
+  ['하절기만 개방', condition('夏季のみ開放', '仅在夏季开放', '僅在夏季開放')],
+  ['필요시', condition('必要時', '必要时', '必要時', '有需要時')],
+  ['필요시 개방', condition('必要に応じて開放', '必要时开放', '必要時開放', '有需要時開放')],
+])
+
 const hostHours = /^(영업|근무|운영|업무|개관|개장)\s*(?:시간(?:\s*(내|중|동안))?|(중|시))$/u
 
 function listedHostHours(type: string, detail: string, locale: DisplayLocale) {
@@ -72,8 +90,8 @@ export function listedOpeningStatus(type: string, detail: string, locale: Displa
     const status = type === '상시' ? labels.regular : openingLabels[locale].irregular
     if (time) return [status, time, missingDays].join(' · ')
     if (type === '불규칙') {
-      const ranges = listedIrregularDayRanges(detail, locale)
-      return ranges ? [status, ranges].join(' · ') : listedHostHours(type, detail, locale)
+      const qualifier = irregularConditions.get(detail)?.[locale] ?? listedIrregularDayRanges(detail, locale)
+      return qualifier ? [status, qualifier].join(' · ') : listedHostHours(type, detail, locale)
     }
     return
   }

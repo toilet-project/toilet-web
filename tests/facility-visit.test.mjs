@@ -74,6 +74,17 @@ const hostExamples = {
   'zh-HK': ['設施運作時間', '營業時間', '工作時間', '內'],
 }
 
+const conditionalExamples = [
+  [['행사시'], 'イベント開催時', '举办活动时', '舉辦活動時', '舉辦活動時'],
+  [['행사기간 중'], 'イベント開催期間中', '活动期间', '活動期間', '活動期間'],
+  [['행사시 개방', '행사 시 개방'], 'イベント開催時に開放', '举办活动时开放', '舉辦活動時開放', '舉辦活動時開放'],
+  [['행사시에만 개방'], 'イベント開催時のみ開放', '仅在举办活动时开放', '僅在舉辦活動時開放', '僅在舉辦活動時開放'],
+  [['하절기'], '夏季', '夏季', '夏季', '夏季'],
+  [['하절기만 개방'], '夏季のみ開放', '仅在夏季开放', '僅在夏季開放', '僅在夏季開放'],
+  [['필요시'], '必要時', '必要时', '必要時', '有需要時'],
+  [['필요시 개방'], '必要に応じて開放', '必要时开放', '必要時開放', '有需要時開放'],
+]
+
 const statusExamples = {
   ja: ['利用不可と登録されています', '通常開放（時間帯の記載なし）', '営業時間内', '開館時間', '12時間（開始・終了時刻の記載なし）'],
   'zh-CN': ['登记为不开放', '平时开放（未注明具体时段）', '营业时间内', '开馆时间', '12小时（未注明起止时间）'],
@@ -82,6 +93,25 @@ const statusExamples = {
 }
 
 for (const locale of asianLocales) {
+  test(`${locale} keeps irregular conditions, opening statements and exclusivity distinct`, () => {
+    const base = { ...raw, openTime: '불규칙', normalizedOpeningHours: pending }
+    for (const [forms, ...translations] of conditionalExamples) {
+      const expected = [listed[locale][0], rangeStatuses[locale][1], translations[asianLocales.indexOf(locale)]].join(' · ')
+      for (const openTimeDetail of forms) {
+        const item = { ...base, openTimeDetail }
+        const original = '불규칙 · ' + openTimeDetail
+        assert.equal(detailOpeningText(item, locale), expected, openTimeDetail)
+        assert.equal(detailOpeningText({ ...item, openTime: ' 불규칙 ', openTimeDetail: ' ' + openTimeDetail + ' ' }, locale), expected)
+        assert.equal(detailOpeningText(item, 'ko'), original)
+        assert.equal(detailOpeningText(item, 'en'), 'Opening hours under review')
+        assert.equal(formatOpenTime(item, locale), original)
+        assert.equal(currentOpeningHours(item, locale), '')
+        assert.deepEqual(facilityMetadataText(item, locale), facilityMetadataText(base, locale))
+        assert.deepEqual(localizedPlaceData(item, locale), localizedPlaceData(base, locale))
+      }
+    }
+  })
+
   test(`${locale} keeps irregular access and the exact facility-hours condition together`, () => {
     const [operation, business, work, during] = hostExamples[locale]
     const [, irregular] = rangeStatuses[locale]
@@ -129,6 +159,15 @@ test('listed status and abbreviated hours never hide conflicting fields, extra c
   const fallback = t => {
     for (const locale of asianLocales) assert.equal(detailOpeningText(t, locale), formatOpenTime(t, locale), t.openTimeDetail)
   }
+  const conditional = { ...raw, openTime: '불규칙', openTimeDetail: '행사시 개방', normalizedOpeningHours: pending }
+  for (const openTime of [undefined, null, '', '정시', '미개방', '상시', '불규칙 개방']) {
+    fallback({ ...conditional, openTime })
+  }
+  for (const openTimeDetail of [null, undefined, '', '행사 시', '행사시  개방', '행사시 미개방', '행사 시에만 개방',
+    '행사기간 중 (주말 제외)', '하절기 09:00~18:00', '동절기', '필요 시 개방', '필요시 개방\n휴일 미개방']) {
+    fallback({ ...conditional, openTimeDetail })
+  }
+  for (const normalizedOpeningHours of [null, undefined]) fallback({ ...conditional, normalizedOpeningHours })
   for (const [openTime, openTimeDetail] of [
     ['상시', '-'], ['정시', '-'], [null, '-'], ['미개방', '평일 9:00~18:00'], ['미개방', paired],
     ['상시', '평일 9:00~18:00'], ['상시', paired],
@@ -166,10 +205,12 @@ test('listed status and abbreviated hours never hide conflicting fields, extra c
   }
   for (const patch of [
     { manualOverride: true }, { manualOverride: undefined }, { sourceChanged: true }, { sourceChanged: undefined },
-    { status: 'CONFIRMED' }, { status: 'PARSED' }, { schedules: [{}] }, { schedules: undefined },
+    { status: 'CONFIRMED' }, { status: 'PARSED' }, { status: undefined }, { holidayPolicy: undefined }, { openingPolicy: undefined },
+    { schedules: [{}] }, { schedules: undefined }, { schedules: null }, { schedules: '' }, { schedules: { length: 0 } },
     { holidayPolicy: 'CLOSED' }, { openingPolicy: 'IRREGULAR' }, { open24h: true }, { open24h: false }, { open24h: undefined },
   ]) {
     const normalizedOpeningHours = { ...pending, ...patch }
+    fallback({ ...conditional, normalizedOpeningHours })
     for (const openTimeDetail of ['12시간', '09~18', '09~18시']) {
       fallback({ ...raw, openTimeDetail, normalizedOpeningHours })
     }
