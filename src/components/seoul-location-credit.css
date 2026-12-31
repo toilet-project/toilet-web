@@ -21,3 +21,15 @@
 }
 .map-section > .seoul-location-credit + :is(.map-stage, .map-startup-status) { bottom: 24px; }
 .map-section > .seoul-location-credit + .map-stage > .map { min-height: 0; }
+
+/* Keep sheets inside the map above provider credits, including routes without a pin. */
+@media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (pointer: coarse) {
+  .map-section > .map-stage:not(.map-unavailable) > :is(.place-card, .coordinate-group-card, .mobile-area-list) {
+    position: absolute;
+    bottom: 28px;
+    max-height: calc(100% - 96px);
+  }
+  .map-section > .map-stage:not(.map-unavailable) > .place-card:not(.mobile-card-expanded) {
+    max-height: min(280px, calc(100% - 96px));
+  }
+}
