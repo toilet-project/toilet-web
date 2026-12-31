@@ -1,9 +1,14 @@
 import type { Locale } from './locale'
 
 const ko = {
-  optional: '경험치 랭킹 참여는 선택이에요',
-  joinSignup: '랭킹 공개에 동의하고 가입',
-  privateSignup: '랭킹 없이 가입',
+  signupNickname: '닉네임을 정해 주세요',
+  signupAll: '전체 동의 후 가입',
+  signupAllNote: '선택 항목 포함',
+  signupRanking: '[선택] 경험치 랭킹 공개',
+  signupSubmit: '가입하기',
+  signupHint: '랭킹 참여 시 비회원도 닉네임을 볼 수 있어요.',
+  signupHelp: '도움말',
+  signupHelpTitle: '랭킹 공개 도움말',
   signupCheck: '가입은 완료됐지만 닉네임이나 랭킹 설정을 확인하지 못했어요. 내 페이지에서 닉네임과 공개 여부를 확인해 주세요.',
   join: '랭킹 참여하기',
   title: '랭킹 집계 공개',
@@ -27,9 +32,14 @@ const ko = {
 }
 
 const en: typeof ko = {
-  optional: 'Joining the XP leaderboard is optional',
-  joinSignup: 'Sign up and agree to share my rank',
-  privateSignup: 'Sign up without joining',
+  signupNickname: 'Choose a nickname',
+  signupAll: 'Agree to all and sign up',
+  signupAllNote: 'Includes optional items',
+  signupRanking: '[Optional] Show my nickname on the XP leaderboard',
+  signupSubmit: 'Sign up',
+  signupHint: 'If you join the leaderboard, anyone can see your nickname.',
+  signupHelp: 'Help',
+  signupHelpTitle: 'Leaderboard privacy help',
   signupCheck: 'You signed up, but we couldn’t confirm your nickname or leaderboard settings. Check both in your profile.',
   join: 'Join the leaderboard',
   title: 'Share my ranking',
@@ -53,9 +63,14 @@ const en: typeof ko = {
 }
 
 const ja: typeof ko = {
-  optional: '経験値ランキングへの参加は任意です',
-  joinSignup: 'ランキング公開に同意して登録',
-  privateSignup: '参加せずに登録',
+  signupNickname: 'ニックネームを決めてください',
+  signupAll: 'すべてに同意して登録',
+  signupAllNote: '任意項目を含む',
+  signupRanking: '［任意］経験値ランキングでのニックネーム公開',
+  signupSubmit: '登録する',
+  signupHint: 'ランキングに参加すると、ニックネームが一般公開されます。',
+  signupHelp: 'ヘルプ',
+  signupHelpTitle: 'ランキング公開のヘルプ',
   signupCheck: '登録は完了しましたが、ニックネームまたはランキング設定を確認できませんでした。プロフィールでご確認ください。',
   join: 'ランキングに参加',
   title: 'ランキング公開',
@@ -79,9 +94,14 @@ const ja: typeof ko = {
 }
 
 const zhCn: typeof ko = {
-  optional: '您可自愿参加经验值排行榜',
-  joinSignup: '同意公开排名并注册',
-  privateSignup: '不参加，直接注册',
+  signupNickname: '请设置昵称',
+  signupAll: '全部同意并注册',
+  signupAllNote: '含可选项',
+  signupRanking: '［可选］在经验值排行榜上公开昵称',
+  signupSubmit: '注册',
+  signupHint: '参加排行榜后，非会员也能看到您的昵称。',
+  signupHelp: '帮助',
+  signupHelpTitle: '排行榜公开设置帮助',
   signupCheck: '注册成功，但未能确认昵称或排行榜设置。请在个人资料中查看。',
   join: '参加排行榜',
   title: '公开排名',
@@ -105,9 +125,14 @@ const zhCn: typeof ko = {
 }
 
 const zhTw: typeof ko = {
-  optional: '您可自由選擇是否參加經驗值排行榜',
-  joinSignup: '同意公開排名並註冊',
-  privateSignup: '不參加，直接註冊',
+  signupNickname: '請設定暱稱',
+  signupAll: '全部同意並註冊',
+  signupAllNote: '含選填項目',
+  signupRanking: '［選填］在經驗值排行榜上公開暱稱',
+  signupSubmit: '註冊',
+  signupHint: '參加排行榜後，非會員也能看到您的暱稱。',
+  signupHelp: '說明',
+  signupHelpTitle: '排行榜公開設定說明',
   signupCheck: '註冊成功，但未能確認暱稱或排行榜設定。請在個人資料中查看。',
   join: '參加排行榜',
   title: '公開排名',

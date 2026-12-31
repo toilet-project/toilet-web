@@ -122,14 +122,14 @@ const policies = [
       // New signup expands each original policy without toggling any consent.
       signedIn = true; consentRequired = true
       await page.goto(origin + '/map', { waitUntil: 'networkidle' })
-      await page.getByRole('dialog', { name: '급똥 가입을 위한 동의가 필요해요' }).waitFor()
+      await page.getByRole('dialog', { name: '급똥 회원가입' }).waitFor()
       for (let i = 0; i < policies.length; i++) {
         const toggle = page.locator('.consent-list .policy-disclosure-toggle').nth(i)
         await toggle.click()
         const region = page.locator('.consent-list .policy-disclosure-content')
         await region.locator('h3').first().waitFor()
         assert.equal(await page.locator('.consent-list input:checked').count(), 0)
-        assert.equal(await page.getByRole('button', { name: '동의하고 시작하기' }).isDisabled(), true)
+        assert.equal(await page.getByRole('button', { name: '가입하기', exact: true }).isDisabled(), true)
         if (policies[i].key === 'AGE_14_PLUS') {
           const ageNotice = await region.innerText()
           assert.match(ageNotice, /가입을 계속하면 본인이 만 14세 이상임을 확인합니다/)
@@ -141,7 +141,7 @@ const policies = [
       }
       await page.getByRole('checkbox', { name: '필수 항목 모두 동의' }).check()
       assert.equal(await page.locator('.consent-list input:checked').count(), 3)
-      await page.getByRole('button', { name: '동의하고 시작하기' }).click()
+      await page.getByRole('button', { name: '가입하기', exact: true }).click()
       await page.waitForFunction(() => !document.querySelector('.consent-modal'))
       assert.deepEqual(consentPayload, { policyKeys: policies.map(p => p.key) })
       assert.equal(unexpectedWrites, 0); assert.deepEqual(errors, [])
