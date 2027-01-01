@@ -175,6 +175,20 @@ test('status treats absent or malformed dispatch diagnostics as unknown and neve
   }
 })
 
+test('status exposes only known counters for observations, separate from delivery', async () => {
+  const f = indexNowMemory()
+  await f.bucket.put('indexnow/control/v1/dispatch.json', JSON.stringify({
+    schema: 1, leaseUntil: 0, nextRunAt: 2000, nextObservationAt: 1500, batchLimit: 1,
+    lastObservation: { at: 900, elapsedMs: 15, state: 'observed', checked: 2, failed: 0, pending: -1, changed: path, data: path },
+  }))
+  const status = await op(f, { action: 'status' })
+  assert.deepEqual(status.lastObservation, {
+    at: 900, elapsedMs: 15, state: 'observed', checked: 2, failed: 0, pending: null, changed: null,
+  })
+  assert.equal(status.lastRun, null); assert.equal(status.nextObservationAt, 1500); assert.equal(status.batchLimit, 1)
+  assert.ok(!JSON.stringify(status).includes(path))
+})
+
 test('status distinguishes a pre-scan cooldown from a pause after a batch was claimed', async () => {
   const f = indexNowMemory()
   await createIndexNowOutbox(f.bucket, f.now).enqueue('waiting', [path])

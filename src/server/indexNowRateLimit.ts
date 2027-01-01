@@ -1,7 +1,8 @@
 import type { R2BucketLike } from './sharedToiletCache.ts'
 
 const COOLDOWN_KEY = 'indexnow/v1/cooldown.json'
-const COOLDOWN_MINUTES = [30, 60, 120, 240]
+const COOLDOWN_MINUTES = [30, 60, 120, 240, 480, 720, 1440]
+const LEGACY_MAX_LEVEL = 4
 type Snapshot = { etag: string; retryAt: number; level: number }
 
 export class IndexNowRateLimitError extends Error {
@@ -33,12 +34,15 @@ export function createIndexNowRateLimit(bucket: R2BucketLike, now: () => number 
   async function load(): Promise<Snapshot | null> {
     const object = await bucket.get(COOLDOWN_KEY)
     if (!object) return null
-    const value = await object.json<{ schema?: unknown; retryAt?: unknown; level?: unknown }>()
+    const value = await object.json<{ schema?: unknown; retryAt?: unknown; level?: unknown; extendedLevel?: unknown }>()
     // Older v1 records carry a deadline but no history of consecutive 429s.
-    const level = value?.level === undefined ? 0 : value.level
+    const legacyLevel = value?.level === undefined ? 0 : value.level
+    const level = value?.extendedLevel === undefined ? legacyLevel : value.extendedLevel
     if (!value || value.schema !== 1 || !Number.isSafeInteger(value.retryAt)
       || typeof value.retryAt !== 'number' || value.retryAt < 0 || value.retryAt > 8_640_000_000_000_000
-      || typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > COOLDOWN_MINUTES.length)
+      || typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > COOLDOWN_MINUTES.length
+      || legacyLevel !== Math.min(level, LEGACY_MAX_LEVEL)
+      || value.extendedLevel !== undefined && level <= LEGACY_MAX_LEVEL)
       throw new Error('Invalid IndexNow cooldown state')
     return { etag: object.etag, retryAt: value.retryAt, level }
   }
@@ -48,7 +52,9 @@ export function createIndexNowRateLimit(bucket: R2BucketLike, now: () => number 
     return current
   }
   function save(current: Snapshot | null, retryAt: number, level: number) {
-    return bucket.put(COOLDOWN_KEY, JSON.stringify({ schema: 1, retryAt, level }), {
+    // A rolled-back Worker must still be able to read and honor the full deadline.
+    return bucket.put(COOLDOWN_KEY, JSON.stringify({ schema: 1, retryAt, level: Math.min(level, LEGACY_MAX_LEVEL),
+      ...(level > LEGACY_MAX_LEVEL ? { extendedLevel: level } : {}) }), {
       onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: '*' },
       httpMetadata: { contentType: 'application/json' },
     })

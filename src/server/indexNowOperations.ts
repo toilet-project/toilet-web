@@ -34,19 +34,28 @@ export async function operateIndexNow(bucket: IndexNowOutboxBucket, input: unkno
   if (input.action === 'status') {
     const object = await bucket.get('indexnow/control/v1/dispatch.json')
     if (!object) return { state: 'not_started' }
-    const value = await object.json<{ schema: number; leaseUntil: number; nextRunAt: number; lastRun?: Record<string, unknown> }>()
+    const value = await object.json<{ schema: number; leaseUntil: number; nextRunAt: number; lastRun?: Record<string, unknown>
+      nextObservationAt?: number; batchLimit?: number; lastObservation?: Record<string, unknown> }>()
     if (!value || value.schema !== 1 || !Number.isSafeInteger(value.leaseUntil) || value.leaseUntil < 0
       || !Number.isSafeInteger(value.nextRunAt) || value.nextRunAt < 0) throw new Error('Invalid IndexNow control')
     const numeric = ['at', 'elapsedMs', 'completed', 'received', 'deferred', 'blocked', 'compacted',
       'intentScanned', 'outboxScanned', 'observedBlocked', 'staleStaged', 'batchUrlCount']
-    const lastRun = value.lastRun ? Object.fromEntries(numeric.map(key => [key,
-      Number.isSafeInteger(value.lastRun![key]) && Number(value.lastRun![key]) >= 0 ? value.lastRun![key] : null])) : null
+    const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null
+    const lastRun = value.lastRun ? Object.fromEntries(numeric.map(key => [key, count(value.lastRun![key])])) : null
+    const observation = value.lastObservation
     const flag = (name: string) => typeof value.lastRun?.[name] === 'boolean' ? value.lastRun[name] : null
     const outboxOutcome = outboxOutcomes.find(outcome => outcome === value.lastRun?.outboxOutcome) ?? null
     const status = value.lastRun?.submissionStatus
     const submissionStatus = (outboxOutcome === 'received' || outboxOutcome === 'http')
       && typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599 ? status : null
     return { state: value.leaseUntil > now() ? 'running' : 'idle', nextRunAt: value.nextRunAt, sampled: true,
+      batchLimit: value.batchLimit && value.batchLimit <= 10 ? count(value.batchLimit) : null,
+      nextObservationAt: count(value.nextObservationAt),
+      lastObservation: observation ? {
+        state: observation.state === 'observed' || observation.state === 'failed' ? observation.state : null,
+        at: count(observation.at), elapsedMs: count(observation.elapsedMs), checked: count(observation.checked),
+        changed: count(observation.changed), failed: count(observation.failed), pending: count(observation.pending),
+      } : null,
       lastRun: lastRun ? { ...lastRun, yielded: value.lastRun?.yielded === true,
         intentBudgetLimited: flag('intentBudgetLimited'), outboxBudgetLimited: flag('outboxBudgetLimited'),
         outboxOutcome, submissionStatus,

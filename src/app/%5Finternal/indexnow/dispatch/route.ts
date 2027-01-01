@@ -32,7 +32,7 @@ export async function POST(request: Request) {
         }
         return resolveIndexNowIntent(intent, { detail: id => fetchCurrentDetail(id, fetch), district })
       },
-      observe: changes ? proceed => changes.observe(district, proceed, () => limiter.check()) : undefined,
+      observe: changes ? proceed => changes.observe(district, proceed) : undefined,
       // Durable retry owns failures. No immediate retry loop in this bounded scheduled invocation.
       send: paths => submitIndexNow(paths, fetch, undefined, limiter, 1),
     })

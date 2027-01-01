@@ -13,8 +13,9 @@ const QUEUE = PREFIX + 'pending.json'
 const codes = new Set(allDistricts().map(district => district.code))
 const digest = /^[a-f0-9]{64}$/
 type Hashes = Record<string, string>
-type Baseline = { version: string; hashes: Hashes }
+type Baseline = { version: string; hashes: Hashes; initialPaths?: string[] }
 type Pending = { version: string; items: string[] }
+export type IndexNowObservation = { checked: number; failed: number; changed: number; pending: number | null }
 function checkVersion(value: unknown) {
   if (typeof value !== 'string' || !/^[a-f0-9-]{36}$/.test(value)) throw new Error('Invalid IndexNow version')
 }
@@ -52,17 +53,28 @@ export function createIndexNowChanges(bucket: IndexNowOutboxBucket, now = Date.n
     if (stored && !previous) throw new Error('Missing IndexNow baseline')
     if (previous) checkHashes(previous, scope)
     const paths = Object.keys(current).sort()
-    if (stored && previous && paths.length === Object.keys(previous).length
-      && paths.every(path => current[path] === previous[path])) return 0
-    // A first observation without a valid before-image establishes a baseline only.
-    const changed = previous ? paths.filter(path => previous[path] && previous[path] !== current[path]) : []
+    // A sweep can seed a district while its earlier intent is waiting for a retry.
+    // Accept delayed before-images only for languages still on that first observation.
+    const initial = baseline?.initialPaths ?? (!previous && scope !== 'static' ? paths : [])
+    if (!Array.isArray(initial) || initial.length > SUPPORTED_LOCALES.length
+      || initial.some(path => scope === 'static' || !Object.hasOwn(current, path)))
+      throw new Error('Invalid IndexNow initial paths')
+    if (fallback && initial.length) checkHashes(fallback, scope)
+    const changed = previous ? paths.filter(path => previous[path] && (previous[path] !== current[path]
+      || (fallback && initial.includes(path) && fallback[path] !== current[path]))) : []
+    if (!changed.length && baseline && paths.length === Object.keys(baseline.hashes).length
+      && paths.every(path => Object.hasOwn(baseline.hashes, path))) return 0
     if (changed.length) {
-      const transition = await indexNowDigest(JSON.stringify([scope, baseline?.version ?? previous, current]))
+      const identity = [scope, baseline?.version ?? previous, current]
+      const transition = await indexNowDigest(JSON.stringify(initial.length ? [...identity, changed] : identity))
       for (let i = 0; i < changed.length; i += 100)
         await outbox.enqueue('content:' + transition + ':' + i, changed.slice(i, i + 100), true)
     }
     // A retry after failure reuses the same outbox key. Never advance before enqueue succeeds.
-    if (!await bucket.put(key, JSON.stringify({ version: crypto.randomUUID(), hashes: current }), {
+    const remaining = initial.filter(path => !changed.includes(path))
+    const next: Baseline = { version: crypto.randomUUID(), hashes: current }
+    if (remaining.length) next.initialPaths = remaining
+    if (!await bucket.put(key, JSON.stringify(next), {
       onlyIf: stored ? { etagMatches: stored.etag } : { etagDoesNotMatch: '*' },
       httpMetadata: { contentType: 'application/json' },
     })) throw new Error('IndexNow comparison contention')
@@ -104,24 +116,22 @@ export function createIndexNowChanges(bucket: IndexNowOutboxBucket, now = Date.n
       }
       throw new Error('IndexNow district contention')
     },
-    async observe(load: ReadDistrict, proceed: () => boolean, check: () => Promise<void>,
-      pages: Hashes = indexNowContent) {
+    async observe(load: ReadDistrict, proceed: () => boolean,
+      pages: Hashes = indexNowContent): Promise<void | IndexNowObservation> {
       if (!indexNowExtendedEnabled() || !proceed()) return
-      await check()
       const changed = await compare('static', pages)
-      if (!proceed()) return
+      const summary: IndexNowObservation = { changed, checked: 0, failed: 0, pending: null }
+      if (!proceed()) return summary
       const { items, etag } = await pending()
-      if (!items.length || !proceed()) return
-      await check()
-      if (!proceed()) return
+      if (!items.length || !proceed()) return { ...summary, pending: items.length }
       // One bounded wave. Move failures to the end so a single broken source cannot starve the rest.
       const wave = items.slice(0, 2)
       const results = await Promise.allSettled(wave.map(code => district(code, null, load)))
       const failed = wave.filter((_, i) => results[i].status === 'rejected')
       const next = [...items.slice(wave.length), ...failed]
       const committed = await save(next, etag)
-      console.info('IndexNow content comparison', { changed, checked: wave.length,
-        failed: failed.length, pending: committed ? next.length : null })
+      for (const result of results) if (result.status === 'fulfilled') summary.changed += result.value
+      return { ...summary, checked: wave.length, failed: failed.length, pending: committed ? next.length : null }
     },
   }
 }
