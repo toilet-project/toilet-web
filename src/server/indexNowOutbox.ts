@@ -128,13 +128,14 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
     },
     async drain(send: (paths: string[]) => Promise<Receipt>, options: {
       enabled: boolean; cursor?: string; limit?: number; check: () => Promise<void>; proceed?: (reserveMs?: number) => boolean; compactLimit?: number
-      onBatch?: (batch: Batch) => void
+      claimLimit?: number; onBatch?: (batch: Batch) => void
     }) {
       if (!options.enabled) return { received: 0, deferred: 0, blocked: 0, cursor: options.cursor }
       // Check shared cooldown before scanning storage or claiming any work.
       await options.check()
-      const limit = options.limit ?? 10, compactLimit = options.compactLimit ?? 2
+      const limit = options.limit ?? 10, compactLimit = options.compactLimit ?? 2, claimLimit = options.claimLimit ?? 10
       if (!Number.isInteger(limit) || limit < 1 || limit > 10) throw new Error('Invalid outbox drain limit')
+      if (!Number.isInteger(claimLimit) || claimLimit < 1 || claimLimit > 10) throw new Error('Invalid outbox claim limit')
       if (!Number.isInteger(compactLimit) || compactLimit < 0 || compactLimit > 10) throw new Error('Invalid compaction limit')
       const page = await bucket.list({ prefix: PREFIX, limit, cursor: options.cursor, include: ['customMetadata'] })
       const claimed: { key: string; job: Job; etag: string }[] = []
@@ -164,11 +165,12 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
         if (lease) return { key, job, etag: lease.etag }
       }
       let slowestWaveMs = 0
-      while (scanned < Math.min(page.objects.length, limit)) {
+      while (claimed.length < claimLimit && scanned < Math.min(page.objects.length, limit)) {
         // Prefer sending a smaller batch over running out of time while acquiring more leases.
         const reserve = claimed.length ? slowestWaveMs + 1_000 : 0
         if (options.proceed && !options.proceed(reserve)) break
-        const wave = page.objects.slice(scanned, Math.min(limit, scanned + STORAGE_CONCURRENCY))
+        const waveSize = Math.min(STORAGE_CONCURRENCY, claimLimit - claimed.length)
+        const wave = page.objects.slice(scanned, Math.min(limit, scanned + waveSize))
         const start = now()
         for (const item of await storageWave(wave, claim)) {
           if (item) claimed.push(item)
@@ -199,11 +201,13 @@ export function createIndexNowOutbox(bucket: IndexNowOutboxBucket, now: () => nu
         options.onBatch?.(batch)
         let deferred = 0
         await settleClaims(claimed, async item => {
-          // A shared cooldown check made no remote attempt; do not exhaust work merely by polling.
-          const attempts = ['rate_limit', 'budget'].includes(failure.reason) ? item.job.attempts - 1 : item.job.attempts
+          // Throttling is shared by the host and does not count against individual jobs.
+          const throttled = status === 429 || failure.reason === 'rate_limit'
+          const attempts = throttled || failure.reason === 'budget' ? item.job.attempts - 1 : item.job.attempts
           const exhausted = attempts >= MAX_ATTEMPTS
+          const delay = throttled ? 600_000 : Math.min(86_400_000, 600_000 * 2 ** Math.max(0, attempts - 1))
           const job: Job = { ...item.job, attempts, state: permanent || exhausted ? 'blocked' : 'pending',
-            dueAt: Math.max(retryAt, now() + Math.min(86_400_000, 600_000 * 2 ** Math.max(0, attempts - 1))),
+            dueAt: Math.max(retryAt, now() + delay),
             leaseUntil: 0, status, updatedAt: now(),
             ...((permanent || exhausted) ? { settledAt: now() } : {}) }
           if (await save(item.key, job, item.etag)) {

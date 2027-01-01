@@ -144,6 +144,31 @@ test('429 persists Retry-After, survives restart and sends only after the due ti
   assert.equal((await restarted.drain(accepted, options)).received, 1)
 })
 
+test('repeated HTTP 429 preserves the failure budget, including a job on its last attempt', async () => {
+  const f = fixture(), queue = createIndexNowOutbox(f.bucket, f.now)
+  await queue.enqueue('one', [path])
+  const timeout = async () => { throw new IndexNowSubmissionError('timeout') }
+  for (let i = 0; i < 7; i++) {
+    assert.equal((await queue.drain(timeout, options)).deferred, 1)
+    f.advance(f.records()[0].dueAt - f.now())
+  }
+  for (let i = 0; i < 9; i++) {
+    const retryAt = f.now() + 1_800_000
+    const restarted = createIndexNowOutbox(f.bucket, f.now)
+    const result = await restarted.drain(async () => { throw new IndexNowSubmissionError('http', 429, retryAt) }, options)
+    assert.deepEqual(result.batch, { outcome: 'http', status: 429, urlCount: 1, retryAt })
+    assert.equal(result.deferred, 1)
+    const [job] = f.records()
+    assert.equal(job.attempts, 7)
+    assert.equal(job.status, 429)
+    assert.equal(job.state, 'pending')
+    assert.equal(job.dueAt, retryAt)
+    f.advance(retryAt - f.now())
+  }
+  assert.equal((await queue.drain(timeout, options)).blocked, 1)
+  assert.equal(f.records()[0].attempts, 8)
+})
+
 test('preview disabled and common cooldown prevent scanning and outbound requests', async () => {
   const unexpected = async () => { throw new Error('unexpected access') }
   const queue = createIndexNowOutbox({ list: unexpected, get: unexpected, put: unexpected })
@@ -197,6 +222,25 @@ test('cursor reaches later jobs without repeatedly scanning the first page', asy
     cursor = result.cursor; total += result.received
   } while (cursor)
   assert.equal(total, 3)
+})
+
+test('a probe claims one eligible job and resumes the same page until all jobs are visited', async () => {
+  const f = fixture(), queue = createIndexNowOutbox(f.bucket, f.now)
+  for (let i = 0; i < 7; i++) await queue.enqueue('probe-' + i, [path])
+  let cursor
+  for (const [i, scanned] of [1, 2, 3, 1, 2, 3, 1].entries()) {
+    const result = await queue.drain(accepted, { ...options, limit: 3, claimLimit: 1, cursor })
+    assert.equal(result.scanned, scanned)
+    assert.equal(result.received, 1)
+    assert.equal(result.attempted, 1)
+    assert.equal(f.records().filter(job => job.state === 'pending' && job.attempts === 0).length, 6 - i)
+    cursor = result.cursor
+  }
+  assert.equal(cursor, undefined)
+  assert.ok(f.records().every(job => job.state === 'received' && job.attempts === 1))
+  for (const claimLimit of [0, 1.5, 11]) {
+    await assert.rejects(queue.drain(accepted, { ...options, claimLimit }), /Invalid outbox claim limit/)
+  }
 })
 
 test('transient failures back off and exhausted work remains blocked rather than deleted', async () => {
