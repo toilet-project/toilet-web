@@ -4,6 +4,15 @@ export const koreanDetailLabel: Record<Locale, string> = {
   ko: '한국어', en: 'Korean', ja: '韓国語', 'zh-CN': '韩语', 'zh-TW': '韓文', 'zh-HK': '韓文',
 }
 
+export const boundaryText: Record<Locale, { title: string; note: string }> = {
+  ko: { title: '지도 경계 밖 화장실', note: '주소는 이 지역에 있지만 위치가 지도 경계 밖이라 마커와 지역 합계에서 제외했어요.' },
+  en: { title: 'Restrooms outside the map boundary', note: 'These addresses are in this district, but their locations fall outside the map boundary. They are excluded from the markers and total.' },
+  ja: { title: '地図の境界外にあるトイレ', note: '住所はこの地域内ですが、位置が地図の境界外のため、マーカーと地域の合計には含まれません。' },
+  'zh-CN': { title: '地图边界外的厕所', note: '这些厕所的地址属于本地区，但坐标位于地图边界外，因此不显示标记，也不计入地区总数。' },
+  'zh-TW': { title: '地圖邊界外的廁所', note: '這些廁所的地址屬於本地區，但座標位於地圖邊界外，因此不顯示標記，也不計入地區總數。' },
+  'zh-HK': { title: '地圖邊界外的公廁', note: '這些公廁的地址屬於本區，但座標位於地圖邊界外，因此不會顯示標記，也不計入本區總數。' },
+}
+
 const copy = {
   ko: { mobileExploreHint: '지역을 눌러 화장실을 찾아보세요.', mobileMarkerHint: '마커를 눌러 화장실 정보를 확인하세요.', nationalMap: '전국 지도', totalCount: '총 {count}개', allRegions: '전체 지역', regions: '지역별 지도', intro: '지도를 눌러 시·도를 고른 뒤 시·군·구의 화장실을 찾아보세요.', chooseProvince: '시·도 선택', chooseDistrict: '시·군·구 선택', toilets: '화장실', districts: '시·군·구', map: '지도', back: '전국 보기', nearby: '이 지역의 화장실', empty: '이 지역에서 표시할 화장실이 없습니다.', error: '화장실 목록을 불러오지 못했습니다.', open: '지도에서 보기', source: '행정 경계 자료', search: '주소 또는 장소 검색', account: '내 페이지', notifications: '알림', total: '전국 화장실', unavailable: '지도에서 위치 확인', explore: '지역 탐색', atlas: '선택 지도', provinceList: '시·도', districtList: '시·군·구', locationMap: '위치 지도', restroomList: '화장실 목록', outsideBoundary: '건은 경계 밖 좌표로 지역 집계에서 제외', loading: '지역 지도를 불러오는 중…', zoomDetails: '확대하면 작은 지역명과 개수가 보여요', mapError: '지도를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', closeSelection: '선택 닫기', zoomIn: '지도 확대', zoomOut: '지도 축소', resetView: '전체 지도 맞춤' },
   en: { mobileExploreHint: 'Tap a region to find restrooms.', mobileMarkerHint: 'Tap a marker to see restroom details.', nationalMap: 'Korea map', totalCount: '{count} total', allRegions: 'All regions', regions: 'Explore regions', intro: 'Choose a province, then a district to see public restrooms.', chooseProvince: 'Choose a province', chooseDistrict: 'Choose a district', toilets: 'restrooms', districts: 'districts', map: 'Map', back: 'All regions', nearby: 'Restrooms in this district', empty: 'No visible restrooms in this district.', error: 'Could not load restrooms.', open: 'View on map', source: 'Boundary data', search: 'Search an address or place', account: 'My page', notifications: 'Notifications', total: 'Restrooms nationwide', unavailable: 'Check the location on the map', explore: 'Explore Korea', atlas: 'Interactive atlas', provinceList: 'Provinces', districtList: 'Districts', locationMap: 'Location map', restroomList: 'Restrooms', outsideBoundary: 'coordinates outside boundaries excluded from counts', loading: 'Loading the regional map…', zoomDetails: 'Zoom in for smaller regions and counts', mapError: 'Could not load the map. Please try again shortly.', closeSelection: 'Close selection', zoomIn: 'Zoom in', zoomOut: 'Zoom out', resetView: 'Fit whole map' },

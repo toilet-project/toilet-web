@@ -4,7 +4,7 @@
    names, details and reviews inherit the same body font as the main map. */
 .region-main:lang(ko) :is(
   .region-breadcrumbs, .region-hero, .region-atlas-wrap, .region-card-heading,
-  .region-source, .region-facility-directory > summary, .region-loading-label,
+  .region-source, .region-facility-directory > summary, .region-boundary-directory > summary, .region-loading-label,
   .region-district-loading, .district-map-error, .district-map-fallback > p
 ) { font-family: 'Jua', var(--font-body); }
 .region-main:lang(ko) :is(.region-atlas-picker strong, .region-card-heading h2) { font-weight: 400; }
@@ -74,13 +74,17 @@
 .region-atlas-tooltip > div > span { color: #86a08e; font-size: 11px; }
 .region-district-layout { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .region-district-map-card { display: flex; flex-direction: column; }
-.region-facility-directory { flex: 0 0 auto; min-width: 0; margin: 0 10px 10px; border: 1px solid #e3ece5; border-radius: 12px; background: #fff; }
-.region-facility-directory > summary { padding: 10px 15px; color: #236442; font-size: 13px; cursor: pointer; }
-.region-facility-directory > summary:focus-visible { outline: 2px solid #31845a; outline-offset: -2px; }
-.region-facility-directory nav { max-height: min(35dvh, 360px); overflow-y: auto; border-top: 1px solid #e3ece5; }
-.region-facility-directory ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 16px; margin: 0; padding: 6px 15px 12px; list-style: none; }
-.region-facility-directory a { display: block; padding: 8px 0; color: #304337; font-size: 13px; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
-.region-facility-directory a:hover, .region-facility-directory a:focus-visible { color: #176a42; text-decoration: underline; text-underline-offset: 3px; }
+:is(.region-facility-directory, .region-boundary-directory) { flex: 0 0 auto; min-width: 0; margin: 0 10px 10px; border: 1px solid #e3ece5; border-radius: 12px; background: #fff; }
+:is(.region-facility-directory, .region-boundary-directory) > summary { padding: 10px 15px; color: #236442; font-size: 13px; cursor: pointer; }
+:is(.region-facility-directory, .region-boundary-directory) > summary:focus-visible { outline: 2px solid #31845a; outline-offset: -2px; }
+:is(.region-facility-directory, .region-boundary-directory) nav { max-height: min(35dvh, 360px); overflow-y: auto; border-top: 1px solid #e3ece5; }
+:is(.region-facility-directory, .region-boundary-directory) ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 0 16px; margin: 0; padding: 6px 15px 12px; list-style: none; }
+:is(.region-facility-directory, .region-boundary-directory) a { display: block; padding: 8px 0; color: #304337; font-size: 13px; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
+:is(.region-facility-directory, .region-boundary-directory) a:is(:hover, :focus-visible) { color: #176a42; text-decoration: underline; text-underline-offset: 3px; }
+.region-boundary-directory nav p { margin: 12px 15px 0; color: #516c5c; font-size: 12px; line-height: 1.55; }
+.region-district-map-card:has(.region-boundary-directory) { overflow-y: auto; }
+.region-district-map-card:has(.region-boundary-directory) .district-map-wrap { min-height: 128px; }
+.region-district-map-card:has(.region-facility-directory[open] ~ .region-boundary-directory[open]) details[open] nav { max-height: clamp(108px, 20dvh, 230px); }
 .region-link-language { display: inline-block; margin-inline-start: 5px; padding: 1px 5px; border: 1px solid #cddfd3; border-radius: 5px; color: #455e50; background: #f6faf7; font-size: 11px; line-height: 1.4; white-space: nowrap; }
 .region-card-heading { flex: 0 0 auto; padding: 16px 20px 12px; }
 .region-card-heading h2 { margin: 5px 0 0; font-size: 18px; letter-spacing: -.03em; }
@@ -166,8 +170,8 @@
   .region-district-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 10px; }
   .region-district-map-card > .region-card-heading { display: none; }
   .district-map-wrap { margin: 0; border: 0; border-radius: 16px; }
-  .region-facility-directory { margin: 4px 0 0; }
-  .region-facility-directory nav { max-height: min(42dvh, 320px); }
+  :is(.region-facility-directory, .region-boundary-directory) { margin: 4px 0 0; }
+  :is(.region-facility-directory, .region-boundary-directory) nav { max-height: min(42dvh, 320px); }
   .region-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 8px; }
   .region-card-heading .region-eyebrow { display: none; }
   .region-card-heading h2 { margin: 0; font-size: 13px; }
@@ -179,8 +183,8 @@
   .district-selection-link { margin-top: 6px; }
 }
 @media (max-height: 540px) { .region-hero p, .region-hero .region-eyebrow { display: none; } .region-hero { margin-bottom: 9px; } .region-hero h1 { margin: 0; font-size: 22px; } .region-breadcrumbs { margin-bottom: 5px; } }
-/* With scripting off, React cannot move a streamed directory out of its
-   staging element. Expose only the native district list, never other chunks. */
+/* With scripting off, React cannot move either independently streamed
+   directory out of its staging element. Never expose arbitrary chunks. */
 @media (scripting: none) {
   body > div[hidden]:has(> details.region-facility-directory:only-child) {
     display: block;
@@ -188,15 +192,21 @@
     margin: 0 auto;
     padding: 0 16px calc(20px + var(--mobile-nav-height, 0px));
   }
-  body:has(.region-facility-directory) .region-site-shell.is-region-page {
+  body > div[hidden]:has(> details.region-boundary-directory:only-child) {
+    display: block;
+    max-width: var(--site-content-width);
+    margin: 0 auto;
+    padding: 0 16px calc(20px + var(--mobile-nav-height, 0px));
+  }
+  body:has(.region-facility-directory, .region-boundary-directory) .region-site-shell.is-region-page {
     height: auto;
-    padding-bottom: 0;
+    padding-bottom: var(--mobile-nav-height, 0px);
     overflow: visible;
   }
-  body:has(.region-facility-directory) .region-district-loading,
-  body:has(.region-facility-directory) .region-hero .region-mobile-hint,
-  body:has(> div[hidden] > details.region-facility-directory:only-child) .region-district-layout { display: none; }
-  .region-facility-directory nav { max-height: none; }
+  body:has(.region-facility-directory, .region-boundary-directory) .region-district-loading,
+  body:has(.region-facility-directory, .region-boundary-directory) .region-hero .region-mobile-hint,
+  body:has(.region-facility-directory, .region-boundary-directory) .region-district-layout:not(:has(.region-facility-directory, .region-boundary-directory)) { display: none; }
+  :is(.region-facility-directory, .region-boundary-directory) nav { max-height: none; }
 }
 
 .region-site-shell.is-account-page { height: 100dvh; min-height: 0; overflow: hidden; }
