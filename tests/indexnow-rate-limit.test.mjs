@@ -9,11 +9,12 @@ const path = '/en/regions/seoul-11/jongno-gu-11110'
 const key = 'indexnow/v1/cooldown.json'
 const minute = 60_000
 
-test('Retry-After supports seconds and dates and can exceed the local four-hour cap', () => {
+test('Retry-After supports seconds and dates and can exceed the local 24-hour cap', () => {
   const now = Date.parse('2026-10-09T00:00:00Z')
   for (const header of [null, '', 'invalid', '-1', '30', '9999999999999999999999999'])
     assert.equal(indexNowRetryAt(header, now), now + 30 * minute)
-  assert.equal(indexNowRetryAt('86400', now, 4), now + 86_400_000)
+  assert.equal(indexNowRetryAt('172800', now, 7), now + 172_800_000)
+  assert.equal(indexNowRetryAt('Sun, 11 Oct 2026 00:00:00 GMT', now, 7), now + 172_800_000)
   assert.equal(indexNowRetryAt('Fri, 09 Oct 2026 00:45:00 GMT', now), now + 45 * minute)
 })
 
@@ -78,6 +79,10 @@ test('legacy deadlines are honored and corrupt levels fail closed', async () => 
     await f.bucket.put(key, JSON.stringify({ schema: 1, retryAt: 0, level }))
     await assert.rejects(limiter.check(), /Invalid IndexNow cooldown state/)
   }
+  for (const [level, extendedLevel] of [[4, 4], [3, 5], [4, 5.2], [4, 8], [4, '5'], [4, null]]) {
+    await f.bucket.put(key, JSON.stringify({ schema: 1, retryAt: 0, level, extendedLevel }))
+    await assert.rejects(limiter.check(), /Invalid IndexNow cooldown state/)
+  }
 })
 
 test('only HTTP 429 escalates across restarts and only 200/202 resets without steady-state writes', async t => {
@@ -87,17 +92,18 @@ test('only HTTP 429 escalates across restarts and only 200/202 resets without st
     undefined, createIndexNowRateLimit(f.bucket, f.now), 1)
   await send(200)
   assert.equal(f.objects.size, 0)
-  for (const minutes of [30, 60, 120, 240, 240]) {
+  for (const [i, minutes] of [30, 60, 120, 240, 480, 720, 1440, 1440].entries()) {
     const until = f.now() + minutes * minute
     await assert.rejects(send(429), error => error.retryAt === until)
-    assert.equal(f.records(key)[0].retryAt, until)
+    assert.deepEqual(f.records(key)[0], { schema: 1, retryAt: until, level: Math.min(i + 1, 4),
+      ...(i >= 4 ? { extendedLevel: Math.min(i + 1, 7) } : {}) })
     await assert.rejects(send(200), error => error.retryAt === until)
     f.advance(minutes * minute)
     await assert.rejects(send(503), error => error.status === 503)
   }
   await send(202)
   const reset = f.objects.get(key)
-  assert.equal(f.records(key)[0].level, 0)
+  assert.deepEqual(f.records(key)[0], { schema: 1, retryAt: 0, level: 0 })
   await send(200)
   assert.equal(f.objects.get(key), reset)
   await assert.rejects(send(429), error => error.retryAt === f.now() + 30 * minute)

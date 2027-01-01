@@ -54,7 +54,7 @@ test('extended mode is independent, requires production gates and leaves previou
   for (const flag of ['SITE_INDEXABLE', 'INDEXNOW_ENABLED', 'INDEXNOW_OUTBOX_ENABLED', 'INDEXNOW_EXTENDED_CHANGES_ENABLED']) {
     process.env[flag] = 'false'
     assert.deepEqual(indexNowUrls(['/']), [])
-    await changes.observe(never, allow, never, pages)
+    assert.equal(await changes.observe(never, allow, pages), undefined)
     assert.equal((await queue.drain(never, { enabled: true, check: noop })).attempted, 0)
     assert.equal(jobs()[0].attempts, 0)
     process.env[flag] = 'true'
@@ -65,7 +65,7 @@ test('extended mode is independent, requires production gates and leaves previou
 
 test('first measurement sends nothing, unchanged builds do nothing and real changes can safely recur', async t => {
   const { changes, jobs } = setup(t)
-  const observe = snapshot => changes.observe(async () => [], allow, noop, snapshot)
+  const observe = snapshot => changes.observe(async () => [], allow, snapshot)
   await observe(pages)
   await observe(pages)
   assert.equal(jobs().length, 0)
@@ -78,13 +78,13 @@ test('first measurement sends nothing, unchanged builds do nothing and real chan
 
 test('static changes are partitioned and crash-safe before advancing the comparison baseline', async t => {
   const { changes, bucket, jobs } = setup(t)
-  await changes.observe(async () => [], allow, noop)
+  await changes.observe(async () => [], allow)
   const next = Object.fromEntries(Object.keys(indexNowContent).map(path => [path, a]))
   const put = bucket.put
   bucket.put = (key, ...args) => key.endsWith('static.json') ? Promise.reject(new Error('temporarily offline')) : put(key, ...args)
-  await assert.rejects(changes.observe(async () => [], allow, noop, next), /offline/)
+  await assert.rejects(changes.observe(async () => [], allow, next), /offline/)
   bucket.put = put
-  await changes.observe(async () => [], allow, noop, next)
+  await changes.observe(async () => [], allow, next)
   assert.equal(jobs().length, 2)
   assert.ok(jobs().every(job => job.paths.length <= 100))
   assert.equal(jobs().flatMap(job => job.paths).length, Object.keys(indexNowContent).length)
@@ -115,30 +115,124 @@ test('district cache miss uses only previously verified hashes, skipping duplica
   assert.equal(jobs().length, 2)
 })
 
+test('a delayed district intent after a sweep uses its before-image exactly once per changed language', async t => {
+  const { changes, jobs, bucket, now } = setup(t)
+  const code = all[0]
+  const before = await directoryHashes([first], code)
+  const load = async () => [current]
+  const firstSweep = await changes.observe(load, allow, pages)
+  assert.deepEqual(firstSweep, { checked: 2, changed: 0, failed: 0, pending: all.length - 2 })
+  assert.equal(jobs().length, 0)
+  const restarted = createIndexNowChanges(bucket, now)
+  assert.equal(await restarted.district(code, null, load), 0)
+  assert.equal(await restarted.district(code, before, load), 5)
+  assert.equal(await restarted.district(code, before, load), 0)
+  assert.equal(jobs().length, 1)
+  assert.ok(jobs()[0].paths.every(path => !path.startsWith('/en/')))
+})
+
+test('a later sweep and a delayed before-image cover different languages without double notification', async t => {
+  const { changes, jobs } = setup(t)
+  const code = all[0]
+  const before = await directoryHashes([first], code)
+  const latest = { ...current, translations: { en: { name: 'Sample' } } }
+  await changes.district(code, null, async () => [current])
+  const result = await changes.observe(async () => [latest], allow, pages)
+  assert.equal(result.changed, 1)
+  assert.equal(await changes.district(code, before, async () => [latest]), 5)
+  assert.equal(jobs().length, 2)
+  assert.equal(new Set(jobs().flatMap(job => job.paths)).size, 6)
+})
+
+test('retrying a delayed before-image after a failed baseline commit reuses the same job', async t => {
+  const { changes, jobs, bucket } = setup(t)
+  const code = all[0]
+  const before = await directoryHashes([first], code)
+  const load = async () => [current]
+  await changes.observe(load, allow, pages)
+  const put = bucket.put
+  bucket.put = (key, ...args) => key.endsWith(code + '.json') ? Promise.resolve(null) : put(key, ...args)
+  await assert.rejects(changes.district(code, before, load), /contention/)
+  bucket.put = put
+  await changes.district(code, before, load)
+  assert.equal(jobs().length, 1)
+})
+
+test('a sweep counts both static and district URLs and reports partial progress within budget', async t => {
+  const { changes, jobs } = setup(t)
+  const next = { ...pages, '/': b }
+  await changes.district(all[0], null, async () => [first])
+  let checks = 0
+  assert.deepEqual(await changes.observe(never, () => ++checks === 1, pages),
+    { checked: 0, failed: 0, changed: 0, pending: null })
+  assert.deepEqual(await changes.observe(async () => [current], allow, next),
+    { checked: 2, failed: 0, changed: 6, pending: all.length - 2 })
+  assert.equal(jobs().flatMap(job => job.paths).length, 6)
+})
+
 test('broad sweeps are bounded, preserve concurrent marks and leave failures at the tail', async t => {
   const { changes, remaining, jobs, objects } = setup(t)
   await changes.mark(null)
   assert.equal(remaining().length, all.length)
-  await changes.observe(never, () => false, never, pages)
+  assert.equal(await changes.observe(never, () => false, pages), undefined)
   assert.equal(objects.size, 1)
   const calls = []
-  await changes.observe(async code => {
+  const result = await changes.observe(async code => {
     calls.push(code)
     if (code === all[0]) throw new Error('temporary failure')
     return []
-  }, allow, noop, pages)
+  }, allow, pages)
+  assert.deepEqual(result, { checked: 2, changed: 0, failed: 1, pending: all.length - 1 })
   assert.equal(calls.length, 2)
   assert.deepEqual(remaining(), [...all.slice(2), all[0]])
-  await changes.observe(async code => {
+  const conflict = await changes.observe(async code => {
     if (code === all[2]) await changes.mark([all[2], all[1]])
     return []
-  }, allow, noop, pages)
+  }, allow, pages)
+  assert.deepEqual(conflict, { checked: 2, changed: 0, failed: 0, pending: null })
   assert.deepEqual(remaining(), [...all.slice(2), all[0], all[1]])
   assert.equal(jobs().length, 0)
   await assert.rejects(changes.mark(['00000']))
 })
 
-test('the dispatch lease, remaining time and cooldown gate extended comparisons', async t => {
+test('a day-long 429 allows a complete first sweep and persists subsequent changes with no early submission', async t => {
+  const { bucket, now, advance, jobs, remaining, records } = setup(t)
+  const read = async code => { seen.add(code); return [] }
+  const seen = new Set()
+  const start = now(), retryAt = start + 86_400_000
+  const control = () => records('indexnow/control/')[0]
+  const sender = { enabled: true, bucket, now, check: never, send: never, resolve: never }
+  await bucket.put('indexnow/control/v1/dispatch.json', JSON.stringify({
+    schema: 1, leaseUntil: 0, nextRunAt: retryAt, lastRun: { submissionStatus: 429 },
+  }))
+  const run = snapshot => dispatchIndexNow({ ...sender, observe: proceed =>
+    createIndexNowChanges(bucket, now).observe(read, proceed, snapshot) })
+  for (let i = 0; i < Math.ceil(all.length / 2); i++) {
+    assert.equal((await run(indexNowContent)).state, 'observed')
+    assert.equal(control().nextRunAt, retryAt)
+    assert.equal(control().lastRun.submissionStatus, 429)
+    advance(600_000)
+  }
+  assert.equal(seen.size, all.length)
+  assert.deepEqual(remaining(), [])
+  assert.equal(jobs().length, 0)
+  const updated = { ...indexNowContent, '/': b }
+  await run(updated)
+  assert.equal(control().lastObservation.changed, 1)
+  advance(600_000)
+  await run(updated)
+  assert.equal(control().lastObservation.changed, 0)
+  assert.equal(jobs().length, 1)
+  assert.equal(jobs()[0].state, 'pending')
+  advance(retryAt - now())
+  const result = await dispatchIndexNow({ ...sender, check: noop, send: async paths => {
+    assert.deepEqual(paths, ['/'])
+    return { submitted: 1, status: 202 }
+  } })
+  assert.equal(result.received, 1)
+})
+
+test('the dispatch lease, remaining time and unexpected failures gate extended comparisons', async t => {
   const { bucket, now, advance } = setup(t)
   let calls = 0
   const options = { bucket, now, enabled: true, send: never, resolve: never, check: noop, observe: async () => { calls++ } }
@@ -147,7 +241,11 @@ test('the dispatch lease, remaining time and cooldown gate extended comparisons'
   assert.equal(calls, 1)
   advance(600_000)
   await dispatchIndexNow({ ...options, check: async () => { advance(12_000) } })
+  assert.equal(calls, 1)
+  advance(600_000)
+  await dispatchIndexNow({ ...options, check: never })
+  assert.equal(calls, 2)
   advance(600_000)
   await assert.rejects(dispatchIndexNow({ ...options, check: never }))
-  assert.equal(calls, 1)
+  assert.equal(calls, 2)
 })

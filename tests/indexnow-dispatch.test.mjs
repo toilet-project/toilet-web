@@ -146,8 +146,69 @@ test('a late 429 preserves one batch result across the next cron tick until the 
   assert.equal(scans, scansBeforeWait); assert.equal(requests, 1)
   f.advance(11_000)
   const retry = await dispatchIndexNow(options)
-  assert.equal(requests, 2); assert.equal(retry.received, 10); assert.equal(retry.batchUrlCount, 1)
+  assert.equal(requests, 2); assert.equal(retry.received, 1); assert.equal(retry.batchUrlCount, 1)
   assert.equal(retry.outboxOutcome, 'received'); assert.equal(retry.submissionStatus, 202)
+  for (const received of [2, 4, 3]) {
+    f.advance(600_000)
+    assert.equal((await dispatchIndexNow(options)).received, received)
+  }
+  assert.equal(requests, 5)
+  assert.equal(f.records('indexnow/control/')[0].batchLimit, 10)
+})
+
+test('during a legacy pause only observations run, once per cron slot, preserving the delivery snapshot', async () => {
+  const f = indexNowMemory(), nextRunAt = f.now() + 4 * 3_600_000
+  const lastRun = { state: 'processed', submissionStatus: 429, deferred: 10 }
+  const key = 'indexnow/control/v1/dispatch.json'
+  await f.bucket.put(key, JSON.stringify({ schema: 1, leaseUntil: 0, nextRunAt, lastRun, intentCursor: '3', outboxCursor: '5' }))
+  let calls = 0
+  const stats = { checked: 2, changed: 0, failed: 0, pending: 254 }
+  const options = { enabled: true, bucket: { ...f.bucket, list: never }, now: f.now, resolve: never, check: never,
+    send: never, observe: async proceed => { assert.ok(proceed()); calls++; return stats } }
+  const both = await Promise.all([dispatchIndexNow(options), dispatchIndexNow(options)])
+  assert.equal(both.filter(r => r.state === 'observed').length, 1)
+  assert.equal((await dispatchIndexNow(options)).state, 'waiting')
+  assert.equal(calls, 1)
+  f.advance(599_000)
+  assert.equal((await dispatchIndexNow(options)).state, 'observed')
+  assert.equal(calls, 2)
+  const [control] = f.records(key)
+  assert.deepEqual(control.lastRun, lastRun)
+  assert.equal(control.nextRunAt, nextRunAt)
+  assert.equal(control.intentCursor, '3'); assert.equal(control.outboxCursor, '5')
+  assert.equal(control.batchLimit, 1)
+  assert.deepEqual(control.lastObservation, { at: f.now(), elapsedMs: 0, state: 'observed', ...stats })
+  f.advance(600_000)
+  await assert.rejects(dispatchIndexNow({ ...options, observe: never }), /unexpected access/)
+  const [after] = f.records(key)
+  assert.equal(after.lastObservation.state, 'failed')
+  assert.equal(after.leaseUntil, 0); assert.equal(after.nextRunAt, nextRunAt)
+  assert.deepEqual(after.lastRun, lastRun)
+  assert.equal((await dispatchIndexNow(options)).state, 'waiting')
+})
+
+test('repeated rejections do not starve comparisons and observations cannot submit', async () => {
+  const f = indexNowMemory(), queue = createIndexNowOutbox(f.bucket, f.now)
+  await queue.enqueue('waiting', [path])
+  let observed = 0, calls = 0
+  const options = { enabled: true, bucket: f.bucket, now: f.now, resolve: never, check,
+    send: async () => { calls++; throw new IndexNowSubmissionError('http', 503) },
+    observe: async () => { observed++ } }
+  for (let i = 0; i < 4; i++) {
+    await dispatchIndexNow(options)
+    assert.equal(calls, Math.ceil((i + 1) / 2))
+    assert.equal(observed, Math.floor((i + 1) / 2))
+    f.advance(600_000)
+  }
+})
+
+test('invalid adaptive dispatch settings fail closed', async () => {
+  for (const fields of [{ nextObservationAt: -1 }, { batchLimit: 11 }, { batchLimit: 0 }, { observationOverdue: 1 }]) {
+    const f = indexNowMemory()
+    await f.bucket.put('indexnow/control/v1/dispatch.json', JSON.stringify({ schema: 1, leaseUntil: 0, nextRunAt: 0, ...fields }))
+    await assert.rejects(dispatchIndexNow({ enabled: true, bucket: f.bucket, now: f.now, resolve: never,
+      check: never, send: never, observe: never }), /Invalid IndexNow dispatch control/)
+  }
 })
 
 test('different batches share backoff across restarts and resume the normal cadence upon receipt', async t => {
