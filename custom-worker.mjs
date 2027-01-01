@@ -9,12 +9,17 @@ import { mapViewportResponse } from './src/server/mapViewportHandler.ts'
 import { homePreviewResponse } from './src/server/homePreviewHandler.ts'
 import { runScheduledIndexNow } from './indexnow-dispatch.mjs'
 import { withHomeServerTiming } from './home-server-timing.mjs'
+import { facilityRedirectResponse } from './facility-redirect.mjs'
 
 export default {
   scheduled(_controller, env, ctx) {
     ctx.waitUntil(runScheduledIndexNow(env, request => handler.fetch(request, env, ctx)))
   },
   async fetch(request, env, ctx) {
+    if (env.SITE_INDEXABLE === 'false' && env.PREVIEW_FACILITY_REDIRECTS) {
+      const redirect = await facilityRedirectResponse(request, env)
+      if (redirect) return redirect
+    }
     if (env.SITE_INDEXABLE === 'false' && request.method === 'GET' && new URL(request.url).pathname === '/api/home-preview') {
       return homePreviewResponse(request, env)
     }
