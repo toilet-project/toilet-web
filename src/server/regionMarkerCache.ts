@@ -22,7 +22,7 @@ export function districtTranslationFields(raw: ToiletMapItemResponse['translatio
 }
 
 /** API counts refer to the whole bounding box, before clipping to the district. */
-export function districtMarkerRows(value: unknown, region: { geometry: RegionGeometry }): ToiletMapItemResponse[] {
+export function publicMarkerRows(value: unknown): ToiletMapItemResponse[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new RegionMarkerOriginError('Invalid region response')
   const { meta, toilets, clusters } = value as Partial<ToiletMapSearchResponse>
   // The API omits the array for a real zero. Both counts must still be present.
@@ -31,7 +31,11 @@ export function districtMarkerRows(value: unknown, region: { geometry: RegionGeo
     || meta.total_count !== rows.length || meta.result_count !== rows.length
     || (clusters != null && (!Array.isArray(clusters) || clusters.length)))
     throw new RegionMarkerOriginError('Incomplete region marker response')
-  return rows.filter(row => regionContains(region, row.longitude, row.latitude))
+  return rows
+}
+
+export function districtMarkerRows(value: unknown, region: { geometry: RegionGeometry }): ToiletMapItemResponse[] {
+  return publicMarkerRows(value).filter(row => regionContains(region, row.longitude, row.latitude))
 }
 
 export async function getRegionMarkerBucket(): Promise<R2BucketLike | null> {

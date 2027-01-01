@@ -30,7 +30,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 export default function RootLayout({ children }: { children: ReactNode }) {
   return <LocaleDocument>
     <head>
-      <link rel="preload" as="font" type="font/woff2" href="/fonts/body/v1/core.woff2" crossOrigin="anonymous" />
+      <link rel="preload" as="font" type="font/woff2" href="/fonts/body/v2/core.woff2" crossOrigin="anonymous" />
     </head>
     <body><ServiceAnalytics /><div id="root">{children}</div></body>
   </LocaleDocument>

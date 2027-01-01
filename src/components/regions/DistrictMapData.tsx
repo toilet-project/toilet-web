@@ -12,7 +12,9 @@ import { regionText } from './regionText'
 import { useMessages } from '../../i18n/context'
 import outlineAssets from '../../../data/regions/outline-assets.json' with { type: 'json' }
 
-export function DistrictMapData({ district, locale, directory }: { district: Region; locale: Locale; directory?: DistrictDirectoryData }) {
+export function DistrictMapData({ district, locale, directory, onMarkerCount }: {
+  district: Region; locale: Locale; directory?: DistrictDirectoryData; onMarkerCount: (code: string, count: number) => void
+}) {
   const t = regionText(locale), message = useMessages()
   const [precise, setPrecise] = useState<Region | 'failed' | null>(null)
   const [markers, setMarkers] = useState<RegionMarkerItem[] | 'failed' | null>(null)
@@ -31,10 +33,14 @@ export function DistrictMapData({ district, locale, directory }: { district: Reg
   useEffect(() => {
     if (markers !== null) return
     let active = true
-    void loadDistrictMarkers(district.code, locale).then(data => { if (active) setMarkers(data) })
+    void loadDistrictMarkers(district.code, locale).then(data => {
+      if (!active) return
+      setMarkers(data)
+      onMarkerCount(district.code, data.length)
+    })
       .catch(() => { if (active) setMarkers('failed') })
     return () => { active = false }
-  }, [district.code, locale, markers])
+  }, [district.code, locale, markers, onMarkerCount])
 
   const failed = mapFailed || precise === 'failed' || markers === 'failed'
   function retry() {
