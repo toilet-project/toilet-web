@@ -13,8 +13,8 @@ let preciseDistricts: { region: Region; bounds: RegionBounds }[] | undefined
 
 /** Conservative envelope matching uses the same precise boundaries as district map clipping. */
 export function districtCodesOverlappingBounds(bounds: RegionBounds): string[] {
-  // Only invalidation needs the nationwide index. A normal district cache hit
-  // should not calculate all 256 precise envelopes before reading its data.
+  // Invalidation and reviewed boundary links need the nationwide index.
+  // Ordinary marker cache hits do not pay the cost of building it.
   preciseDistricts ??= allDistricts().flatMap(district => {
     const region = getPreciseDistrict(district.provinceCode, district.code)
     return region ? [{ region, bounds: regionBounds(region) }] : []

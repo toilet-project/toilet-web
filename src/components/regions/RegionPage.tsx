@@ -9,6 +9,7 @@ import { socialMetadata } from '../../i18n/pageSeo'
 import { regionDirectoryEntries } from '../../lib/regionDirectory'
 import { getDistrict, getProvince, localizedRegionPath, regionName } from '../../lib/regions'
 import { codeFromRegionSegment, decodedRouteSegment } from '../../lib/urlName'
+import { boundaryDistrictCodes, getBoundaryLinks } from '../../server/boundaryLinks'
 
 function resolve(parts: string[]) {
   if (parts.length > 2) notFound()
@@ -57,6 +58,9 @@ export async function RegionPage({ locale, parts }: { locale: Locale; parts: str
   const { province, district } = resolve(parts)
   const path = localizedRegionPath(locale, province?.code, district?.code)
   if (path !== `/regions${parts.length ? `/${parts.join('/')}` : ''}`) permanentRedirect(encodeURI(localizedPublicPath(path, locale)!))
+  const boundaryDirectory = district && boundaryDistrictCodes.includes(district.code)
+    ? getBoundaryLinks(district.code, locale) : undefined
   return <RegionExplorer initialLocale={locale} initialHref={localizedPublicPath(path, locale)!} initialDistrictCode={district?.code}
+    boundaryDistrictCodes={boundaryDistrictCodes} boundaryDirectory={boundaryDirectory}
     directory={district && province ? districtDirectory(locale, province.code, district.code) : undefined} />
 }

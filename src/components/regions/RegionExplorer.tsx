@@ -17,7 +17,7 @@ import { RegionPicker } from './RegionPicker'
 import { SeoulLocationCredit } from '../SeoulLocationCredit'
 import { RegionAtlas } from './RegionAtlas'
 import { DistrictMapData } from './DistrictMapData'
-import { DistrictCount, type DistrictDirectoryData } from './DistrictDirectory'
+import { BoundaryDirectory, DistrictCount, type DistrictDirectoryData } from './DistrictDirectory'
 import { regionText } from './regionText'
 import { shareText } from '../../i18n/share'
 
@@ -47,8 +47,9 @@ function RegionLink({ url, locale }: { url: string; locale: Locale }) {
   </button>
 }
 
-export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode, directory }: {
+export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode, directory, boundaryDistrictCodes, boundaryDirectory }: {
   initialLocale: Locale; initialHref: string; initialDistrictCode?: string; directory?: DistrictDirectoryData
+  boundaryDistrictCodes: readonly string[]; boundaryDirectory?: DistrictDirectoryData
 }) {
   const locale = useLocale(), pathname = usePathname()
   const target = regionNavigationTarget(pathname ?? initialHref) ?? regionNavigationTarget(initialHref)!
@@ -85,15 +86,18 @@ export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode
     { '@type': 'CollectionPage', '@id': `${pageUrl}#page`, url: pageUrl, name: title, description, inLanguage: locale, breadcrumb: { '@id': `${pageUrl}#breadcrumbs` } },
     { '@type': 'BreadcrumbList', '@id': `${pageUrl}#breadcrumbs`, itemListElement: breadcrumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: encodeURI(SITE_ORIGIN + item.path) })) },
   ] }
-  const initialDirectory = initialLocale === locale && initialDistrictCode === district?.code ? directory : undefined
+  const isInitialDistrict = initialLocale === locale && initialDistrictCode === district?.code
+  const initialDirectory = isInitialDistrict ? directory : undefined
   const [observed, setObserved] = useState<Record<string, number>>({})
   // Reset only the active map count on navigation. A direct visit can stream
   // the original server directory again before its new markers arrive.
   const href = target.href
-  const [active, setActive] = useState<{ href: string; count?: number }>({ href })
+  // Only use streamed boundary links on first entry. Back navigation must
+  // recheck public visibility, even when returning to the initial district.
+  const [active, setActive] = useState<{ href: string; count?: number; firstVisit?: boolean }>({ href, firstVisit: true })
   if (active.href !== href) setActive({ href })
   const onMarkerCount = useCallback((code: string, count: number) => {
-    setActive({ href, count })
+    setActive(previous => previous.href === href ? { ...previous, count } : previous)
     setObserved(previous => previous[code] === count ? previous : { ...previous, [code]: count })
   }, [href])
   const regions = atlasRegions(province?.code, observed)
@@ -140,6 +144,10 @@ export function RegionExplorer({ initialLocale, initialHref, initialDistrictCode
         <div className="region-district-map-card"><div className="region-card-heading"><span className="region-eyebrow">{r.locationMap}</span><h2>{areaName}</h2></div>
           <DistrictMapData key={`${locale}:${district.code}`} district={district} locale={locale}
             directory={initialDirectory} onMarkerCount={onMarkerCount} />
+          {boundaryDistrictCodes.includes(district.code) && <Suspense key={`boundary:${locale}:${district.code}`} fallback={null}>
+            <BoundaryDirectory code={district.code} locale={locale}
+              directory={active.firstVisit && isInitialDistrict ? boundaryDirectory : undefined} />
+          </Suspense>}
           {sourceNote}</div>
       </section> : <section className="region-discovery-layout"><div className="region-atlas-card"><RegionAtlas locale={locale} provinceCode={province?.code} regions={regions} />{sourceNote}</div></section>}
       {(!province || (province.code === '11' && (!district || district.code === '11215'))) && <SeoulLocationCredit locale={locale} />}
