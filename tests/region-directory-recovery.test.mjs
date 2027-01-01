@@ -57,11 +57,28 @@ function loadComponent(name, mocks = {}, component = name) {
 
 const DistrictDirectory = loadComponent('DistrictDirectory')
 const DistrictCount = loadComponent('DistrictDirectory', {}, 'DistrictCount')
+const BoundaryDirectory = loadComponent('DistrictDirectory', {}, 'BoundaryDirectory')
 async function html(element) {
   const stream = await renderToReadableStream(element)
   await stream.allReady
   return new Response(stream).text()
 }
+
+test('boundary links stream separately without changing the district count', async () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const directory = Promise.resolve(regionDirectoryEntries([marker], locale))
+    const outside = regionDirectoryEntries([{ ...marker, id: 9000001, latitude: 0, longitude: 0 }], locale)
+    const output = await html(React.createElement(React.Fragment, null,
+      React.createElement(DistrictCount, { directory, locale }),
+      React.createElement(BoundaryDirectory, { code: district.code, directory: Promise.resolve(outside), locale })))
+    assert.match(output, /region-hero-count">[^<]*1[^<]*</)
+    assert.ok(output.includes('class="region-boundary-directory"'))
+    assert.ok(output.includes('href="' + outside[0].href + '"'))
+    assert.ok(!output.includes('class="region-facility-directory"'))
+    assert.equal(await html(React.createElement(BoundaryDirectory, {
+      code: district.code, directory: Promise.resolve([]), locale })), '')
+  }
+})
 
 test('streamed district links remain in the first HTML and expand only on map failure in every language', async () => {
   for (const locale of SUPPORTED_LOCALES) {

@@ -38,3 +38,19 @@ assignment must not survive a move or missing coordinates.
 `names.json` holds code-keyed foreign-language district labels. They remain
 machine-translated until individually reviewed; missing translations fall
 back to Korean. Region URLs use numeric codes and are stable across locales.
+
+## Reviewed links outside the map
+
+`boundary-links.json` is a server-only allowlist for a separate district directory.
+The January 1 review selected 134 public records in 44 districts. Their available
+addresses matched the Ministry source, current verified district and nearest
+precise polygon within 100 m. Three conflicting historical coordinates were
+held back. Distance alone must never add a record. The remaining 51 records
+are not eligible. See [SEO review](https://github.com/toilet-project/toilet-web/issues/297).
+
+Group the reviewed pairs by five-digit district code. Use `markerKey` and
+`addressKey` in `src/server/boundaryLinkReview.ts` on the same public record.
+Keep only the two digests. Recheck addresses, assignment and coordinate evidence
+before replacing a changed pair. The runtime checks current visibility, location,
+address and district again. A move into a precise polygon retires the supplemental
+link. This file never determines a marker, count, canonical or sitemap entry.
