@@ -17,15 +17,18 @@ API district reference table: its codes differ after the 2026 changes.
 
 `counts.json`, `toilet-district.json`, `toilet-district-codes.json` and
 `toilet-boundary-overrides.json` are generated from the public,
-user-visible toilet API by `node scripts/build-region-snapshot.mjs`. Each
+user-visible toilet API by `pnpm run regions:refresh`. Each
 visible toilet coordinate is assigned to a precise district polygon. The
 small override file corrects client-side detail links where the simplified
 atlas polygon would classify a facility differently. Coordinates outside
 every current precise polygon are excluded and counted in `unassigned`.
-The snapshot timestamp appears on the UI. Regenerate all four snapshot
-files before each regional preview or release so counts and directory
-links reflect the latest public data. District markers are read from the live
-API and clipped to the same precise boundary.
+The source note shows the snapshot date in Korea. Live preview and indexable
+builds reuse a snapshot for up to 24 hours, then refresh all four files and
+regenerate the static IndexNow digests before building. An incomplete response
+stops the refresh. Local development can use the committed files offline.
+District totals use the streamed directory and then the same marker rows
+as the map. Returning to the atlas updates the corresponding subtotal in
+memory. Unvisited areas keep their build snapshot until the next refresh.
 
 `toilet-district-codes.json` is a compact snapshot projection of
 `toilet-district.json`. Facility sitemaps resolve current coordinates with

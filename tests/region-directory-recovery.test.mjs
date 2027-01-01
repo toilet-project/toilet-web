@@ -44,7 +44,7 @@ test('directory links match individual localized routes, display fallbacks and n
   }
 })
 
-function loadComponent(name, mocks = {}) {
+function loadComponent(name, mocks = {}, component = name) {
   const file = new URL(`../src/components/regions/${name}.tsx`, import.meta.url)
   const require = createRequire(file)
   const { outputText } = transpileModule(readFileSync(file, 'utf8'), {
@@ -52,10 +52,11 @@ function loadComponent(name, mocks = {}) {
   })
   const exports = {}
   new Function('require', 'exports', outputText)(id => mocks[id] ?? require(id.startsWith('.') && !id.endsWith('.json') ? id + '.ts' : id), exports)
-  return exports[name]
+  return exports[component]
 }
 
 const DistrictDirectory = loadComponent('DistrictDirectory')
+const DistrictCount = loadComponent('DistrictDirectory', {}, 'DistrictCount')
 async function html(element) {
   const stream = await renderToReadableStream(element)
   await stream.allReady
@@ -110,7 +111,7 @@ test('marker fallback keeps the translated label separate from the permanent lin
 
 // Run the real district component's effects and retry handler without a browser
 // or network. The native directory and Suspense boundary still render via React.
-function mount({ directory, failMarkers = false, failBoundary = false } = {}) {
+function mount({ directory, failMarkers = false, failBoundary = false, onMarkerCount = () => {} } = {}) {
   const requests = { boundary: 0, markers: 0 }
   const state = []
   let cursor
@@ -129,7 +130,7 @@ function mount({ directory, failMarkers = false, failBoundary = false } = {}) {
       },
       async loadDistrictMarkers() {
         if (++requests.markers === 1 && failMarkers) throw new Error('no markers')
-        return [marker]
+        return publicRegionItems([marker], 'en')
       },
     },
     './DistrictDirectory': { DistrictDirectory },
@@ -137,10 +138,39 @@ function mount({ directory, failMarkers = false, failBoundary = false } = {}) {
   })
   function render() {
     cursor = 0
-    return DistrictMapData({ locale: 'en', district, directory })
+    return DistrictMapData({ locale: 'en', district, directory, onMarkerCount })
   }
   return { requests, render }
 }
+
+test('header and links share the initial directory, then the exact map rows including zero', async () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const entries = regionDirectoryEntries([marker], locale)
+    for (const [source, markers, expected] of [[entries, null, 1], [entries, [], 0], [[], [marker], 1], [null, null, null]]) {
+      const directory = Promise.resolve(source)
+      const result = await html(React.createElement(React.Fragment, null,
+        React.createElement(DistrictCount, { locale, directory, liveCount: markers?.length }),
+        React.createElement(DistrictDirectory, { locale, directory, markers: markers && publicRegionItems(markers, locale), mapFailed: false })))
+      if (expected === null) assert.equal(result, '')
+      else {
+        assert.ok(result.includes(regionText(locale).totalCount.replace('{count}', String(expected))))
+        assert.equal(result.match(/<li>/g)?.length ?? 0, expected)
+      }
+    }
+  }
+})
+
+test('a failed request keeps the server count and a successful retry reports the current count once', async () => {
+  const counts = []
+  const { render } = mount({ failMarkers: true, onMarkerCount: (...args) => counts.push(args) })
+  render()
+  await setImmediate()
+  assert.deepEqual(counts, [])
+  render().props.children[0].props.children[1].props.children[0].props.onClick()
+  render()
+  await setImmediate()
+  assert.deepEqual(counts, [[district.code, 1]])
+})
 
 test('boundary, marker and SDK errors show one map alert, keep facility links and retry only failed resources', async () => {
   for (const failure of ['boundary', 'markers', 'sdk']) {

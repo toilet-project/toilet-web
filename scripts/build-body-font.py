@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 FONT = Path(sys.argv[1])
 if hashlib.sha256(FONT.read_bytes()).hexdigest() != "9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4":
     raise ValueError("Expected Pretendard Variable 1.3.9")
-DEST = ROOT / "public/fonts/body/v1"
+BODY = ROOT / "public/fonts/body"
+VERSION = "v2"
+DEST = BODY / VERSION
 DEST.mkdir(exist_ok=True, parents=True)
 
 
@@ -28,7 +30,7 @@ def coverage(points):
     return ", ".join(f"U+{a:X}-{b:X}" if a != b else f"U+{a:X}" for a, b in ranges)
 
 
-def face(points, name):
+def build_subset(points, path):
     font = TTFont(FONT, recalcTimestamp=False)
     # The OFL reserves the upstream family name. Rename the derived subsets,
     # keeping the attribution, trademark and license entries intact.
@@ -44,13 +46,28 @@ def face(points, name):
     program.populate(unicodes=points)
     program.subset(font)
     font.flavor = "woff2"
-    font.save(DEST / f"{name}.woff2")
+    font.save(path)
+
+
+def face(points, name):
+    # Published files are immutable. Reuse older chunks with identical coverage
+    # for this pinned source and never replace an existing URL with new glyphs.
+    path = DEST / f"{name}.woff2"
+    for existing in sorted(BODY.glob(f"v*/{name}.woff2")):
+        if set(TTFont(existing).getBestCmap()) == points:
+            path = existing
+            break
+    else:
+        if path.exists():
+            raise ValueError(f"Bump the body font version before replacing {path.name}")
+        build_subset(points, path)
+    url = path.relative_to(ROOT / "public").as_posix()
     return f"""@font-face {{
   font-family: 'Geupddong Sans';
   font-style: normal;
   font-weight: 100 900;
   font-display: block;
-  src: url('/fonts/body/v1/{name}.woff2') format('woff2');
+  src: url('/{url}') format('woff2');
   unicode-range: {coverage(points)};
 }}
 """
@@ -60,6 +77,8 @@ def face(points, name):
 # together. Load other Hangul in small pieces only when a review or new name needs it.
 supported = set(TTFont(FONT).getBestCmap())
 core = set(range(32, 256)) | set(map(ord, "₩℃①②③㈜ⅠⅡⅢ‘’“”·•…–—※→↗↓↑←×±−㎡"))
+for prior in BODY.glob("v*/core.woff2"):
+    core.update(TTFont(prior).getBestCmap())
 for path in [*(ROOT / "src").rglob("*.ts"), *(ROOT / "src").rglob("*.tsx"),
              *(ROOT / "data/regions").glob("*.json")]:
     core.update(map(ord, re.findall("[가-힣]", path.read_text(encoding="utf8"))))

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { allDistricts, districtAt, getDistrict, getProvince, localizedRegionPath, provinces, regionName, regionPath, regionSnapshot } from '../src/lib/regions.ts'
-import { regionBounds, regionContains, districtForToilet, polygonParts } from '../src/lib/regions.ts'
+import { atlasRegions, regionBounds, regionContains, districtForToilet, polygonParts } from '../src/lib/regions.ts'
 import preciseDistricts from '../data/regions/sgg-precise.json' with { type: 'json' }
 import boundaryOverrides from '../data/regions/toilet-boundary-overrides.json' with { type: 'json' }
 import toiletDistrict from '../data/regions/toilet-district.json' with { type: 'json' }
@@ -15,7 +15,10 @@ test('the current administrative map accounts for every assigned public toilet e
   assert.equal(allDistricts().length, 256)
   assert.ok(getProvince('12'), '2026 Jeonnam–Gwangju is present')
   assert.equal(provinces.reduce((sum, region) => sum + region.count, 0), regionSnapshot.sourceCount - regionSnapshot.unassigned)
-  assert.equal(getDistrict('11', '11110')?.count, 194)
+  const totals = new Map()
+  for (const [code] of Object.values(toiletDistrict)) totals.set(code, (totals.get(code) ?? 0) + 1)
+  assert.equal(Object.keys(toiletDistrict).length + regionSnapshot.unassigned, regionSnapshot.sourceCount)
+  for (const district of allDistricts()) assert.equal(district.count, totals.get(district.code) ?? 0, district.code)
   assert.equal(regionName(getDistrict('41', '41111'), 'ko'), '수원시 장안구')
 })
 
@@ -111,5 +114,15 @@ test('reused boundary envelopes preserve all precise polygons and island extents
 
 test('the compact sitemap district projection matches the release snapshot', () => {
   for (const [id, [code]] of Object.entries(toiletDistrict)) assert.equal(toiletDistrictCodes[Number(id)], code, id)
-  assert.equal(toiletDistrictCodes[1], '11110')
+  assert.equal(toiletDistrictCodes.filter(Boolean).length, Object.keys(toiletDistrict).length)
+})
+
+test('visited districts update both atlas levels without mutating the snapshot', () => {
+  const [a, b] = atlasRegions('26', {})
+  const old = getProvince('26').count
+  const observed = { [a.code]: 0, [b.code]: b.count + 7 }
+  assert.deepEqual(atlasRegions('26', observed).slice(0, 2).map(area => area.count), [0, b.count + 7])
+  assert.equal(atlasRegions(undefined, observed).find(area => area.code === '26').count, old - a.count + 7)
+  assert.equal(getProvince('26').count, old)
+  assert.deepEqual(atlasRegions('11', observed), atlasRegions('11', {}))
 })

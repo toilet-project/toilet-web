@@ -5,7 +5,7 @@ import test from 'node:test'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const parse = createRequire(import.meta.url)('next/dist/compiled/@next/font/dist/fontkit').default
-const core = '/fonts/body/v1/core.woff2'
+const core = '/fonts/body/v2/core.woff2'
 
 test('all routes preload only the body core from the same versioned path used by CSS', () => {
   const layout = read('src/app/layout.tsx')
@@ -15,6 +15,7 @@ test('all routes preload only the body core from the same versioned path used by
   assert.ok(links[0][0].includes('href="' + core + '"'))
   assert.match(links[0][0], /crossOrigin="anonymous"/)
   assert.match(read('public/_headers'), /\/fonts\/body\/v1\/\*\s+Cache-Control: public,max-age=31536000,immutable/)
+  assert.match(read('public/_headers'), /\/fonts\/body\/v2\/\*\s+Cache-Control: public,max-age=31536000,immutable/)
   assert.match(read('public/fonts/Pretendard-OFL.txt'), /SIL OPEN FONT LICENSE/)
   assert.match(read('src/index.css'), /--font-body: 'Geupddong Sans',/)
   assert.match(read('src/index.css'), /input, textarea, select, option \{ font-family: inherit; \}/)
@@ -22,12 +23,13 @@ test('all routes preload only the body core from the same versioned path used by
 
 test('the variable core covers every current Korean facility name and full Hangul coverage stays disjoint', () => {
   const css = read('src/fonts/body.css')
+  assert.equal(css.split("url('" + core + "')").length, 2, 'CSS must use the preloaded core exactly once')
   const seen = new Set()
   for (const [, rule] of css.matchAll(/@font-face\s*\{([^}]+)\}/g)) {
     assert.match(rule, /font-family: 'Geupddong Sans';/)
     assert.match(rule, /font-weight: 100 900;/)
     assert.match(rule, /font-display: block;/)
-    const [, url] = rule.match(/url\('(\/fonts\/body\/v1\/[\w-]+\.woff2)'\)/)
+    const [, url] = rule.match(/url\('(\/fonts\/body\/v[12]\/[\w-]+\.woff2)'\)/)
     const file = readFileSync(new URL('../public' + url, import.meta.url))
     const font = parse(file)
     assert.equal(font.familyName, 'Geupddong Sans')
